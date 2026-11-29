@@ -38,7 +38,7 @@ Built while studying for the FAA Part 107 remote pilot exam, to answer one quest
 
 ## Resources tab
 
-Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, and California State Parks drone rules, plus a directory of official sources (LAANC apps, FAA UAS Facility Maps, DroneZone, Remote ID, TRUST, Chart Supplement, NWS, Flight Service), phone numbers (911, the FAA UAS Support Center, 1-800-WX-BRIEF) and a short 14 CFR 107.49 preflight reference.
+Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, and California State Parks drone rules, plus a directory of official sources (LAANC apps, FAA UAS Facility Maps, DroneZone, Remote ID, TRUST, Chart Supplement, NWS, Flight Service), phone numbers (911, the FAA UAS Support Center, 1-800-WX-BRIEF) a short 14 CFR 107.49 preflight reference, and the Los Angeles Terminal Area Chart legend and tables (chart legend, intensive flight training areas, approach control and special use airspace, control tower frequencies) as thumbnails that open in a zoomable viewer, with the legend also written out as text.
 
 ## Rules the app follows
 

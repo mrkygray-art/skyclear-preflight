@@ -264,7 +264,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .flysrc{display:block;font-size:11px;font-family:var(--mono);color:var(--muted);margin-top:2px;letter-spacing:0;text-transform:none}
 .flyup.ceil-unk .flysrc{color:var(--warn)}
 .ceillegend[hidden]{display:none}.ceillegend span i{opacity:.85;border-radius:2px}.ceillegend .cl-old{color:var(--warn);font-weight:600}
-.tfrlinks{margin:0;padding:10px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}.tfrlinks p{margin:0 0 4px}.tfrlinks a{color:var(--accent)}.tfrlinks b{color:var(--ink)}.tfrlinks .tfr-stale{color:var(--warn)}.nmsbox{margin:0;padding:10px 16px 12px;border-top:2px dashed #b48cff;background:repeating-linear-gradient(135deg,rgba(180,140,255,.07) 0 12px,transparent 12px 24px);font-size:13px;color:var(--muted)}.nmsbox p{margin:0 0 6px}.nmsbox b{color:var(--ink)}.nmsbox ul{margin:4px 0 8px;padding-left:18px}.nmsbox li{margin:0 0 6px}.nmsbox a{color:var(--accent)}.nmsbox .tfr-stale{color:var(--warn)}.nmstag{display:inline-block;padding:2px 8px;border:1px solid #b48cff;border-radius:4px;color:#d7c2ff;font:600 11px/1.6 var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase}
+.tfrlinks{margin:0;padding:10px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}.tfrlinks p{margin:0 0 4px}.tfrlinks a{color:var(--accent)}.tfrlinks b{color:var(--ink)}.tfrlinks .tfr-stale{color:var(--warn)}.tacgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:12px 16px}.tacthumb{display:flex;flex-direction:column;gap:6px;text-align:left;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink);cursor:zoom-in;font:inherit}.tacthumb:hover,.tacthumb:focus-visible{border-color:var(--accent)}.tacthumb img{width:100%;height:120px;object-fit:cover;object-position:top;border-radius:6px;background:#fff}.tacthumb b{font-size:13px}.tacthumb small{font-size:12px;color:var(--muted)}#res-tac>.note{padding:0 16px 14px}.taclegend{margin:0 16px 12px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.taclegend summary{cursor:pointer;font-weight:600;color:var(--ink);padding:4px 0}.taclegend h3{font-size:13px;margin:12px 0 4px;color:var(--ink)}.taclegend .tb td:first-child{width:42%;color:var(--ink)}.taclegend ul{margin:4px 0 8px;padding-left:18px;font-size:13px;color:var(--muted)}.taclegend .note{padding:0}.tacdlg{width:min(96vw,1100px);height:min(92vh,900px);padding:0;border:1px solid var(--line);border-radius:12px;background:#0b1320;color:var(--ink)}.tacdlg::backdrop{background:rgba(0,0,0,.7)}.tacdlg[open]{display:flex;flex-direction:column}.tacbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap}.tacbar b{font-size:14px}.tacbtns{display:flex;align-items:center;gap:6px}.tacbtns button{min-width:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:#13223a;color:var(--ink);font-size:18px;font-weight:600;cursor:pointer}.tacbtns button:disabled{opacity:.4;cursor:default}#tacpct{min-width:48px;text-align:center;font-size:13px;color:var(--muted)}.tacstage{flex:1;overflow:auto;display:grid;place-items:center;padding:8px;background:#e9edf2}.tacstage.zoomed{place-items:start;cursor:grab}.tacstage img{display:block;max-width:none;height:auto;user-select:none;-webkit-user-drag:none}.nmsbox{margin:0;padding:10px 16px 12px;border-top:2px dashed #b48cff;background:repeating-linear-gradient(135deg,rgba(180,140,255,.07) 0 12px,transparent 12px 24px);font-size:13px;color:var(--muted)}.nmsbox p{margin:0 0 6px}.nmsbox b{color:var(--ink)}.nmsbox ul{margin:4px 0 8px;padding-left:18px}.nmsbox li{margin:0 0 6px}.nmsbox a{color:var(--accent)}.nmsbox .tfr-stale{color:var(--warn)}.nmstag{display:inline-block;padding:2px 8px;border:1px solid #b48cff;border-radius:4px;color:#d7c2ff;font:600 11px/1.6 var(--mono,monospace);letter-spacing:.06em;text-transform:uppercase}
 .fsrc{font-size:11px;color:var(--muted);margin-top:6px}
 .filelaanc{padding:12px 16px;border-top:1px solid var(--line)}
 .flh{display:grid;gap:2px;margin-bottom:8px}.flh b{font-family:var(--display);font-size:18px;letter-spacing:.04em;text-transform:uppercase;color:var(--warn)}.flh span{color:var(--muted);font-size:13.5px}
@@ -327,6 +327,13 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
 </div>
+<dialog id="tacdlg" class="tacdlg" aria-labelledby="tactitle">
+ <div class="tacbar"><b id="tactitle">Chart</b><span class="tacbtns">
+  <button type="button" data-tacact="prev" aria-label="Previous panel">&lsaquo;</button><button type="button" data-tacact="next" aria-label="Next panel">&rsaquo;</button>
+  <button type="button" id="taczout" data-tacact="out" aria-label="Zoom out">&minus;</button><span id="tacpct" aria-live="polite">100%</span><button type="button" id="taczin" data-tacact="in" aria-label="Zoom in">+</button>
+  <button type="button" data-tacact="fit">Fit</button><button type="button" data-tacact="close" aria-label="Close">&#10005;</button></span></div>
+ <div id="tacstage" class="tacstage"><img id="tacimg" alt=""></div>
+</dialog>
 <script src="leaflet.js"></script>
 <script>
 /* GENERATED by tools/nasr/make_airports.py from the FAA NASR CSV edition effective 2026-11-26. Do not hand-edit. Public-use airports in SkyClear's chart coverage. */
@@ -1920,8 +1927,98 @@ function resHTML(){
   <section class="grp" id="res-107"><h2>Part 107 preflight reference<small>${ext("https://www.govinfo.gov/content/pkg/CFR-2025-title14-vol2/xhtml/CFR-2025-title14-vol2-sec107-49.html","14 CFR § 107.49")}</small></h2><div class="req">
    <p>Before flight, the remote pilot in command reviews, as applicable:</p>
    <ul><li>Local weather conditions</li><li>Local airspace and any flight restrictions</li><li>The location of persons and property on the surface, and other ground hazards</li><li>Crew roles, and emergency procedures briefed with everyone involved</li><li>Control links between the control station and the aircraft</li><li>Enough battery power for the planned flight</li><li>Any attached payload secured</li></ul>
-   <p class="note">Informational summary. Read the regulation at the link for the exact wording. SkyClear's <a href="#pilot:checklist" data-goto="pilot:checklist">pre-flight checklist on the Pilot &amp; LAANC tab</a> covers these items.</p></div></section>`;
+   <p class="note">Informational summary. Read the regulation at the link for the exact wording. SkyClear's <a href="#pilot:checklist" data-goto="pilot:checklist">pre-flight checklist on the Pilot &amp; LAANC tab</a> covers these items.</p></div></section>
+  ${tacHTML()}`;
 }
+/* ---- Resources: Los Angeles Terminal Area Chart legend and tables (Ky's copies of the FAA chart panels, 2026-11-27).
+   Thumbnails open a viewer with zoom in / out / fit, previous / next and close (buttons, keys + - 0 arrows Esc,
+   Ctrl+wheel or trackpad pinch, double-click, drag to pan). Images are static files in res/lax-tac/.
+   Below them, the legend as readable text (from Ky's VFR-legend.md, the back of the FAA Los Angeles TAC). ---- */
+const TAC=[
+  {f:"legend",t:"Chart legend",d:"Symbols for airports, airspace, navigation aids, obstructions and topography."},
+  {f:"training-areas",t:"Intensive flight training areas",d:"The 13 training areas with ceilings and air-to-air frequencies."},
+  {f:"approach-sua",t:"Approach control and special use airspace",d:"Class B, Class C and approach frequencies, plus restricted and warning areas."},
+  {f:"towers",t:"Control tower frequencies",d:"Tower, ground and ATIS frequencies and tower hours for the chart's airports."}
+];
+const TAC_LEGEND=[
+  ["Airports",[
+    ["Blue airport symbol","Airport with a control tower"],
+    ["Magenta airport symbol","Airport without a control tower"],
+    ["Magenta open circle","Airport with unpaved runways"],
+    ["Blue airport and CT followed by a frequency","Towered: the CT number is the tower frequency"],
+    ["Circled C next to a frequency","CTAF: the common traffic frequency at a non-towered airport (or when the tower is closed)"]]],
+  ["Airspace",[
+    ["Solid wide blue band","Class B airspace"],
+    ["Solid wide magenta band","Class C airspace"],
+    ["Dashed blue line","Class D airspace"],
+    ["Number in a blue box, for example 40","Class D ceiling in hundreds of feet MSL (40 = 4,000 ft MSL). A minus sign means up to but not including that altitude"],
+    ["Dashed magenta line","Class E airspace that starts at the surface"],
+    ["Two numbers stacked, for example 70 over 30","Class B or C sector: ceiling over floor, in hundreds of feet MSL (7,000 ft MSL top, 3,000 ft MSL floor)"],
+    ["Solid magenta line","Mode C veil (14 CFR 91.215 and the AIM)"],
+    ["Blue hatched box","Prohibited, restricted and warning areas"],
+    ["Magenta hatched box","Alert areas and military operations areas (MOAs)"]]],
+  ["Radio aids to navigation",[
+    ["Hexagon with a dot","VOR"],
+    ["Hexagon with three tabs","VORTAC"],
+    ["Hexagon inside a square","VOR-DME"],
+    ["Square","DME"],
+    ["Dotted circle with a dot","NDB (non-directional beacon)"],
+    ["Dotted circle with a square","NDB-DME"]]],
+  ["VFR flyways and routes",[
+    ["Wide light-blue arrow with altitudes","Suggested VFR flyway and altitudes. For planning only: not permission to enter controlled airspace"],
+    ["Blue arrows with a plane","IFR arrival and departure routes"]]],
+  ["Obstructions and terrain",[
+    ["Tower symbol with numbers, for example 2049 (1149)","Obstruction: the first number is the top in feet MSL, the number in parentheses is the height above ground (AGL)"],
+    ["Mountain symbol with a number","Peak or spot elevation in feet MSL"],
+    ["Point with a coordinate box","Navigation reference point and its latitude and longitude"]]]
+];
+const TAC_NOTES=[
+  "Drone note printed on the chart: unmanned aircraft may be approved to operate above critical infrastructure such as high-voltage power lines, pipelines and railroads. Check NOTAMs and the AIM.",
+  "Over National Park Service, U.S. Fish and Wildlife Service, BLM and U.S. Forest Service lands, landing without agency authorization is prohibited, and aircraft are asked to stay at least 2,000 ft above the surface (AC 91-36).",
+  "Over the Channel Islands National Marine Sanctuary designated areas, flying below 1,000 ft AGL violates NOAA rules.",
+  "VFR flyways help avoid the major traffic flows but don't guarantee separation. Transitions through the Los Angeles Class B airspace need ATC clearance first."
+];
+function tacHTML(){
+  return `<section class="grp" id="res-tac"><h2>Los Angeles Terminal Area Chart: legend and tables<small>tap to open and zoom</small></h2>
+   <div class="tacgrid">${TAC.map((x,i)=>`<button type="button" class="tacthumb" data-tac="${i}" aria-label="Open ${esc(x.t)}"><img src="res/lax-tac/${x.f}.webp" alt="" loading="lazy"><b>${esc(x.t)}</b><small>${esc(x.d)}</small></button>`).join("")}</div>
+   <details class="taclegend"><summary>Read the legend as text</summary>
+    ${TAC_LEGEND.map(([h,rows])=>`<h3>${esc(h)}</h3><table class="tb"><tbody>${rows.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</tbody></table>`).join("")}
+    <h3>Notes printed on the chart</h3><ul>${TAC_NOTES.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>
+    <p class="note">The Los Angeles sectional uses the same symbols; the full list is in the FAA Aeronautical Chart User's Guide.</p>
+   </details>
+   <p class="note">Panels from the FAA Los Angeles VFR Terminal Area Chart, for reference. Frequencies, hours and airspace change with each chart edition: check the current FAA chart and Chart Supplement before you fly.</p></section>`;
+}
+let TAC_I=0,TAC_Z=1,TAC_FIT=1;
+function tacEls(){return {dlg:$("#tacdlg"),img:$("#tacimg"),stage:$("#tacstage")}}
+function tacOpen(i){const {dlg,img}=tacEls();if(!dlg)return;TAC_I=(i+TAC.length)%TAC.length;const x=TAC[TAC_I];
+  $("#tactitle").textContent=x.t+" ("+(TAC_I+1)+" of "+TAC.length+")";img.alt=x.t+", from the FAA Los Angeles Terminal Area Chart";
+  img.onload=()=>tacFit();img.src="res/lax-tac/"+x.f+".webp";if(!dlg.open)dlg.showModal();if(img.complete&&img.naturalWidth)tacFit()}
+function tacFit(){const {img,stage}=tacEls();if(!img.naturalWidth)return;
+  TAC_FIT=Math.min((stage.clientWidth-16)/img.naturalWidth,(stage.clientHeight-16)/img.naturalHeight);TAC_Z=TAC_FIT;tacApply()}
+function tacZoom(f,cx,cy){const {img,stage}=tacEls();if(!img.naturalWidth)return;
+  const r=stage.getBoundingClientRect(),px=(cx==null?r.width/2:cx-r.left),py=(cy==null?r.height/2:cy-r.top);
+  const ox=(stage.scrollLeft+px)/img.offsetWidth,oy=(stage.scrollTop+py)/img.offsetHeight;
+  TAC_Z=Math.max(TAC_FIT,Math.min(4,TAC_Z*f));tacApply();
+  stage.scrollLeft=ox*img.offsetWidth-px;stage.scrollTop=oy*img.offsetHeight-py}
+function tacApply(){const {img}=tacEls();img.style.width=Math.round(img.naturalWidth*TAC_Z)+"px";$("#tacpct").textContent=Math.round(TAC_Z*100)+"%";
+  $("#taczout").disabled=TAC_Z<=TAC_FIT+1e-6;$("#taczin").disabled=TAC_Z>=4-1e-6;$("#tacstage").classList.toggle("zoomed",TAC_Z>TAC_FIT+1e-6)}
+document.addEventListener("click",e=>{
+  const t=e.target.closest(".tacthumb");if(t){tacOpen(+t.dataset.tac);return}
+  const b=e.target.closest("[data-tacact]");if(!b)return;const a=b.dataset.tacact;
+  if(a==="close")$("#tacdlg").close();else if(a==="in")tacZoom(1.25);else if(a==="out")tacZoom(1/1.25);else if(a==="fit")tacFit();else if(a==="prev")tacOpen(TAC_I-1);else if(a==="next")tacOpen(TAC_I+1);
+});
+(()=>{const dlg=$("#tacdlg");if(!dlg)return;const st=$("#tacstage");
+  dlg.addEventListener("keydown",e=>{if(e.key==="+"||e.key==="=")tacZoom(1.25);else if(e.key==="-"||e.key==="_")tacZoom(1/1.25);else if(e.key==="0")tacFit();else if(e.key==="ArrowRight")tacOpen(TAC_I+1);else if(e.key==="ArrowLeft")tacOpen(TAC_I-1);else return;e.preventDefault()});
+  dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
+  st.addEventListener("wheel",e=>{if(!e.ctrlKey)return;e.preventDefault();tacZoom(e.deltaY<0?1.15:1/1.15,e.clientX,e.clientY)},{passive:false});
+  st.addEventListener("dblclick",e=>{TAC_Z>TAC_FIT+1e-6?tacFit():tacZoom(2,e.clientX,e.clientY)});
+  // drag to pan when zoomed (mouse); on phones the stage scrolls with a finger
+  let drag=null;
+  st.addEventListener("pointerdown",e=>{if(e.pointerType!=="mouse"||!st.classList.contains("zoomed"))return;drag={x:e.clientX,y:e.clientY,l:st.scrollLeft,t:st.scrollTop};st.setPointerCapture(e.pointerId)});
+  st.addEventListener("pointermove",e=>{if(!drag)return;st.scrollLeft=drag.l-(e.clientX-drag.x);st.scrollTop=drag.t-(e.clientY-drag.y)});
+  st.addEventListener("pointerup",()=>drag=null);st.addEventListener("pointercancel",()=>drag=null);
+  addEventListener("resize",()=>{if(dlg.open)tacFit()});
+})();
 // The Weather quick link follows the pilot's position: the 3 nearest reporting stations.
 function resWxLink(D){const a=$("#qk-wx"),s=$("#qk-wx-ids");if(!a||!D||!D.wxStations||!D.wxStations.length)return;const ids=D.wxStations.map(x=>x.icao).join(",");a.href="https://aviationweather.gov/data/metar/?ids="+ids;s.textContent="METARs near you: "+ids.replace(/,/g,", ")}
 
