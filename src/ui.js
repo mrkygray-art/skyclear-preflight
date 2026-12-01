@@ -438,7 +438,7 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}</div><div><span>Equals</span><b>${ge0.ft==null||cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?"?":ge0.ft} ft MSL</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
-  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);awSync(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
+  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
   $("#badge").textContent=S.wx.mode==="live"?"Live weather":S.wx.mode==="loading"?"Loading":"Preview · sample weather";
   $("#badge").className="badge "+(S.wx.mode==="live"?"ok":"");
@@ -1139,7 +1139,7 @@ function howHTML(){
   ];
   return `<section class="grp" id="res-how"><h2>Where SkyClear gets its information<small>status for this visit</small></h2>
    <ul class="howlist">${items.map(([h,s,d])=>`<li><div class="howh"><b>${esc(h)}</b>${s}</div><p>${esc(d)}</p></li>`).join("")}</ul>
-   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. The optional airport weather card on the Weather tab loads from ATIS Alerts (for the station you selected) only when you press its Load button. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
+   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
 }
 function howUpdate(){const el=$("#res-how-wrap");if(el)el.innerHTML=howHTML()}
 
@@ -1391,39 +1391,7 @@ function wxCompactHTML(D){
      <p>${esc(wi.kind==="none"?"Wind not reported":wi.text)} · visibility ${m.vis!=null?(m.vis>=10?"10+":m.vis)+" SM":"not reported"} · ceiling ${m.ceiling!=null?m.ceiling.toLocaleString()+" ft":"none"}${m.temp!=null?" · "+m.temp+" °C":""}</p>`}
   return `<section class="grp wxcompact"><h2>Weather<small>3 nearest reporting stations</small></h2><div class="pad">${body}<button type="button" class="wxview" data-tab="wx">View Weather →</button></div></section>`;
 }
-// Optional airport weather card (ATIS Alerts airport status widget). Follows the station selected on the Weather
-// tab (the nearest reporting station unless the pilot picks another), so it is never fixed to one far-away place.
-// Plain iframe (their documented no-script embed): no third-party script runs in SkyClear's page, and changing
-// station only changes the frame address. The frame reports its height with postMessage
-// {type:"atisalerts:resize", height}; only messages from that frame and https://atisalerts.com are used.
-// Static markup lives in template.html (outside #wxdyn) so the frame survives re-renders and tab switches.
-const AW_ORIGIN="https://atisalerts.com";
-let AW_STATE="idle",AW_ICAO="",AW_T=0;
-function awStation(D){return D&&D.wxStations&&D.wxStations[Math.min(S.wxSel,D.wxStations.length-1)]||null}
-function awSync(D){
-  const st=awStation(D),info=$("#awinfo");if(!info)return;
-  const state=(String(S.place&&S.place.text||"").match(/,\s*([A-Z]{2})$/)||[])[1];
-  $("#awrc").href=AW_ORIGIN+"/rc"+(state?"/state/"+state.toLowerCase():"");
-  $("#awrc").textContent="RC club fields"+(state?" in "+state:"")+" on ATIS Alerts";
-  if(!st){info.textContent="No reporting station near this launch point.";$("#awload").disabled=true;return}
-  const icao=st.icao.toLowerCase();
-  info.innerHTML=`Station: <b>${esc(st.icao)}</b> ${esc(st.name)}, ${fmt1(st.dist)} mi ${compass(st.brg)} of your launch point (the station selected above).`+
-    ` ATIS: ${st.atis&&/\d/.test(st.atis)?"<b>"+esc(st.atis)+"</b> (listen on the radio; from FAA airport data)":"no ATIS frequency listed for this field"}.`;
-  $("#awload").disabled=false;$("#awload").textContent="Load the "+st.icao+" weather card";
-  const cr=$("#awcredit");cr.href=AW_ORIGIN+"/airport/"+icao;cr.dataset.atisalertsCredit=icao;
-  if(AW_STATE!=="idle"&&icao!==AW_ICAO)awPoint(icao); // station changed after loading: follow it
-}
-function awPoint(icao){
-  const fr=$("#awframe");AW_ICAO=icao;AW_STATE="loading";$("#awfail").hidden=true;fr.hidden=false;
-  fr.title=icao.toUpperCase()+" airport weather - ATIS Alerts";fr.style.height="400px";
-  fr.src=AW_ORIGIN+"/embed/airport-status/"+icao+"?theme=light&mode=full";
-  clearTimeout(AW_T);AW_T=setTimeout(()=>{if(AW_STATE==="loading"){AW_STATE="failed";$("#awfail").hidden=false}},15000);
-}
-function awLoad(){const st=awStation(LAST.D||derived());if(!st)return;$("#awload").hidden=true;awPoint(st.icao.toLowerCase())}
-addEventListener("message",e=>{try{const d=e.data,fr=$("#awframe");
-  if(!fr||e.origin!==AW_ORIGIN||e.source!==fr.contentWindow||!d||d.type!=="atisalerts:resize"||typeof d.height!=="number")return;
-  fr.style.height=Math.min(2000,Math.max(80,Math.ceil(d.height)))+"px";AW_STATE="ok";clearTimeout(AW_T);$("#awfail").hidden=true}catch(_){}});
-document.addEventListener("click",e=>{if(e.target.closest("#awload")){awLoad();return}if(e.target.closest("[data-wxreload]")){loadAll();return}});
+document.addEventListener("click",e=>{if(e.target.closest("[data-wxreload]"))loadAll()});
 document.addEventListener("input",e=>{if(e.target.id!=="wxhdg")return;S.wxHdg=e.target.value.replace(/[^\d.]/g,"").slice(0,5);if(e.target.value!==S.wxHdg)e.target.value=S.wxHdg;
   const W=currentWx(LAST.D||derived());$("#wxcomp").innerHTML=wxCompText(W&&W.m?windInfo(W.m.wind):{kind:"none"},S.wxHdg)});
 // The Weather quick link follows the pilot's position: the 3 nearest reporting stations.
