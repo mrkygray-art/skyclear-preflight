@@ -309,7 +309,7 @@ function explainStatus(st){
 
 /* Tabs and hash routing (Pilot tab brief). "#pilot:laanc" = Pilot tab scrolled to a section.
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
-const TAB_HASH={pre:"preflight",pilot:"pilot",req:"requirements",res:"resources"};
+const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources"};
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","guides"];
 function parseHash(h){
   h=String(h||"").replace(/^#/,"").toLowerCase();
@@ -388,4 +388,62 @@ function authState(a,plan,now){
   return {state:"ok",num,alt:a.alt,from,to:a.to};
 }
 
-if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo};
+/* ---- Weather tab helpers (Ky's Weather tab brief, 2026-11-30). Pure, tested in tools/tests/weather.test.js ---- */
+// Wind from a decoded METAR/TAF ({dir:"270"|"VRB", spd, gst}). Direction is where the wind blows FROM, degrees true.
+function windInfo(w){
+  if(!w||!isFinite(w.spd))return {kind:"none",text:"Wind not reported"};
+  if(w.spd===0)return {kind:"calm",spd:0,gst:null,text:"Calm"};
+  const g=w.gust!=null?w.gust:w.gst,gst=isFinite(g)&&g>0?g:null; // decoder field is "gust"
+  if(w.dir==="VRB")return {kind:"variable",spd:w.spd,gst,text:"Variable at "+w.spd+" kt"+(gst?", gusting "+gst+" kt":"")};
+  const dir=+w.dir;
+  if(!isFinite(dir)||dir<0||dir>360)return {kind:"none",spd:w.spd,gst,text:"Wind direction not reported, "+w.spd+" kt"};
+  const d=dir%360;
+  return {kind:"dir",dir:d,spd:w.spd,gst,text:"From "+String(d===0?360:d).padStart(3,"0")+"° at "+w.spd+" kt"+(gst?", gusting "+gst+" kt":"")};
+}
+const COMPASS16=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const compass16=d=>COMPASS16[Math.round(((d%360)+360)%360/22.5)%16];
+// Heading in degrees true, 0-360 (360 and 0 are both north). Returns a number 0-359 or null.
+function parseHeading(v){const s=String(v==null?"":v).trim();if(!/^\d{1,3}(\.\d+)?$/.test(s))return null;const n=+s;if(n<0||n>360)return null;return Math.round(n)%360}
+// Head/tail wind for an outbound heading and its reciprocal. Positive = headwind, negative = tailwind (knots).
+// Both wind direction and heading are degrees true, so no magnetic correction is needed.
+function windComponents(wi,hdg){
+  if(!wi||wi.kind!=="dir")return {ok:false,reason:wi&&wi.kind==="calm"?"Calm wind: no headwind or tailwind.":wi&&wi.kind==="variable"?"The wind direction is variable, so the headwind and tailwind can't be worked out.":"The wind direction isn't reported, so the headwind and tailwind can't be worked out."};
+  const h=parseHeading(hdg);if(h==null)return {ok:false,reason:"Enter a heading from 0 to 360 degrees true."};
+  const comp=(spd,hd)=>{const v=spd*Math.cos((wi.dir-hd)*Math.PI/180);return Math.round(v*10)/10===0?0:Math.round(v*10)/10};
+  const back=(h+180)%360;
+  return {ok:true,out:{hdg:h,head:comp(wi.spd,h),gust:wi.gst?comp(wi.gst,h):null},back:{hdg:back,head:comp(wi.spd,back),gust:wi.gst?comp(wi.gst,back):null}};
+}
+// "DDHH" (day + hour, UTC) near a reference date -> Date. Picks the month that puts it closest to the reference.
+function tafTime(dd,hh,ref){
+  let best=null;
+  for(const k of [-1,0,1]){
+    const day=new Date(Date.UTC(ref.getUTCFullYear(),ref.getUTCMonth()+k,+dd));if(day.getUTCDate()!==+dd)continue; // no 31st this month
+    const d=new Date(day.getTime()+(+hh)*3600000); // hour 24 = midnight at the end of that day
+    if(!best||Math.abs(d-ref)<Math.abs(best-ref))best=d}
+  return best;
+}
+// TAF periods with real times, and which of them overlap a planned window [from, to].
+// Returns {valid:{from,to}, covers:"full"|"partial"|"none", groups:[{head,kind,from,to,cat,wind,vis,sky}]} or null.
+function tafWindow(raw,from,to,ref){
+  if(!raw)return null;ref=ref||new Date();
+  const t=decodeTaf(raw,ref);
+  const vm=String(t.valid||"").match(/^(\d{2})(\d{2})\/(\d{2})(\d{2})$/);if(!vm)return null;
+  const vf=tafTime(vm[1],vm[2],ref),vt=tafTime(vm[3],vm[4],ref);if(!vf||!vt||vt<=vf)return null;
+  const per=[];let base=null;
+  t.groups.forEach(g=>{
+    let m;
+    if(g.head==="Base forecast"){base={head:g.head,kind:"base",from:vf,g}}
+    else if((m=g.head.match(/^FM (\d{2})(\d{2})(\d{2})$/))){const d=tafTime(m[1],m[2],ref);if(d)d.setUTCMinutes(+m[3]);per.push({head:"From "+m[1]+"/"+m[2]+m[3]+"Z",kind:"FM",from:d,g})}
+    else if((m=g.head.match(/^(TEMPO|BECMG|PROB\d{2}(?: TEMPO)?) (\d{2})(\d{2})\/(\d{2})(\d{2})$/))){per.push({head:g.head,kind:m[1].split(" ")[0].replace(/\d+/,""),from:tafTime(m[2],m[3],ref),to:tafTime(m[4],m[5],ref),g,overlay:true})}
+  });
+  // main line: base, then each FM replaces it until the next FM or the end of the forecast
+  const main=[base,...per.filter(p=>p.kind==="FM")].filter(Boolean);
+  main.forEach((p,i)=>{p.to=i+1<main.length?main[i+1].from:vt});
+  const all=[...main,...per.filter(p=>p.overlay)].filter(p=>p.from&&p.to);
+  const hit=all.filter(p=>p.from<to&&p.to>from).sort((a,b)=>(a.overlay?1:0)-(b.overlay?1:0)||a.from-b.from)
+    .map(p=>({head:p.head,kind:p.kind,from:p.from,to:p.to,overlay:!!p.overlay,cat:p.g.cat,wind:p.g.wind||null,vis:p.g.vis!=null?p.g.vis:null,sky:p.g.sky||[],items:p.g.items}));
+  const covers=from>=vf&&to<=vt?"full":(to>vf&&from<vt?"partial":"none");
+  return {station:t.station,valid:{from:vf,to:vt},covers,groups:covers==="none"?[]:hit};
+}
+
+if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16};

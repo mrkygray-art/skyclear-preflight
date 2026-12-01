@@ -69,7 +69,8 @@ function derived(){
 /* METAR age (roadmap 4): over 75 min old = stale (amber), over 2 h = red. */
 const WX_STALE_MIN=75,WX_OLD_MIN=120;
 function obsInfo(icao){
-  const o=S.wx.mode==="live"&&S.wx.obs&&S.wx.obs[icao];if(!o||!isFinite(o.obsTime))return null;
+  // live, or a live report kept on screen while a refresh is loading (its age must stay visible)
+  const o=(S.wx.mode==="live"||S.wx.mode==="loading")&&S.wx.obs&&S.wx.obs[icao];if(!o||!isFinite(o.obsTime))return null;
   const at=new Date(o.obsTime*1000),min=Math.max(0,Math.round((Date.now()-at.getTime())/60000));
   return {at,min,k:min>WX_OLD_MIN?"old":min>WX_STALE_MIN?"stale":"ok"};
 }
@@ -437,10 +438,11 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}</div><div><span>Equals</span><b>${ge0.ft==null||cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?"?":ge0.ft} ft MSL</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
+  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
   $("#badge").textContent=S.wx.mode==="live"?"Live weather":S.wx.mode==="loading"?"Loading":"Preview · sample weather";
   $("#badge").className="badge "+(S.wx.mode==="live"?"ok":"");
-  let html=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+wxPanel(D);
+  let html=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+wxCompactHTML(D);
   ["Airspace","Altitude","Weather","Location"].forEach(g=>{
     const rows=C.filter(c=>c.group===g);if(!rows.length)return;
     let body="";
@@ -796,7 +798,7 @@ function ceilLegend(){
 function showTab(){
   const R=parseHash(location.hash),t=R.tab;
   $("#view-pre").hidden=!(t==="pre"||t==="pilot");$("#flightcol").hidden=t!=="pre";$("#pilotcol").hidden=t!=="pilot";
-  $("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";
+  $("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";
   document.body.classList.toggle("tab-pilot",t==="pilot");
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.setAttribute("aria-current",on?"page":"false");b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1});
   $(".locbar").style.display=t==="pre"?"":"none";$("#gpsmsg").style.display=t==="pre"?"":"none";$("#addrlist").style.display=t==="pre"?"":"none";
@@ -1137,7 +1139,7 @@ function howHTML(){
   ];
   return `<section class="grp" id="res-how"><h2>Where SkyClear gets its information<small>status for this visit</small></h2>
    <ul class="howlist">${items.map(([h,s,d])=>`<li><div class="howh"><b>${esc(h)}</b>${s}</div><p>${esc(d)}</p></li>`).join("")}</ul>
-   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
+   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. The optional RC field weather panel on the Weather tab loads a widget from ATIS Alerts only when you press its Load button. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
 }
 function howUpdate(){const el=$("#res-how-wrap");if(el)el.innerHTML=howHTML()}
 
@@ -1284,6 +1286,125 @@ document.addEventListener("click",e=>{
   st.addEventListener("pointerup",()=>drag=null);st.addEventListener("pointercancel",()=>drag=null);
   addEventListener("resize",()=>{if(dlg.open)tacFit()});
 })();
+/* ---- Weather tab (Ky's Weather tab brief, 2026-11-30). Uses the same station list (D.wxStations), selected station
+   (S.wxSel) and METAR/TAF data (S.wx) as Pre-flight, so both always show the same station for a pin. Read-only:
+   nothing here changes a check, the GO / HOLD / NO-GO call or the authorization state. Older responses can't
+   overwrite a newer pin: loadAll() drops any reply whose S.token is out of date. ---- */
+const WX_DEG=d=>String(d===0?360:d).padStart(3,"0")+"°";
+function locLabel(){const L=S.loc,c=L.lat.toFixed(4)+", "+L.lon.toFixed(4);
+  return {name:L.label||(L.src==="gps"?"Your GPS position":L.pin?"Dropped pin":"Custom location"),coords:c}}
+function windCompassSVG(wi,sample){
+  const R=80,c=100,ticks=[0,90,180,270].map(a=>{const r=a*Math.PI/180;return `<text x="${c+(R+12)*Math.sin(r)}" y="${c-(R+12)*Math.cos(r)+4}" text-anchor="middle" class="wcl">${["N","E","S","W"][a/90]}</text>`}).join("");
+  const minor=Array.from({length:36},(_,i)=>{const r=i*10*Math.PI/180,l=i%9===0?10:5;return `<line x1="${c+R*Math.sin(r)}" y1="${c-R*Math.cos(r)}" x2="${c+(R-l)*Math.sin(r)}" y2="${c-(R-l)*Math.cos(r)}"/>`}).join("");
+  let arrow="",center="";
+  if(wi.kind==="dir"){
+    // arrow starts on the rim at the direction the wind comes FROM and points toward the centre (where it is going)
+    const r=wi.dir*Math.PI/180,sx=c+(R-4)*Math.sin(r),sy=c-(R-4)*Math.cos(r),ex=c-(R-30)*Math.sin(r),ey=c+(R-30)*Math.cos(r);
+    arrow=`<line class="warr" x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" marker-end="url(#wah)"/>`;
+    center=`<text x="${c}" y="${c-6}" text-anchor="middle" class="wcs">${wi.spd}</text><text x="${c}" y="${c+12}" text-anchor="middle" class="wcu">kt</text>`;
+  } else center=`<text x="${c}" y="${c+5}" text-anchor="middle" class="wcu">${wi.kind==="calm"?"CALM":wi.kind==="variable"?"VRB "+wi.spd+" kt":"NO DATA"}</text>`;
+  const label=(sample?"Sample, not live. ":"")+(wi.kind==="dir"?"Wind from "+wi.dir+" degrees ("+compass16(wi.dir)+") at "+wi.spd+" knots"+(wi.gst?", gusting "+wi.gst+" knots":", no gusts reported"):wi.text);
+  return `<svg class="wcomp" viewBox="0 0 200 200" role="img" aria-label="${esc(label)}"><defs><marker id="wah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="wahp"/></marker></defs>
+   <circle cx="${c}" cy="${c}" r="${R}" class="wring"/><g class="wtick">${minor}</g>${ticks}${arrow}${center}</svg>`;
+}
+function wxTile(k,v,sub){return `<div class="wtile"><span>${k}</span><b>${v}</b>${sub?`<small>${sub}</small>`:""}</div>`}
+const skyTxt=m=>m.ceiling!=null?m.ceiling.toLocaleString()+" ft":"None";
+function wxReadable(W){const m=W.m,wi=windInfo(m.wind);
+  return [wi.kind==="none"?"Wind not reported":wi.text,
+    m.vis!=null?"visibility "+(m.vis>=10?"10 or more":m.vis)+" statute miles":"visibility not reported",
+    m.ceiling!=null?"ceiling "+m.ceiling.toLocaleString()+" ft above the station (lowest broken or overcast layer)":(m.sky.length?"no ceiling (no broken or overcast layer)":"sky not reported"),
+    m.temp!=null?"temperature "+m.temp+" °C ("+cToF(m.temp)+" °F)":"temperature not reported",
+    m.dew!=null?"dew point "+m.dew+" °C":"dew point not reported",
+    m.wx.length?"weather: "+m.wx.join(", "):""].filter(Boolean).join(", ")+". Flight category "+m.cat+"."}
+function wxStatusLines(D){
+  const C=LAST.C||[],wxRows=C.filter(c=>c.group==="Weather"),bad=wxRows.filter(c=>c.status==="fail").length,cau=wxRows.filter(c=>c.status==="caution").length;
+  const auth=C.find(c=>c.id==="laanc"),ov=LAST.ov||{};
+  const wline=!wxRows.length?"not checked yet":bad?bad+" weather check"+(bad>1?"s":"")+" failing":cau?cau+" weather caution"+(cau>1?"s":"")+" to read":"all weather checks clear";
+  const aline=auth?(auth.status==="pass"?"authorization entered: "+auth.value:"required: "+auth.value):LAST.controlled?"see the Pre-flight tab":"not required here (no controlled airspace at the surface)";
+  return `<div class="wxstat"><p><b>Weather:</b> ${esc(wline)} <a href="#preflight" data-tab="pre">details on Pre-flight</a></p>
+   <p><b>Airspace authorization:</b> ${esc(aline)}</p>
+   <p class="muted">Overall call: <b>${esc(ov.t||"…")}</b>, set on the Pre-flight tab. Good weather doesn't replace an authorization, and nothing on this tab changes the call.</p></div>`;
+}
+function wxForecastHTML(D){
+  const CS=ceilState(LAST.controlled),pl=reqPlan(CS),from=pl.start,to=new Date(from.getTime()+Math.max(pl.durMin||60,5)*60000);
+  const st=D.wxStations.find(s=>S.wx.taf&&S.wx.taf[s.icao]);
+  const win=`${tfmt(from)}–${tfmt(to)} local (${zfmt(from)}–${zfmt(to)})`;
+  const head=`<div class="fcst"><div class="fcsttag">FORECAST</div><h3>Forecast for your planned flight<small>${esc(win)}${pl.startIsDefault?" · set the time in the LAANC request on the Pilot &amp; LAANC tab":""}</small></h3>`;
+  if(S.wx.mode==="loading"&&!st)return head+`<p class="muted">Loading forecasts…</p></div>`;
+  if(!st)return head+`<p class="muted">None of the 3 nearest reporting stations issues a TAF, so there is no forecast for your launch point.</p></div>`;
+  const w=tafWindow(S.wx.taf[st.icao],from,to,new Date());const ti=S.wx.tafAt&&S.wx.tafAt[st.icao];
+  const src=`TAF for ${st.icao} ${esc(st.name)}, ${fmt1(st.dist)} mi ${compass(st.brg)} of your launch point${ti?" · issued "+zfmt(ti)+" ("+tfmt(ti)+" local)":""}${S.wx.mode==="sample"?" · SAMPLE, not live":""}`;
+  if(!w)return head+`<p class="muted">${src}. SkyClear couldn't read this forecast's valid times; read it in the full report below.</p></div>`;
+  const vtxt=`Valid ${zfmt(w.valid.from)} ${w.valid.from.toLocaleDateString([], {month:"short",day:"numeric",timeZone:"UTC"})} to ${zfmt(w.valid.to)} ${w.valid.to.toLocaleDateString([], {month:"short",day:"numeric",timeZone:"UTC"})}`;
+  if(w.covers==="none")return head+`<p class="fsrc">${src} · ${vtxt}</p><p class="muted">This forecast doesn't cover your planned time.</p></div>`;
+  const rows=w.groups.map(g=>{const wi=windInfo(g.wind),cl=(g.sky||[]).filter(s=>s.c==="BKN"||s.c==="OVC").reduce((a,s)=>Math.min(a,s.h),Infinity);
+    const lab=g.kind==="base"?"Main forecast":g.kind==="FM"?"Change from "+tfmt(g.from):g.kind==="TEMPO"?"At times":g.kind==="BECMG"?"Becoming":g.kind==="PROB"?g.head.split(" ")[0].replace("PROB","")+"% chance":g.head;
+    return `<tr><td><b>${esc(lab)}</b><small>${tfmt(g.from)}–${tfmt(g.to)} local</small></td><td>${esc(g.wind?wi.text:"wind unchanged")}</td><td>${g.vis!=null?(g.vis>=6?"6+":g.vis)+" SM":"–"}</td><td>${cl===Infinity?(g.sky&&g.sky.length?"no ceiling":"–"):cl.toLocaleString()+" ft"}</td><td>${pill(g.cat)}</td></tr>`}).join("");
+  return head+`<p class="fsrc">${src} · ${vtxt}</p>${w.covers==="partial"?`<p class="age-stale">This forecast covers only part of your planned time.</p>`:""}
+   <div class="scroll"><table class="tb fct"><thead><tr><th>Period</th><th>Wind</th><th>Visibility</th><th>Ceiling</th><th>Category</th></tr></thead><tbody>${rows}</tbody></table></div>
+   <p class="muted">A forecast for the airport area, not an observation. Check it again close to launch.</p></div>`;
+}
+function wxHeadingHTML(W){
+  const wi=W&&W.m?windInfo(W.m.wind):{kind:"none"};
+  return `<section class="grp" id="wxhdgbox"><h2>Outbound heading<small>optional · degrees true</small></h2><div class="pad">
+   <label for="wxhdg">Outbound heading (°T)</label> <input id="wxhdg" inputmode="numeric" maxlength="3" placeholder="e.g. 270" value="${esc(S.wxHdg||"")}" aria-describedby="wxcomp">
+   <div id="wxcomp" aria-live="polite">${wxCompText(wi,S.wxHdg)}</div>
+   <p class="muted">Uses the observed wind${W&&W.st?" at "+esc(W.st.icao):""}. METAR wind directions are degrees true, so enter a true heading (0 and 360 are both north). Positive = headwind.</p></div></section>`;
+}
+function wxCompText(wi,h){
+  if(h==null||String(h).trim()==="")return `<p class="muted">Enter a heading to see the headwind or tailwind going out and coming back.</p>`;
+  const c=windComponents(wi,h);if(!c.ok)return `<p class="age-stale">${esc(c.reason)}</p>`;
+  const f=(x)=>x===0?"no headwind or tailwind":x>0?x+" kt headwind":(-x)+" kt tailwind";
+  const leg=(name,l)=>`<div class="wleg"><b>${name} ${WX_DEG(l.hdg)}</b><span>${f(l.head)}</span>${l.gust!=null?`<small>In gusts: ${f(l.gust)}</small>`:""}</div>`;
+  return `<div class="wlegs">${leg("Outbound",c.out)}${leg("Return",c.back)}</div>`;
+}
+function wxTabHTML(D){
+  const LL=locLabel(),W=currentWx(D),mode=S.wx.mode,sample=mode==="sample";
+  let top=`<div class="wxloc"><h1>Weather</h1><p><b>${esc(LL.name)}</b> · ${esc(LL.coords)} <a href="#preflight" data-tab="pre">change on Pre-flight</a></p></div>`+wxStatusLines(D);
+  const seg=D.wxStations.length?`<div class="seg" role="group" aria-label="Reporting station">${D.wxStations.map((a,i)=>`<button data-w="${i}" aria-pressed="${i===S.wxSel}">${esc(a.icao)}<small>${fmt1(a.dist)} mi</small></button>`).join("")}<button class="rf" data-wxreload>Refresh</button></div>`:"";
+  let obs="";
+  if(mode==="loading"&&!(W&&W.m))obs=`<p class="pad muted">Loading the latest reports…</p>`;
+  else if(!W||!W.m)obs=`<p class="pad muted">${D.wxStations.length?"No report from "+esc((D.wxStations[S.wxSel]||D.wxStations[0]).icao)+" right now. Pick another station or press Refresh.":"No reporting station with weather near this launch point."}</p>`;
+  else{
+    const m=W.m,wi=windInfo(m.wind),oi=obsInfo(W.st.icao),st=W.st;
+    const prov=sample?`<p class="srcbar sample">SAMPLE, not live. The weather service couldn't be reached (${esc(S.wx.err||"unknown error")}). Press Refresh to try again.</p>`:mode==="loading"?`<p class="srcbar">Refreshing… showing the last report for this station until the new one arrives.</p>`:"";
+    const ageTxt=oi?`Observed ${zfmt(oi.at)} (${tfmt(oi.at)} local) · <b>${agoTxt(oi.min)}</b>${oi.k==="old"?" · OLD, over 2 hours":oi.k==="stale"?" · STALE, over 75 min":""}`:(sample?"Sample report time":"Observation time not available");
+    obs=`${prov}<div class="wxobs"><div class="obstag">OBSERVED${sample?" · SAMPLE":""}</div>
+     <h2 class="obsh">Observed at ${esc(st.icao)}<small>${esc(st.name)} · ${fmt1(st.dist)} mi ${compass(st.brg)} of your launch point</small></h2>
+     <p class="obs obs-${oi?oi.k:"ok"}">${ageTxt}</p>
+     <div class="wxgrid"><div class="wcbox">${windCompassSVG(wi,sample)}<p class="wctxt"><b>${esc(wi.kind==="none"?"Wind not reported":wi.text)}</b>${wi.kind==="dir"?` <span class="muted">(from the ${compass16(wi.dir)})</span>`:""}<br><span class="muted">Gusts: ${wi.gst?wi.gst+" kt":"not reported"} · knots</span></p></div>
+      <div class="wtiles">${wxTile("Visibility",m.vis!=null?(m.vis>=10?"10+":m.vis)+" SM":"Not reported")}${wxTile("Ceiling",m.sky.length||m.ceiling!=null?skyTxt(m):"Not reported","above the station")}${wxTile("Temperature",m.temp!=null?m.temp+" °C":"Not reported",m.temp!=null?cToF(m.temp)+" °F":"")}${wxTile("Dew point",m.dew!=null?m.dew+" °C":"Not reported",m.dew!=null&&m.temp!=null?"spread "+(m.temp-m.dew)+" °C":"")}${wxTile("Altimeter",m.alt!=null?m.alt.toFixed(2)+" inHg":"Not reported")}${wxTile("Category",m.cat)}</div></div>
+     <p class="wxread">${esc(wxReadable(W))}</p>
+     <div class="lbl">Raw METAR</div><pre class="raw wrap">${esc(W.raw)}</pre></div>`;
+  }
+  return top+`<section class="grp">${seg}${obs}</section>`+wxForecastHTML(D)+wxHeadingHTML(W)+wxPanel(D).replace("<h2>METAR and TAF<small>3 nearest reporting stations</small></h2>","<h2>Full report, element by element<small>METAR and TAF</small></h2>");
+}
+// Compact weather card for the Pre-flight tab, with a View Weather button.
+function wxCompactHTML(D){
+  const W=currentWx(D),mode=S.wx.mode;
+  let body;
+  if(mode==="loading"&&!(W&&W.m))body=`<p class="muted">Loading weather…</p>`;
+  else if(!W||!W.m)body=`<p class="muted">No weather report loaded for this launch point.</p>`;
+  else{const m=W.m,wi=windInfo(m.wind),oi=obsInfo(W.st.icao);
+    body=`<p><b>${mode==="sample"?"SAMPLE · ":""}Observed at ${esc(W.st.icao)}</b> ${pill(m.cat)} · ${fmt1(W.st.dist)} mi ${compass(W.st.brg)}${oi?` · <span class="age-${oi.k}">${agoTxt(oi.min)}${oi.k!=="ok"?" · "+(oi.k==="old"?"OLD":"STALE"):""}</span>`:""}</p>
+     <p>${esc(wi.kind==="none"?"Wind not reported":wi.text)} · visibility ${m.vis!=null?(m.vis>=10?"10+":m.vis)+" SM":"not reported"} · ceiling ${m.ceiling!=null?m.ceiling.toLocaleString()+" ft":"none"}${m.temp!=null?" · "+m.temp+" °C":""}</p>`}
+  return `<section class="grp wxcompact"><h2>Weather<small>3 nearest reporting stations</small></h2><div class="pad">${body}<button type="button" class="wxview" data-tab="wx">View Weather →</button></div></section>`;
+}
+// Optional RC field widget (ATIS Alerts, Don Lowe Field, Apopka FL). Static markup in template.html so it survives
+// re-renders and tab switches; the script is added once, only when the pilot presses Load.
+let RC_STATE="idle";
+function rcLoad(){
+  if(RC_STATE!=="idle")return;RC_STATE="loading";
+  const wrap=$("#rcwrap"),btn=$("#rcload"),fail=()=>{if(RC_STATE==="ok")return;RC_STATE="failed";$("#rcfail").hidden=false;btn.textContent="Widget didn't load";};
+  btn.disabled=true;btn.textContent="Loading…";
+  const s=document.createElement("script");s.src="https://atisalerts.com/widgets/rc-field.js";s.async=true;
+  s.dataset.field="remote-control-association-of-central-florida-don-lowe-field-apopka-fl";s.dataset.theme="light";s.dataset.units="mph";
+  s.onerror=fail;wrap.appendChild(s);
+  const t0=Date.now(),poll=setInterval(()=>{if(wrap.querySelector("iframe")){clearInterval(poll);RC_STATE="ok";btn.hidden=true}else if(Date.now()-t0>15000){clearInterval(poll);fail()}},300);
+}
+document.addEventListener("click",e=>{if(e.target.closest("#rcload")){rcLoad();return}if(e.target.closest("[data-wxreload]")){loadAll();return}});
+document.addEventListener("input",e=>{if(e.target.id!=="wxhdg")return;S.wxHdg=e.target.value.replace(/[^\d.]/g,"").slice(0,5);if(e.target.value!==S.wxHdg)e.target.value=S.wxHdg;
+  const W=currentWx(LAST.D||derived());$("#wxcomp").innerHTML=wxCompText(W&&W.m?windInfo(W.m.wind):{kind:"none"},S.wxHdg)});
 // The Weather quick link follows the pilot's position: the 3 nearest reporting stations.
 function resWxLink(D){const a=$("#qk-wx"),s=$("#qk-wx-ids");if(!a||!D||!D.wxStations||!D.wxStations.length)return;const ids=D.wxStations.map(x=>x.icao).join(",");a.href="https://aviationweather.gov/data/metar/?ids="+ids;s.textContent="METARs near you: "+ids.replace(/,/g,", ")}
 

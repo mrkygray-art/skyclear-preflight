@@ -36,6 +36,10 @@ Built while studying for the FAA Part 107 remote pilot exam, to answer one quest
 - Step-by-step request guides for two FAA-approved apps, **Aloft Air Control** and **Airspace Link AirHub Portal**, with support contacts checked on each company's own website. No contact detail is shown unless the company publishes it.
 - A field for the LAANC authorization number. Once entered, the airspace check passes and the number goes on the record.
 
+## Weather tab
+
+Between Pre-flight and Pilot & LAANC (Pre-flight keeps a compact weather card with a View Weather button). For the selected launch point it shows the reporting station ("Observed at KHHR") with its distance and direction, observation time and report age (stale after 75 minutes, old after 2 hours); a wind compass (the arrow starts at the direction the wind comes from; calm, variable or missing wind is shown as text); visibility, ceiling, temperature, dew point and altimeter with the raw METAR; the TAF forecast for the planned flight window, labelled separately from the observation; and an optional outbound heading that works out the headwind or tailwind going out and coming back. Weather and airspace authorization are shown as separate lines, and nothing on the tab changes the GO / HOLD / NO-GO call. At the bottom, an optional third-party RC field weather widget from ATIS Alerts (Don Lowe Field, Apopka, Florida, in mph) loads only when you press Load. The full METAR and TAF, element by element, are on this tab too.
+
 ## Resources tab
 
 Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, and California State Parks drone rules, plus a directory of official sources (LAANC apps, FAA UAS Facility Maps, DroneZone, Remote ID, TRUST, Chart Supplement, NWS, Flight Service), phone numbers (911, the FAA UAS Support Center, 1-800-WX-BRIEF) a short 14 CFR 107.49 preflight reference, and the Los Angeles Terminal Area Chart legend and tables (chart legend, intensive flight training areas, approach control and special use airspace, control tower frequencies) as thumbnails that open in a zoomable viewer, with the legend also written out as text.
