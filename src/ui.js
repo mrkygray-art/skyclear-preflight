@@ -396,6 +396,7 @@ function aroundPanel(D){
   <div class="seg" role="group" aria-label="Radius">${[3,5,10].map(r=>`<button data-r="${r}" aria-pressed="${S.radius===r}">${r} mi</button>`).join("")}</div>
   <p class="d2 pad">The map above shows these on the sectional chart. Shaded circles are approximations of the surface areas. Real shapes are irregular, so the chart and the FAA map decide.</p>
   <div class="tiles">${tile("Nearest Class B (Bravo)",D.nearB)}${tile("Nearest Class C (Charlie)",D.nearC)}${tile("Nearest Class D (Delta)",D.nearD)}</div>
+  ${aroundHereTiles()}
   <div class="scroll"><table class="tb"><thead><tr><th>ID</th><th>Airport</th><th>Class</th><th>Distance</th><th>Bearing</th></tr></thead><tbody>${rows||`<tr><td colspan="5" class="muted">No charted airports inside ${S.radius} miles.</td></tr>`}</tbody></table></div></section>`;
 }
 function aptSrc(a){return a.src==="chart"?"Source: "+esc(CHART.name):"Source: FAA NASR, effective "+esc(typeof NASR_EFF!=="undefined"?NASR_EFF:"n/a")}
@@ -633,6 +634,7 @@ function mapInit(){
   MAP.on("click",e=>{if(!PIN)return;setPin(false);setLoc(e.latlng.lat,e.latlng.lng,"manual","Dropped pin",{pin:true,pinOk:false});$("#gpsmsg").textContent="Pin dropped. If it sits exactly on your launch spot, press Confirm pin under the map."});
   $("#pinok").onclick=()=>{if(!S.loc.pin)return;S.loc.pinOk=true;$("#gpsmsg").textContent="Pin confirmed as your launch spot.";render()};
   $("#chartop").oninput=e=>{CHARTS.forEach(c=>c.setOpacity(e.target.value/100));$("#chartopv").textContent=e.target.value+"%"};
+  $("#tfrvis").onchange=e=>{S.tfrVis=e.target.checked;mapUpdate(false)};
   $("#chartvis").onchange=e=>{CHARTS.forEach(c=>{if(e.target.checked)c.addTo(MAP);else MAP.removeLayer(c)})};
   $("#recenter").onclick=()=>mapUpdate(true);
   $("#pinbtn").onclick=()=>setPin(!PIN);
@@ -654,13 +656,53 @@ function mapUpdate(fit){
       L.marker([ap.lat,ap.lon],{interactive:true,keyboard:false,icon:L.divIcon({className:"apt",html:'<span class="apd"></span><span class="apl">'+esc(ap.id)+"</span>",iconSize:[16,16],iconAnchor:[8,8]})}).bindTooltip(esc(ap.id)+" · "+esc(ap.name)+(ap.cls?" · Class "+ap.cls:" · no tower")+" · "+fmt1(ap.dist)+" mi",{direction:"top"}).addTo(MAPL)}
   });
   // TFRs near the position (from the FAA TFR shapes)
-  if(S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>t.areas.forEach(a=>{if(!a.polygon)return;const close=a.inside||a.mi<=TFR_NOTE_MI,col=close?"#ff3b3b":"#ff9a3b";
-    L.geoJSON(a.polygon,{style:{color:col,weight:2,dashArray:"8 4",fillColor:col,fillOpacity:close?.12:.06},interactive:true}).bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+(a.name?" · "+esc(a.name):"")+" · "+esc(altTxt(a.lower))+" to "+esc(altTxt(a.upper))+" · "+(a.inside?"you are inside":a.mi+" mi")+(a.activeDuringFlight?"":" · not active during your flight"),{sticky:true}).addTo(MAPL)}));
+  if(S.tfrVis!==false&&S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>t.areas.forEach(a=>{if(!a.polygon)return;const close=a.inside||a.mi<=TFR_NOTE_MI,col=close?"#ff3b3b":"#ff9a3b",act=a.activeDuringFlight;
+    // active during the planned flight: dashed with a fill; not active: lighter, dotted outline
+    // active during the planned flight: thick dashed edge with a fill; not active: clearly visible dotted edge, lighter fill.
+    // Tap: the area is highlighted (solid thick edge) and the map zooms to show the whole shape, then the details open.
+    const base=act?{color:col,weight:3,opacity:1,dashArray:"10 6",fillColor:col,fillOpacity:close?.14:.07}:{color:col,weight:3,opacity:.9,dashArray:"3 7",fillColor:col,fillOpacity:.04};
+    const lyr=L.geoJSON(a.polygon,{style:base,interactive:true});
+    lyr.on("click",e=>{L.DomEvent.stopPropagation(e);lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
+      MAP.fitBounds(lyr.getBounds(),{padding:[40,40],maxZoom:13,animate:false});L.popup({maxWidth:280}).setLatLng(e.latlng).setContent(tfrPopup(t,a)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)});
+    lyr.bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+(a.name?" · "+esc(a.name):"")+" · tap to show the area",{sticky:true}).addTo(MAPL)}));
   // search radius
   L.circle(ll,{radius:S.radius*MI,color:"#0a7d4d",weight:2,dashArray:"2 6",fill:false,interactive:false}).addTo(MAPL);
   if(S.loc.acc)L.circle(ll,{radius:S.loc.acc,color:"#1f6fe5",weight:1,fillColor:"#1f6fe5",fillOpacity:.15,interactive:false}).addTo(MAPL);
-  L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#12b76a",fillOpacity:1}).bindTooltip("You · "+Lc.lat.toFixed(5)+", "+Lc.lon.toFixed(5)).addTo(MAPL);
+  L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#12b76a",fillOpacity:1,interactive:false}).addTo(MAPL);
+  L.circleMarker(ll,{radius:22,stroke:false,fillColor:"#12b76a",fillOpacity:.001,className:"pintap"}).bindTooltip("You · tap for details").bindPopup(pinPopup,{maxWidth:280}).addTo(MAPL);
   if(fit){const dy=S.radius*1.15/69.0,dx=dy/Math.cos(toRad(Lc.lat));MAP.fitBounds([[Lc.lat-dy,Lc.lon-dx],[Lc.lat+dy,Lc.lon+dx]],{animate:false,maxZoom:15})}
+}
+/* ---- Phase 1 map details (Ky's Phase 1 design, 2026-12-01): tap your pin or a TFR for what applies there.
+   Read-only: these boxes show what the checks already found; they never change the call. ---- */
+function ceilHereTxt(CS){
+  if(!LAST.controlled)return CS.k==="checking"?"Checking…":"400 ft AGL (Part 107 limit; no controlled airspace at the surface)";
+  return CS.k==="checking"?"Checking…":CS.k==="ok"?CS.ft+" ft AGL (live FAA data)":CS.k==="saved"?CS.ft+" ft AGL (saved FAA data, confirm in your LAANC app)":CS.k==="zero"?"0 ft: no automatic LAANC here":CS.k==="nogrid"?"No UAS Facility Map grid here":"Not confirmed";
+}
+function pinPopup(){
+  const C=LAST.C||[],row=id=>C.find(c=>c.id===id),cl=row("class"),au=row("laanc"),tf=row("tfr"),CS=ceilState(LAST.controlled);
+  const li=(k,v)=>`<div class="pp"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="ppop"><div class="pph">Your position</div><div class="ppc">${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)}</div>
+   ${li("Airspace",esc(cl?cl.value:"Checking…"))}${li("LAANC ceiling",esc(ceilHereTxt(CS)))}${au?li("Authorization",esc(au.value)):""}${li("TFRs",esc(tf?tf.value:"Checking…"))}
+   <div class="ppn">From the same checks as the banner. Advisory only.</div></div>`;
+}
+function tfrPopup(t,a){
+  const when=a.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"+(a.nextStart?" · next starts "+esc(tdate(a.nextStart)):"");
+  return `<div class="ppop"><div class="pph">TFR ${esc(t.notamId)}</div><div class="ppc">${esc(tfrName(t))}</div>
+   <div class="pp"><span>Type</span><b>${esc(String(t.type||"TFR").toLowerCase())}${a.name?" · "+esc(a.name):""}</b></div>
+   <div class="pp"><span>Altitudes</span><b>${esc(altTxt(a.lower))} to ${esc(altTxt(a.upper))}</b></div>
+   <div class="pp"><span>Distance</span><b>${a.inside?"You are inside":a.mi+" mi from your position"}</b></div>
+   <div class="pp"><span>Timing</span><b>${when}</b></div>
+   <div class="ppn"><a href="${esc(t.link)}" target="_blank" rel="noopener">Times and details on tfr.faa.gov ↗</a></div></div>`;
+}
+function aroundHereTiles(){
+  const T=S.tfr,CS=ceilState(LAST.controlled);let tv,td;
+  if(!T||T.state==="none"){tv="Checking…";td="Reading the FAA TFR list."}
+  else if(T.state==="error"){tv="Not checked";td="The FAA TFR data couldn't be loaded. Check tfr.faa.gov."}
+  else{const ins=T.matches.filter(m=>m.inside),n5=T.matches.filter(m=>!m.inside&&m.mi<=TFR_NOTE_MI),n10=T.matches.filter(m=>!m.inside&&m.mi>TFR_NOTE_MI);
+    tv=ins.length?"Inside "+ins.length:n5.length?n5.length+" within "+TFR_NOTE_MI+" mi":n10.length?n10.length+" within "+TFR_AWARE_MI+" mi":"None found";
+    td=(T.matches.length?"Nearest: "+esc(tfrName(T.matches[0]))+(T.matches[0].inside?", you are inside":", "+T.matches[0].mi+" mi")+". ":"No TFRs found in our data within "+TFR_AWARE_MI+" mi. ")+esc(tfrUpdated(T))+(tfrIsStale(T)?" · STALE":"")+". Tap a TFR on the map for details."}
+  const tile=(l,v,d)=>`<div class="tile"><div class="tl">${l}</div><div class="tv">${v}</div><div class="td">${d}</div></div>`;
+  return `<h3 class="ath">At this point</h3><div class="tiles">${tile("TFRs",esc(tv),td)}${tile("Ceiling here",esc(ceilHereTxt(CS)),LAST.controlled?"From the FAA UAS Facility Map. LAANC authorization is still required.":"Outside controlled airspace the Part 107 400 ft limit applies.")}</div>`;
 }
 function mapSize(){if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
 

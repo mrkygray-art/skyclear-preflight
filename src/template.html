@@ -195,7 +195,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .maptools label{display:flex;gap:6px;align-items:center;color:var(--muted)}
 .maptools button{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer;font-size:13px}
 .maptools button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
-.maptools input[type=range]{width:110px;accent-color:var(--accent)}
+.maptools input[type=range]{width:110px;accent-color:var(--accent)}.maptools label,.maptools button{min-height:44px}.lg-tfr{border:2px dashed #ff3b3b;background:transparent!important;border-radius:50%}.mapnote{margin:0;padding:6px 12px 10px;font-size:12px;color:var(--muted)}.ppop{font-size:13px;min-width:200px}.pph{font-weight:700;font-size:14px}.ppc{color:#5b6b80;font-size:12px;margin-bottom:6px}.pp{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e3e8ef;padding:4px 0}.pp span{color:#5b6b80}.pp b{text-align:right;font-weight:600}.ppn{margin-top:6px;font-size:12px;color:#5b6b80}.ath{margin:14px 16px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 #map{height:min(62vh,520px);min-height:340px;background:#0b141c;z-index:0}
 #map.pinning{cursor:crosshair}
 .maplegend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
@@ -316,10 +316,11 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <main id="view-pre">
   <div id="flightcol"><div id="banner"></div>
    <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button>
-    <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
+    <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
     <div id="map" role="application" aria-label="Map of your position on the sectional chart"></div>
     <div class="maplegend ceillegend" id="ceillegend" hidden></div>
-    <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span>Dotted ring = search radius. Pinch, scroll or use + / − to zoom.</span></div></div>
+    <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span><i class="lg-tfr"></i>TFR: red within 5 mi, orange to 10 mi; dotted = not active during your flight</span><span>Dotted ring = search radius. Tap your pin or a TFR for details. Pinch, scroll or use + / − to zoom.</span></div>
+    <p class="mapnote">Advisory only. SkyClear is a planning aid, not an FAA authorization: confirm with official FAA sources before you fly.</p></div>
    <div id="groups"></div></div>
   <div id="pilotcol" hidden><div id="pilotdyn"></div><section class="grp" id="psec-guides"><h2>LAANC guides and providers<small>how to request it</small></h2></section><div id="pilotinfo"></div></div>
   <aside class="card" id="card" aria-label="Pre-flight record"></aside>

@@ -195,7 +195,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .maptools label{display:flex;gap:6px;align-items:center;color:var(--muted)}
 .maptools button{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer;font-size:13px}
 .maptools button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
-.maptools input[type=range]{width:110px;accent-color:var(--accent)}
+.maptools input[type=range]{width:110px;accent-color:var(--accent)}.maptools label,.maptools button{min-height:44px}.lg-tfr{border:2px dashed #ff3b3b;background:transparent!important;border-radius:50%}.mapnote{margin:0;padding:6px 12px 10px;font-size:12px;color:var(--muted)}.ppop{font-size:13px;min-width:200px}.pph{font-weight:700;font-size:14px}.ppc{color:#5b6b80;font-size:12px;margin-bottom:6px}.pp{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e3e8ef;padding:4px 0}.pp span{color:#5b6b80}.pp b{text-align:right;font-weight:600}.ppn{margin-top:6px;font-size:12px;color:#5b6b80}.ath{margin:14px 16px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 #map{height:min(62vh,520px);min-height:340px;background:#0b141c;z-index:0}
 #map.pinning{cursor:crosshair}
 .maplegend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
@@ -316,10 +316,11 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <main id="view-pre">
   <div id="flightcol"><div id="banner"></div>
    <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button>
-    <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
+    <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
     <div id="map" role="application" aria-label="Map of your position on the sectional chart"></div>
     <div class="maplegend ceillegend" id="ceillegend" hidden></div>
-    <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span>Dotted ring = search radius. Pinch, scroll or use + / − to zoom.</span></div></div>
+    <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span><i class="lg-tfr"></i>TFR: red within 5 mi, orange to 10 mi; dotted = not active during your flight</span><span>Dotted ring = search radius. Tap your pin or a TFR for details. Pinch, scroll or use + / − to zoom.</span></div>
+    <p class="mapnote">Advisory only. SkyClear is a planning aid, not an FAA authorization: confirm with official FAA sources before you fly.</p></div>
    <div id="groups"></div></div>
   <div id="pilotcol" hidden><div id="pilotdyn"></div><section class="grp" id="psec-guides"><h2>LAANC guides and providers<small>how to request it</small></h2></section><div id="pilotinfo"></div></div>
   <aside class="card" id="card" aria-label="Pre-flight record"></aside>
@@ -1191,6 +1192,7 @@ function aroundPanel(D){
   <div class="seg" role="group" aria-label="Radius">${[3,5,10].map(r=>`<button data-r="${r}" aria-pressed="${S.radius===r}">${r} mi</button>`).join("")}</div>
   <p class="d2 pad">The map above shows these on the sectional chart. Shaded circles are approximations of the surface areas. Real shapes are irregular, so the chart and the FAA map decide.</p>
   <div class="tiles">${tile("Nearest Class B (Bravo)",D.nearB)}${tile("Nearest Class C (Charlie)",D.nearC)}${tile("Nearest Class D (Delta)",D.nearD)}</div>
+  ${aroundHereTiles()}
   <div class="scroll"><table class="tb"><thead><tr><th>ID</th><th>Airport</th><th>Class</th><th>Distance</th><th>Bearing</th></tr></thead><tbody>${rows||`<tr><td colspan="5" class="muted">No charted airports inside ${S.radius} miles.</td></tr>`}</tbody></table></div></section>`;
 }
 function aptSrc(a){return a.src==="chart"?"Source: "+esc(CHART.name):"Source: FAA NASR, effective "+esc(typeof NASR_EFF!=="undefined"?NASR_EFF:"n/a")}
@@ -1428,6 +1430,7 @@ function mapInit(){
   MAP.on("click",e=>{if(!PIN)return;setPin(false);setLoc(e.latlng.lat,e.latlng.lng,"manual","Dropped pin",{pin:true,pinOk:false});$("#gpsmsg").textContent="Pin dropped. If it sits exactly on your launch spot, press Confirm pin under the map."});
   $("#pinok").onclick=()=>{if(!S.loc.pin)return;S.loc.pinOk=true;$("#gpsmsg").textContent="Pin confirmed as your launch spot.";render()};
   $("#chartop").oninput=e=>{CHARTS.forEach(c=>c.setOpacity(e.target.value/100));$("#chartopv").textContent=e.target.value+"%"};
+  $("#tfrvis").onchange=e=>{S.tfrVis=e.target.checked;mapUpdate(false)};
   $("#chartvis").onchange=e=>{CHARTS.forEach(c=>{if(e.target.checked)c.addTo(MAP);else MAP.removeLayer(c)})};
   $("#recenter").onclick=()=>mapUpdate(true);
   $("#pinbtn").onclick=()=>setPin(!PIN);
@@ -1449,13 +1452,53 @@ function mapUpdate(fit){
       L.marker([ap.lat,ap.lon],{interactive:true,keyboard:false,icon:L.divIcon({className:"apt",html:'<span class="apd"></span><span class="apl">'+esc(ap.id)+"</span>",iconSize:[16,16],iconAnchor:[8,8]})}).bindTooltip(esc(ap.id)+" · "+esc(ap.name)+(ap.cls?" · Class "+ap.cls:" · no tower")+" · "+fmt1(ap.dist)+" mi",{direction:"top"}).addTo(MAPL)}
   });
   // TFRs near the position (from the FAA TFR shapes)
-  if(S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>t.areas.forEach(a=>{if(!a.polygon)return;const close=a.inside||a.mi<=TFR_NOTE_MI,col=close?"#ff3b3b":"#ff9a3b";
-    L.geoJSON(a.polygon,{style:{color:col,weight:2,dashArray:"8 4",fillColor:col,fillOpacity:close?.12:.06},interactive:true}).bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+(a.name?" · "+esc(a.name):"")+" · "+esc(altTxt(a.lower))+" to "+esc(altTxt(a.upper))+" · "+(a.inside?"you are inside":a.mi+" mi")+(a.activeDuringFlight?"":" · not active during your flight"),{sticky:true}).addTo(MAPL)}));
+  if(S.tfrVis!==false&&S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>t.areas.forEach(a=>{if(!a.polygon)return;const close=a.inside||a.mi<=TFR_NOTE_MI,col=close?"#ff3b3b":"#ff9a3b",act=a.activeDuringFlight;
+    // active during the planned flight: dashed with a fill; not active: lighter, dotted outline
+    // active during the planned flight: thick dashed edge with a fill; not active: clearly visible dotted edge, lighter fill.
+    // Tap: the area is highlighted (solid thick edge) and the map zooms to show the whole shape, then the details open.
+    const base=act?{color:col,weight:3,opacity:1,dashArray:"10 6",fillColor:col,fillOpacity:close?.14:.07}:{color:col,weight:3,opacity:.9,dashArray:"3 7",fillColor:col,fillOpacity:.04};
+    const lyr=L.geoJSON(a.polygon,{style:base,interactive:true});
+    lyr.on("click",e=>{L.DomEvent.stopPropagation(e);lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
+      MAP.fitBounds(lyr.getBounds(),{padding:[40,40],maxZoom:13,animate:false});L.popup({maxWidth:280}).setLatLng(e.latlng).setContent(tfrPopup(t,a)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)});
+    lyr.bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+(a.name?" · "+esc(a.name):"")+" · tap to show the area",{sticky:true}).addTo(MAPL)}));
   // search radius
   L.circle(ll,{radius:S.radius*MI,color:"#0a7d4d",weight:2,dashArray:"2 6",fill:false,interactive:false}).addTo(MAPL);
   if(S.loc.acc)L.circle(ll,{radius:S.loc.acc,color:"#1f6fe5",weight:1,fillColor:"#1f6fe5",fillOpacity:.15,interactive:false}).addTo(MAPL);
-  L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#12b76a",fillOpacity:1}).bindTooltip("You · "+Lc.lat.toFixed(5)+", "+Lc.lon.toFixed(5)).addTo(MAPL);
+  L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#12b76a",fillOpacity:1,interactive:false}).addTo(MAPL);
+  L.circleMarker(ll,{radius:22,stroke:false,fillColor:"#12b76a",fillOpacity:.001,className:"pintap"}).bindTooltip("You · tap for details").bindPopup(pinPopup,{maxWidth:280}).addTo(MAPL);
   if(fit){const dy=S.radius*1.15/69.0,dx=dy/Math.cos(toRad(Lc.lat));MAP.fitBounds([[Lc.lat-dy,Lc.lon-dx],[Lc.lat+dy,Lc.lon+dx]],{animate:false,maxZoom:15})}
+}
+/* ---- Phase 1 map details (Ky's Phase 1 design, 2026-12-01): tap your pin or a TFR for what applies there.
+   Read-only: these boxes show what the checks already found; they never change the call. ---- */
+function ceilHereTxt(CS){
+  if(!LAST.controlled)return CS.k==="checking"?"Checking…":"400 ft AGL (Part 107 limit; no controlled airspace at the surface)";
+  return CS.k==="checking"?"Checking…":CS.k==="ok"?CS.ft+" ft AGL (live FAA data)":CS.k==="saved"?CS.ft+" ft AGL (saved FAA data, confirm in your LAANC app)":CS.k==="zero"?"0 ft: no automatic LAANC here":CS.k==="nogrid"?"No UAS Facility Map grid here":"Not confirmed";
+}
+function pinPopup(){
+  const C=LAST.C||[],row=id=>C.find(c=>c.id===id),cl=row("class"),au=row("laanc"),tf=row("tfr"),CS=ceilState(LAST.controlled);
+  const li=(k,v)=>`<div class="pp"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="ppop"><div class="pph">Your position</div><div class="ppc">${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)}</div>
+   ${li("Airspace",esc(cl?cl.value:"Checking…"))}${li("LAANC ceiling",esc(ceilHereTxt(CS)))}${au?li("Authorization",esc(au.value)):""}${li("TFRs",esc(tf?tf.value:"Checking…"))}
+   <div class="ppn">From the same checks as the banner. Advisory only.</div></div>`;
+}
+function tfrPopup(t,a){
+  const when=a.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"+(a.nextStart?" · next starts "+esc(tdate(a.nextStart)):"");
+  return `<div class="ppop"><div class="pph">TFR ${esc(t.notamId)}</div><div class="ppc">${esc(tfrName(t))}</div>
+   <div class="pp"><span>Type</span><b>${esc(String(t.type||"TFR").toLowerCase())}${a.name?" · "+esc(a.name):""}</b></div>
+   <div class="pp"><span>Altitudes</span><b>${esc(altTxt(a.lower))} to ${esc(altTxt(a.upper))}</b></div>
+   <div class="pp"><span>Distance</span><b>${a.inside?"You are inside":a.mi+" mi from your position"}</b></div>
+   <div class="pp"><span>Timing</span><b>${when}</b></div>
+   <div class="ppn"><a href="${esc(t.link)}" target="_blank" rel="noopener">Times and details on tfr.faa.gov ↗</a></div></div>`;
+}
+function aroundHereTiles(){
+  const T=S.tfr,CS=ceilState(LAST.controlled);let tv,td;
+  if(!T||T.state==="none"){tv="Checking…";td="Reading the FAA TFR list."}
+  else if(T.state==="error"){tv="Not checked";td="The FAA TFR data couldn't be loaded. Check tfr.faa.gov."}
+  else{const ins=T.matches.filter(m=>m.inside),n5=T.matches.filter(m=>!m.inside&&m.mi<=TFR_NOTE_MI),n10=T.matches.filter(m=>!m.inside&&m.mi>TFR_NOTE_MI);
+    tv=ins.length?"Inside "+ins.length:n5.length?n5.length+" within "+TFR_NOTE_MI+" mi":n10.length?n10.length+" within "+TFR_AWARE_MI+" mi":"None found";
+    td=(T.matches.length?"Nearest: "+esc(tfrName(T.matches[0]))+(T.matches[0].inside?", you are inside":", "+T.matches[0].mi+" mi")+". ":"No TFRs found in our data within "+TFR_AWARE_MI+" mi. ")+esc(tfrUpdated(T))+(tfrIsStale(T)?" · STALE":"")+". Tap a TFR on the map for details."}
+  const tile=(l,v,d)=>`<div class="tile"><div class="tl">${l}</div><div class="tv">${v}</div><div class="td">${d}</div></div>`;
+  return `<h3 class="ath">At this point</h3><div class="tiles">${tile("TFRs",esc(tv),td)}${tile("Ceiling here",esc(ceilHereTxt(CS)),LAST.controlled?"From the FAA UAS Facility Map. LAANC authorization is still required.":"Outside controlled airspace the Part 107 400 ft limit applies.")}</div>`;
 }
 function mapSize(){if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
 
