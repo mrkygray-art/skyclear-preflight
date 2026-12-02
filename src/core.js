@@ -465,4 +465,35 @@ function obsSummary(list){
   return {count:list.length,tallest:list.reduce((a,o)=>o.agl>a.agl?o:a,list[0]),nearest:list[0]};
 }
 
-if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT};
+/* ---- Plain-English TFR box helpers (Ky, 2026-12-01: a new or experienced drone pilot should understand what a TFR
+   restricts, where, when, for how long, and which FAA "Areas" it covers). Pure, tested in tools/tests/tfrtext.test.js ---- */
+const TFR_TYPE_TXT={VIP:"VIP movement",SECURITY:"Security",HAZARDS:"Hazard (for example a fire, rescue or launch)","SPACE OPERATIONS":"Space launch or reentry",SPECIAL:"Special event","AIR SHOWS/SPORTS":"Air show or sporting event"};
+// "261204 Simi Valley, CA VIP" -> {vip:true, place:"Simi Valley, CA", date:Date, text:"VIP visit to Simi Valley, CA on Fri, Dec 4, 2026"}
+function tfrPlainTitle(name,type){
+  const n=String(name||"").trim(),m=n.match(/^(\d{2})(\d{2})(\d{2})\s+(.+?)\s+VIP$/i);
+  if(m){const d=new Date(2000+ +m[1],+m[2]-1,+m[3]);if(d.getMonth()===+m[2]-1)return {vip:true,place:m[4],date:d,text:"VIP visit to "+m[4]+" on "+d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",year:"numeric"})}}
+  const ty=String(type||"").toUpperCase();
+  return {vip:ty==="VIP",place:null,date:null,text:n||((TFR_TYPE_TXT[ty]||"Temporary flight restriction"))};
+}
+// Shape of a GeoJSON polygon ring: centre, average radius and whether it is (close to) a circle.
+function shapeInfo(coords){
+  const pts=(coords||[]).slice(0,-1);if(pts.length<3)return null;
+  const lat=pts.reduce((s,p)=>s+p[1],0)/pts.length,lon=pts.reduce((s,p)=>s+p[0],0)/pts.length;
+  const ds=pts.map(p=>distMi(lat,lon,p[1],p[0])),r=ds.reduce((s,x)=>s+x,0)/ds.length,mx=Math.max(...ds),mn=Math.min(...ds);
+  return {lat,lon,rMi:r,maxMi:mx,circle:pts.length>=16&&r>0&&(mx-mn)/r<0.05};
+}
+// Names for rings that share a centre (within 1 mi): inner / middle / outer. Input: [{lat,lon,rMi}], output: names by index.
+function ringNames(infos){
+  const out=infos.map(()=>"");
+  infos.forEach((a,i)=>{if(!a)return;const grp=infos.map((b,j)=>[b,j]).filter(([b])=>b&&distMi(a.lat,a.lon,b.lat,b.lon)<1);
+    if(grp.length<2)return;grp.sort((x,y)=>x[0].rMi-y[0].rMi);const k=grp.findIndex(([,j])=>j===i);
+    out[i]=k===0?"inner":k===grp.length-1?"outer":"middle"});
+  return out;
+}
+// 4500000 -> "1 h 15 min"; 172800000 -> "2 days"
+function durTxt(ms){
+  if(!(ms>0))return "";const m=Math.round(ms/60000),d=Math.floor(m/1440),h=Math.floor((m%1440)/60),mm=m%60;
+  return [d?d+" day"+(d>1?"s":""):"",h?h+" h":"",!d&&mm?mm+" min":""].filter(Boolean).join(" ")||"under a minute";
+}
+
+if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

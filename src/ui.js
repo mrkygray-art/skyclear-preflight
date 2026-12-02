@@ -633,6 +633,8 @@ function mapInit(){
   MAP.createPane("obsPane");MAP.getPane("obsPane").style.zIndex=450;MAP.getPane("obsPane").style.pointerEvents="none";
   MAP.on("click",e=>{if(PIN)return;const ob=obsHit(e.containerPoint);if(ob)obsOpen(ob)});
   MAP.on("zoomend",obsLegend);
+  // small screens: the zoom buttons would cover the top of an open details box, so hide them while one is open
+  MAP.on("popupopen",()=>MAP.getContainer().classList.add("popup-open"));MAP.on("popupclose",()=>MAP.getContainer().classList.remove("popup-open"));
   MAP.on("click",e=>{if(PIN||!ceilOn()||obsHit(e.containerPoint))return;L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(`<div class="apop">${ceilInfoAt(e.latlng)}</div>`).openOn(MAP)});
   MAP.on("zoomend",aptLabels);aptLabels();loadAirports();
   MAP.on("click",e=>{if(!PIN)return;setPin(false);setLoc(e.latlng.lat,e.latlng.lng,"manual","Dropped pin",{pin:true,pinOk:false});$("#gpsmsg").textContent="Pin dropped. If it sits exactly on your launch spot, press Confirm pin under the map."});
@@ -670,8 +672,10 @@ function mapUpdate(fit){
     t.areas.forEach(a=>{if(!a.polygon)return;const k=JSON.stringify(a.polygon.coordinates[0].filter((_,i)=>i%8===0).map(c=>[+c[0].toFixed(3),+c[1].toFixed(3)]));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a)});
     // Nested shapes (a VIP's inner core and outer ring share a centre): the smallest keeps its button at the centre,
     // a larger one with nearly the same centre puts its button at the top of its outline so both stay tappable.
-    const placed=[];
-    [...groups.values()].map(areas=>({areas,b:L.geoJSON(areas[0].polygon).getBounds()})).sort((x,y)=>(x.b.getNorth()-x.b.getSouth())-(y.b.getNorth()-y.b.getSouth())).forEach(({areas,b})=>{
+    const placed=[],gl=[...groups.values()].map(areas=>({areas,b:L.geoJSON(areas[0].polygon).getBounds(),info:shapeInfo(areas[0].polygon.coordinates[0])}));
+    const rn=ringNames(gl.map(g=>g.info));gl.forEach((g,i)=>{g.ring=rn[i];g.desc=tfrShapeDesc(g)});
+    gl.forEach(g=>{g.others=gl.filter(o=>o!==g).map(o=>o.desc.short+" ("+areaList(o.areas)+")")});
+    gl.slice().sort((x,y)=>(x.b.getNorth()-x.b.getSouth())-(y.b.getNorth()-y.b.getSouth())).forEach(g=>{const {areas,b}=g;
       let at=b.getCenter();
       if(placed.some(q=>distMi(q.lat,q.lng,at.lat,at.lng)<1))at=L.latLng(b.getNorth(),at.lng);
       placed.push(at);
@@ -680,7 +684,10 @@ function mapUpdate(fit){
       const lyr=L.geoJSON(a.polygon,{style:base,interactive:true}),ctr=at;
       const open=at=>{lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
         MAP.fitBounds(lyr.getBounds(),{padding:[40,40],maxZoom:13,animate:false});
-        L.popup({maxWidth:290}).setLatLng(at||ctr).setContent(tfrPopup(t,areas)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)};
+        const W=MAP.getSize().x,pop=L.popup({maxWidth:Math.min(330,W-70),minWidth:Math.min(290,W-70),maxHeight:Math.max(240,MAP.getSize().y-80)});
+        g.refresh=()=>{gl.forEach(o=>o.desc=tfrShapeDesc(o));gl.forEach(o=>{o.others=gl.filter(q=>q!==o).map(q=>q.desc.short+" ("+areaList(q.areas)+")")});if(MAP.hasLayer(pop))pop.setContent(tfrPopup(t,areas,g))};
+        gl.forEach(o=>o.desc=tfrShapeDesc(o));gl.forEach(o=>{o.others=gl.filter(q=>q!==o).map(q=>q.desc.short+" ("+areaList(q.areas)+")")});
+        pop.setLatLng(at||ctr).setContent(tfrPopup(t,areas,g)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)};
       lyr.on("click",e=>{L.DomEvent.stopPropagation(e);const ob=obsHit(e.containerPoint);if(ob){obsOpen(ob);return}open(e.latlng)});
       lyr.bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+" · "+esc(areas.map(x=>x.name).filter(Boolean).join(" + "))+" · tap to show the area",{sticky:true}).addTo(MAPL);
       L.marker(ctr,{keyboard:true,title:"TFR "+t.notamId+" "+areas.map(x=>x.name).filter(Boolean).join(" and "),icon:L.divIcon({className:"tfrbtn"+(act?"":" tfr-off")+(close?"":" tfr-far"),html:'<span>TFR</span>',iconSize:[44,44],iconAnchor:[22,22]})})
@@ -708,18 +715,52 @@ function pinPopup(){
    ${li("Airspace",esc(cl?cl.value:"Checking…"))}${li("LAANC ceiling",esc(ceilHereTxt(CS)))}${au?li("Authorization",esc(au.value)):""}${li("TFRs",esc(tf?tf.value:"Checking…"))}${li("Obstacles",esc(obsSummaryLine()))}
    <div class="ppn">From the same checks as the banner. Advisory only.</div></div>`;
 }
-function tfrPopup(t,areas){
-  if(!Array.isArray(areas))areas=[areas];
-  const a=areas[0],when=x=>x.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"+(x.nextStart?" · next starts "+esc(tdate(x.nextStart)):"");
-  const sameAlt=areas.every(x=>altTxt(x.lower)===altTxt(a.lower)&&altTxt(x.upper)===altTxt(a.upper));
-  const timing=areas.length===1?`<div class="pp"><span>Timing</span><b>${when(a)}</b></div>`:
-    areas.map(x=>`<div class="pp"><span>${esc(x.name||"Area")}</span><b>${x.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"}${x.schedule&&x.schedule.from?"<br><small>"+esc(tdate(x.schedule.from))+(x.schedule.to?" to "+esc(tdate(x.schedule.to)):" until further notice")+"</small>":""}</b></div>`).join("");
-  return `<div class="ppop"><div class="pph">TFR ${esc(t.notamId)}</div><div class="ppc">${esc(tfrName(t))}</div>
-   <div class="pp"><span>Type</span><b>${esc(String(t.type||"TFR").toLowerCase())}${areas.some(x=>x.name)?" · "+esc(areas.map(x=>x.name).filter(Boolean).join(" + ")):""}</b></div>
-   ${sameAlt?`<div class="pp"><span>Altitudes</span><b>${esc(altTxt(a.lower))} to ${esc(altTxt(a.upper))}</b></div>`:areas.map(x=>`<div class="pp"><span>${esc(x.name||"Area")} altitudes</span><b>${esc(altTxt(x.lower))} to ${esc(altTxt(x.upper))}</b></div>`).join("")}
-   <div class="pp"><span>Distance</span><b>${areas.some(x=>x.inside)?"You are inside":a.mi+" mi from your position"}</b></div>
-   ${timing}
-   <div class="ppn">${areas.length>1?"These areas share one shape on the map. ":""}<a href="${esc(t.link)}" target="_blank" rel="noopener">Times and details on tfr.faa.gov ↗</a></div></div>`;
+// "Area B and Area F"
+const areaList=areas=>{const n=areas.map(x=>x.name).filter(Boolean);return n.length?n.join(n.length===2?" and ":", "):"one area"};
+// Nearest town to a point from the National Weather Service (same API as the place name), cached per rounded point.
+const PLACES=new Map();
+function placeNear(lat,lon,then){const k=lat.toFixed(2)+","+lon.toFixed(2);if(PLACES.has(k)){const v=PLACES.get(k);return v&&v.then?null:v}
+  PLACES.set(k,fetch("https://api.weather.gov/points/"+lat.toFixed(4)+","+lon.toFixed(4)).then(r=>r.ok?r.json():null).then(j=>{const r=j&&j.properties&&j.properties.relativeLocation&&j.properties.relativeLocation.properties;PLACES.set(k,r?{city:r.city+", "+r.state,mi:(r.distance&&r.distance.value||0)/1609.344}:false);if(then)then()}).catch(()=>{PLACES.set(k,false)}));return null}
+// Where a TFR shape is, in plain words: ring or area, inner/outer, around which airport, how far it reaches.
+function tfrShapeDesc(g){
+  const I=g.info||{},kind=I.circle?"ring":"area",nm=r=>Math.round(r/1.15078),ap=I.lat!=null?around(I.lat,I.lon)[0]:null;
+  const at=ap&&ap.dist<=2,apTxt=ap?esc(ap.id)+" ("+esc(niceAptName?niceAptName(ap.name):ap.name)+")":"";
+  const town=!at&&I.lat!=null?placeNear(I.lat,I.lon,()=>g.refresh&&g.refresh()):null;
+  const where=!ap?"":at?"around "+apTxt:town?"centered near "+esc(town.city)+(town.mi>=2?" (about "+Math.round(town.mi)+" mi away)":""):"centered about "+fmt1(ap.dist)+" mi "+compass16(bearing(ap.lat,ap.lon,I.lat,I.lon))+" of "+apTxt;
+  const size=I.circle?"reaching about "+Math.round(I.rMi)+" mi ("+nm(I.rMi)+" NM) from "+(at?"the airport":"its center"):I.maxMi?"roughly "+Math.round(I.maxMi*2)+" mi across":"";
+  const name=(g.ring?g.ring+" ":"")+kind;
+  return {kind,at,ap,short:"the "+name+" "+where,long:"the "+name+" "+where+(size?", "+size:"")};
+}
+// Local time, e.g. "Fri, Dec 4, 1:30 PM"
+const tLocal=d=>d.toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+function whenTxt(x){
+  const s=x.schedule||{},f=s.from?new Date(s.from):null,to=s.to?new Date(s.to):null;
+  if(s.daily){const z=hm=>{const [h,m]=hm.split(":").map(Number),d=new Date();d.setUTCHours(h,m,0,0);return d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})};
+    const [sh,sm]=s.daily.start.split(":").map(Number),[eh,em]=s.daily.end.split(":").map(Number);let dm=(eh*60+em)-(sh*60+sm);if(dm<=0)dm+=1440;
+    return "Every day "+z(s.daily.start)+" to "+z(s.daily.end)+" ("+durTxt(dm*60000)+")"+(f?", from "+f.toLocaleDateString([], {month:"short",day:"numeric"}):"")+(to?" to "+to.toLocaleDateString([], {month:"short",day:"numeric"}):" until further notice")}
+  if(f&&to){const same=f.toDateString()===to.toDateString();return tLocal(f)+" to "+(same?to.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):tLocal(to))+" ("+durTxt(to-f)+")"}
+  if(f)return "From "+tLocal(f)+" until further notice";
+  if(!f&&!to)return "In effect now, until further notice (no end time listed)";
+  return "Until "+tLocal(to)+" (start time not listed)";
+}
+function tfrPopup(t,areas,g){
+  if(!Array.isArray(areas))areas=[areas];g=g||{desc:{kind:"area",long:"",at:false},others:[]};
+  const a=areas[0],T=tfrPlainTitle(tfrName(t),t.type),D=g.desc,act=areas.some(x=>x.activeDuringFlight),inside=areas.some(x=>x.inside);
+  const nexts=areas.map(x=>x.nextStart).filter(Boolean).sort(),nx=nexts[0]?new Date(nexts[0]):null;
+  const low=a.lower,lowAgl=low?(low.ref==="AGL"?low.ft:low.ref==="MSL"&&groundElev().ft!=null?low.ft-groundElev().ft:0):0;
+  const altTxtPlain=`From ${a.lower&&a.lower.ft===0&&a.lower.ref==="AGL"?"the surface":esc(altTxt(a.lower))} up to ${esc(altTxt(a.upper))}. `+(lowAgl<=400?"That covers every altitude a drone can fly here.":"It starts above drone altitude (400 ft above the ground).");
+  const why=T.vip&&T.place?(D.at?`For a VIP visit, a ring centered on an airport usually protects the VIP's landing and takeoff there, on the way to ${esc(T.place)}.`:`For a VIP visit, a ring away from the airport usually covers the visit site in or near ${esc(T.place)}.`):"";
+  const row=(k,v)=>`<div class="tx"><span>${k}</span><div>${v}</div></div>`;
+  return `<div class="ppop tfrx"><div class="pph">TFR ${esc(t.notamId)}</div><div class="ppc">${esc(T.text)}${T.vip?"":" · "+esc(String(t.type||"").toLowerCase())}</div>
+   <div class="txstat ${act?"tx-on":"tx-off"}">${act?"<b>ACTIVE during your planned flight.</b> Don't fly in it unless the TFR allows your operation.":"Not active during your planned flight."+(nx?" Next: <b>"+esc(tLocal(nx))+"</b> (in "+durTxt(nx-Date.now())+").":"")}</div>
+   ${row("This "+D.kind,esc(D.long.replace(/^the /,"The "))+".")}
+   ${why?row("Why here",why):""}
+   ${row("When",areas.map(x=>`<div class="txw">${esc(whenTxt(x))}${areas.length>1&&x.name?` <small>(FAA ${esc(x.name)})</small>`:""}</div>`).join(""))}
+   ${row("Altitudes",altTxtPlain)}
+   ${row("You",inside?"<b>You are inside this "+D.kind+".</b>":"About "+a.mi+" mi outside it.")}
+   ${row("FAA areas",areas.length>1?`The FAA lists this ${D.kind} as ${esc(areaList(areas))}: the same ${D.kind}, used at ${areas.length} different times.`:`The FAA calls this ${D.kind} ${esc(areaList(areas))}. A TFR can have several areas, each with its own shape and times.`)}
+   ${g.others&&g.others.length?row("Rest of this TFR",esc(g.others.join("; ").replace(/^t/,"T"))+". Tap their TFR buttons for details."):""}
+   <div class="ppn"><a href="${esc(t.link)}" target="_blank" rel="noopener">Read the full notice on tfr.faa.gov ↗</a> Check it before you fly.</div></div>`;
 }
 function aroundHereTiles(){
   const T=S.tfr,CS=ceilState(LAST.controlled);let tv,td;
