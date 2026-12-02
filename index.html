@@ -195,7 +195,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .maptools label{display:flex;gap:6px;align-items:center;color:var(--muted)}
 .maptools button{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer;font-size:13px}
 .maptools button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
-.maptools input[type=range]{width:110px;accent-color:var(--accent)}.maptools label,.maptools button{min-height:44px}.lg-tfr{border:2px dashed #ff3b3b;background:transparent!important;border-radius:50%}.mapnote{margin:0;padding:6px 12px 10px;font-size:12px;color:var(--muted)}.ppop{font-size:13px;min-width:200px}.pph{font-weight:700;font-size:14px}.ppc{color:#5b6b80;font-size:12px;margin-bottom:6px}.pp{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e3e8ef;padding:4px 0}.pp span{color:#5b6b80}.pp b{text-align:right;font-weight:600}.ppn{margin-top:6px;font-size:12px;color:#5b6b80}.ath{margin:14px 16px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.maptools input[type=range]{width:110px;accent-color:var(--accent)}.maptools label,.maptools button{min-height:44px}.lg-obs{width:0!important;height:0!important;border-radius:0!important;background:transparent!important;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid #1b2230;filter:drop-shadow(0 0 1px #fff)}.lg-tfr{border:2px dashed #ff3b3b;background:transparent!important;border-radius:50%}.mapnote{margin:0;padding:6px 12px 10px;font-size:12px;color:var(--muted)}.ppop{font-size:13px;min-width:200px}.pph{font-weight:700;font-size:14px}.ppc{color:#5b6b80;font-size:12px;margin-bottom:6px}.pp{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e3e8ef;padding:4px 0}.pp span{color:#5b6b80}.pp b{text-align:right;font-weight:600}.ppn{margin-top:6px;font-size:12px;color:#5b6b80}.ath{margin:14px 16px 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 #map{height:min(62vh,520px);min-height:340px;background:#0b141c;z-index:0}
 #map.pinning{cursor:crosshair}
 .maplegend{display:flex;flex-wrap:wrap;gap:4px 14px;padding:8px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
@@ -316,9 +316,10 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <main id="view-pre">
   <div id="flightcol"><div id="banner"></div>
    <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button>
-    <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
+    <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Obstacles <input type="checkbox" id="obsvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
     <div id="map" role="application" aria-label="Map of your position on the sectional chart"></div>
     <div class="maplegend ceillegend" id="ceillegend" hidden></div>
+    <div class="maplegend" id="obslegend" hidden></div>
     <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span><i class="lg-tfr"></i>TFR: red within 5 mi, orange to 10 mi; dotted = not active during your flight</span><span>Dotted ring = search radius. Tap your pin or a TFR for details. Pinch, scroll or use + / − to zoom.</span></div>
     <p class="mapnote">Advisory only. SkyClear is a planning aid, not an FAA authorization: confirm with official FAA sources before you fly.</p></div>
    <div id="groups"></div></div>
@@ -634,6 +635,9 @@ function explainStatus(st){
   const tn=st.tfrNear;
   if(tn&&!(k==="stop"&&(st.fails||[]).some(x=>x.id==="tfr")))why.push(tn.inside?(tn.above?"You are under a temporary flight restriction (TFR), "+tn.name+", that starts above drone altitude. Check its limits on tfr.faa.gov.":"You are inside a temporary flight restriction (TFR) area, "+tn.name+", that is not active during your planned flight. Check its times on tfr.faa.gov."):"A temporary flight restriction (TFR), "+tn.name+", is "+tn.mi+" miles away. Stay out of it.");
   // TFR data that is stale or missing (data source disclosure check): say so in the banner
+  // Obstacles (Phase 1 step 2): a note only; it never changes the status or the action
+  const on=st.obsNote;
+  if(on&&on.count)why.push("Obstacle note, not a blocker: the FAA lists "+on.count+" obstacle"+(on.count>1?"s":"")+" within "+on.r+" mi; the tallest is a "+on.agl+" ft AGL "+on.type+" "+on.mi+" mi "+on.dir+".");
   const ts=st.tfrStale;
   if(ts)why.push(ts.notChecked?"TFRs could not be checked. Check tfr.faa.gov before flying.":ts.failed?"The last FAA TFR update failed, so TFR data may be out of date. Check tfr.faa.gov before flying.":"TFR data is "+ts.min+" min old. Check tfr.faa.gov before flying.");
   // Pilot tab fix button (Pilot tab brief section 4): LAANC first when that is the hold, then missing profile items
@@ -790,7 +794,23 @@ function tafWindow(raw,from,to,ref){
   return {station:t.station,valid:{from:vf,to:vt},covers,groups:covers==="none"?[]:hit};
 }
 
-if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16};
+/* ---- Obstacles (Ky's Phase 1 design, step 2): FAA Digital Obstacle File rows from data/dof/c/*.json,
+   [lat, lon, agl, amsl, typeIndex, lighting, verified, accuracyFt, qty]. Pure, tested in tools/tests/obstacles.test.js ---- */
+const OBS_LIGHT={N:"not lit",U:"lighting unknown",R:"red lights",W:"white lights",D:"red and white lights",M:"medium white strobes",H:"high-intensity white strobes",S:"high-intensity white strobes",F:"floodlit",C:"red and white lights",L:"lit (type not listed)"};
+function obsTypeName(t){t=String(t||"obstacle").toLowerCase();return t==="t-l twr"?"transmission line tower":t==="bldg"?"building":t==="bldg-twr"?"building tower":t==="ctrl twr"?"control tower":t==="gen util"?"utility structure":t==="elec sys"?"electrical system":t==="met"?"weather tower":t}
+// Obstacles within rMi of a point, nearest first, with distance (mi) and bearing (deg) from the point.
+function obsNear(rows,types,lat,lon,rMi){
+  const out=[];
+  for(const o of rows||[]){const mi=distMi(lat,lon,o[0],o[1]);if(mi>rMi)continue;
+    out.push({lat:o[0],lon:o[1],agl:o[2],amsl:o[3],type:obsTypeName(types&&types[o[4]]),lt:o[5],ver:!!o[6],acc:o[7],qty:o[8]||1,mi,brg:bearing(lat,lon,o[0],o[1])})}
+  return out.sort((a,b)=>a.mi-b.mi);
+}
+function obsSummary(list){
+  if(!list||!list.length)return {count:0,tallest:null,nearest:null};
+  return {count:list.length,tallest:list.reduce((a,o)=>o.agl>a.agl?o:a,list[0]),nearest:list[0]};
+}
+
+if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT};
 
 </script>
 <script>
@@ -1305,6 +1325,7 @@ function srcTimes(W){
   return [["LAANC grid used",CSr.ft!=null?CSr.ft+" ft AGL · "+(ceilSrcTxt(CSr)||"FAA"):CSr.k==="nogrid"?"no grid here":"not confirmed"],["LAANC grid (live)",gridTxt],["LAANC grid (saved)",savedLine],["METAR",S.wx.mode==="live"?(oi?"observed "+stamp(oi.at)+" ("+agoTxt(oi.min)+")":"time not reported")+", fetched "+stamp(S.wx.at):S.wx.mode==="loading"?"loading":"SAMPLE, not live"],
     ["Airspace",S.faa.state==="live"?"FAA Class Airspace layer, fetched "+stamp(S.faa.at)+(S.faa.viaRelay?" via SkyClear relay":""):S.faa.state==="error"?"FAA, could not load at "+stamp(S.faa.at)+faaWhy():"loading"],
     ["Ground elevation",S.elev.at?"USGS, fetched "+stamp(S.elev.at):(S.elev.err?"USGS "+S.elev.err+(groundElev().ft!=null?", using "+groundElev().src:"; no ground elevation"):S.loc.presetElev!=null&&S.loc.src==="preset"?"preset value":"not loaded")],
+    ["Obstacles",S.obs&&S.obs.state==="live"?"FAA Digital Obstacle File, current "+S.obs.currency+", "+obsSummaryLine():S.obs&&S.obs.state==="outside"?"outside SkyClear's obstacle data":S.obs&&S.obs.state==="error"?"not loaded":"loading"],
     ["TFR",S.tfr&&S.tfr.state==="live"?"FAA tfr.faa.gov (may be incomplete), "+S.tfr.total+" TFR"+(S.tfr.total===1?"":"s")+" checked, "+(S.tfr.matches.length?S.tfr.matches.length+" within "+TFR_AWARE_MI+" mi":"none found within "+TFR_AWARE_MI+" mi")+", "+tfrUpdated(S.tfr).toLowerCase()+(tfrIsStale(S.tfr)?" (STALE)":""):S.tfr&&S.tfr.state==="error"?"not checked ("+S.tfr.reason+")":"loading"],
     ["NOTAMs","not checked by SkyClear (NOTAM check in testing)"]];
 }
@@ -1323,7 +1344,7 @@ function copyText(ov,local,utc,W,D){
 /* ---- data loading ---- */
 async function loadAll(){
   const tok=++S.token;S.scanAt=new Date();S.scanId=newId();
-  S.tfr={state:"none"};
+  S.tfr={state:"none"};S.obs={state:"none"};
   S.wx.mode="loading";S.elev={ft:null,src:""};S.place={text:"",src:""};S.faa={state:"none",surface:[],grid:null};
   const D=derived();render();mapUpdate(true);
   const L=S.loc;
@@ -1386,7 +1407,7 @@ async function loadAll(){
       }
     }catch(e){if(tok!==S.token)return;S.faa={state:"error",surface:[],grid:null,cells:[],reason:String(e&&e.message||e),at:new Date()};render()}
   })());
-  loadTfr();loadNms();
+  loadTfr();loadNms();loadObstacles();
   await Promise.all(jobs);
 }
 function syncPreset(){const sel=$("#preset");if(!sel)return;const x=S.loc.src==="preset"&&PRESETS.find(z=>z.name===S.loc.label);sel.value=x?x.k:"";}
@@ -1425,12 +1446,16 @@ function mapInit(){
   MAP.on("mousemove",e=>{if(!ceilOn()||PIN){if(CEILTIP){MAP.closeTooltip(CEILTIP);CEILTIP=null}return}const r=savedAt(e.latlng.lat,e.latlng.lng);if(r.k!=="ok"){if(CEILTIP){MAP.closeTooltip(CEILTIP);CEILTIP=null}return}
     CEILTIP=CEILTIP||L.tooltip({direction:"top",offset:[0,-6]});CEILTIP.setLatLng(e.latlng).setContent(r.ceil+" ft · "+esc(r.fac.map(f=>f[0]).join(", "))+" · saved");if(!MAP.hasLayer(CEILTIP))CEILTIP.addTo(MAP)});
   MAP.on("mouseout",()=>{if(CEILTIP){MAP.closeTooltip(CEILTIP);CEILTIP=null}});
-  MAP.on("click",e=>{if(PIN||!ceilOn())return;L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(`<div class="apop">${ceilInfoAt(e.latlng)}</div>`).openOn(MAP)});
+  MAP.createPane("obsPane");MAP.getPane("obsPane").style.zIndex=450;MAP.getPane("obsPane").style.pointerEvents="none";
+  MAP.on("click",e=>{if(PIN)return;const ob=obsHit(e.containerPoint);if(ob)obsOpen(ob)});
+  MAP.on("zoomend",obsLegend);
+  MAP.on("click",e=>{if(PIN||!ceilOn()||obsHit(e.containerPoint))return;L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(`<div class="apop">${ceilInfoAt(e.latlng)}</div>`).openOn(MAP)});
   MAP.on("zoomend",aptLabels);aptLabels();loadAirports();
   MAP.on("click",e=>{if(!PIN)return;setPin(false);setLoc(e.latlng.lat,e.latlng.lng,"manual","Dropped pin",{pin:true,pinOk:false});$("#gpsmsg").textContent="Pin dropped. If it sits exactly on your launch spot, press Confirm pin under the map."});
   $("#pinok").onclick=()=>{if(!S.loc.pin)return;S.loc.pinOk=true;$("#gpsmsg").textContent="Pin confirmed as your launch spot.";render()};
   $("#chartop").oninput=e=>{CHARTS.forEach(c=>c.setOpacity(e.target.value/100));$("#chartopv").textContent=e.target.value+"%"};
   $("#tfrvis").onchange=e=>{S.tfrVis=e.target.checked;mapUpdate(false)};
+  $("#obsvis").onchange=e=>{S.obsVis=e.target.checked;if(!S.obsVis)MAP.closePopup();obsRedraw()};
   $("#chartvis").onchange=e=>{CHARTS.forEach(c=>{if(e.target.checked)c.addTo(MAP);else MAP.removeLayer(c)})};
   $("#recenter").onclick=()=>mapUpdate(true);
   $("#pinbtn").onclick=()=>setPin(!PIN);
@@ -1458,7 +1483,7 @@ function mapUpdate(fit){
     // Tap: the area is highlighted (solid thick edge) and the map zooms to show the whole shape, then the details open.
     const base=act?{color:col,weight:3,opacity:1,dashArray:"10 6",fillColor:col,fillOpacity:close?.14:.07}:{color:col,weight:3,opacity:.9,dashArray:"3 7",fillColor:col,fillOpacity:.04};
     const lyr=L.geoJSON(a.polygon,{style:base,interactive:true});
-    lyr.on("click",e=>{L.DomEvent.stopPropagation(e);lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
+    lyr.on("click",e=>{L.DomEvent.stopPropagation(e);const ob=obsHit(e.containerPoint);if(ob){obsOpen(ob);return}lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
       MAP.fitBounds(lyr.getBounds(),{padding:[40,40],maxZoom:13,animate:false});L.popup({maxWidth:280}).setLatLng(e.latlng).setContent(tfrPopup(t,a)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)});
     lyr.bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+(a.name?" · "+esc(a.name):"")+" · tap to show the area",{sticky:true}).addTo(MAPL)}));
   // search radius
@@ -1478,7 +1503,7 @@ function pinPopup(){
   const C=LAST.C||[],row=id=>C.find(c=>c.id===id),cl=row("class"),au=row("laanc"),tf=row("tfr"),CS=ceilState(LAST.controlled);
   const li=(k,v)=>`<div class="pp"><span>${k}</span><b>${v}</b></div>`;
   return `<div class="ppop"><div class="pph">Your position</div><div class="ppc">${S.loc.lat.toFixed(5)}, ${S.loc.lon.toFixed(5)}</div>
-   ${li("Airspace",esc(cl?cl.value:"Checking…"))}${li("LAANC ceiling",esc(ceilHereTxt(CS)))}${au?li("Authorization",esc(au.value)):""}${li("TFRs",esc(tf?tf.value:"Checking…"))}
+   ${li("Airspace",esc(cl?cl.value:"Checking…"))}${li("LAANC ceiling",esc(ceilHereTxt(CS)))}${au?li("Authorization",esc(au.value)):""}${li("TFRs",esc(tf?tf.value:"Checking…"))}${li("Obstacles",esc(obsSummaryLine()))}
    <div class="ppn">From the same checks as the banner. Advisory only.</div></div>`;
 }
 function tfrPopup(t,a){
@@ -1498,8 +1523,77 @@ function aroundHereTiles(){
     tv=ins.length?"Inside "+ins.length:n5.length?n5.length+" within "+TFR_NOTE_MI+" mi":n10.length?n10.length+" within "+TFR_AWARE_MI+" mi":"None found";
     td=(T.matches.length?"Nearest: "+esc(tfrName(T.matches[0]))+(T.matches[0].inside?", you are inside":", "+T.matches[0].mi+" mi")+". ":"No TFRs found in our data within "+TFR_AWARE_MI+" mi. ")+esc(tfrUpdated(T))+(tfrIsStale(T)?" · STALE":"")+". Tap a TFR on the map for details."}
   const tile=(l,v,d)=>`<div class="tile"><div class="tl">${l}</div><div class="tv">${v}</div><div class="td">${d}</div></div>`;
-  return `<h3 class="ath">At this point</h3><div class="tiles">${tile("TFRs",esc(tv),td)}${tile("Ceiling here",esc(ceilHereTxt(CS)),LAST.controlled?"From the FAA UAS Facility Map. LAANC authorization is still required.":"Outside controlled airspace the Part 107 400 ft limit applies.")}</div>`;
+  return `<h3 class="ath">At this point</h3><div class="tiles">${tile("TFRs",esc(tv),td)}${tile("Ceiling here",esc(ceilHereTxt(CS)),LAST.controlled?"From the FAA UAS Facility Map. LAANC authorization is still required.":"Outside controlled airspace the Part 107 400 ft limit applies.")}${obsTile()}</div>`;
 }
+/* ---- Obstacles on the map (Phase 1 step 2). Data: data/dof (tools/dof/make_dof.py), one file per 0.25° square,
+   only the squares near the pin are downloaded. Ky's decisions: a note only, never changes the call; the count and
+   list follow the Around you radius (3/5/10 mi). Drawn on a canvas layer from zoom OBS_MINZOOM; taps are matched to
+   the nearest triangle (and win over a TFR or ceiling square underneath). ---- */
+const OBS_MINZOOM=12,OBS_CYCLE_DAYS=70; // FAA cycle is 56 days; allow for publication lag before calling it old
+let OBS_IDX=null,OBS_TOK=0,OBSL=null,OBSSEL=null;const OBS_CELLS=new Map();
+async function obsIndex(){if(!OBS_IDX)OBS_IDX=fetch("data/dof/index.json").then(r=>{if(!r.ok)throw new Error("obstacle index HTTP "+r.status);return r.json()}).catch(e=>{OBS_IDX=null;throw e});return OBS_IDX}
+function obsCurrencyDate(idx){const m=String(idx&&idx.currency||"").match(/^(\d\d)\/(\d\d)\/(\d\d)$/);return m?new Date(2000+ +m[3],+m[1]-1,+m[2]):null}
+async function loadObstacles(){
+  const tok=++OBS_TOK,L=S.loc,r=S.radius;
+  try{
+    const idx=await obsIndex();const [a,b,c,d]=idx.box;
+    if(L.lat<a||L.lat>b||L.lon<c||L.lon>d){if(tok===OBS_TOK){S.obs={state:"outside",currency:idx.currency};render();obsRedraw()}return}
+    const dy=(r+0.5)/69,dx=dy/Math.cos(L.lat*Math.PI/180),keys=[],have=new Set(idx.cells);
+    for(let y=Math.floor((L.lat-dy)*4);y<=Math.floor((L.lat+dy)*4);y++)for(let x=Math.floor((L.lon-dx)*4);x<=Math.floor((L.lon+dx)*4);x++){const k=y+"_"+x;if(have.has(k))keys.push(k)}
+    await Promise.all(keys.filter(k=>!OBS_CELLS.has(k)).map(k=>fetch("data/dof/c/"+k+".json").then(x=>{if(!x.ok)throw new Error("obstacle data HTTP "+x.status);return x.json()}).then(j=>OBS_CELLS.set(k,j))));
+    if(tok!==OBS_TOK)return;
+    const rows=[].concat(...keys.map(k=>OBS_CELLS.get(k)||[]));
+    S.obs={state:"live",list:obsNear(rows,idx.types,L.lat,L.lon,r),r,currency:idx.currency,at:obsCurrencyDate(idx)};
+  }catch(e){if(tok!==OBS_TOK)return;S.obs={state:"error",reason:String(e&&e.message||e)}}
+  render();obsRedraw();
+}
+const obsOld=O=>O&&O.at&&(Date.now()-O.at.getTime())/86400000>OBS_CYCLE_DAYS;
+const obsOn=()=>S.obsVis!==false;
+function obsRedraw(){if(!MAP)return;if(!OBSL)OBSL=makeObsLayer();if(obsOn()){if(!MAP.hasLayer(OBSL))OBSL.addTo(MAP);OBSL.redraw()}else if(MAP.hasLayer(OBSL))MAP.removeLayer(OBSL);obsLegend()}
+function makeObsLayer(){
+  const Layer=L.GridLayer.extend({createTile(coords){
+    const t=document.createElement("canvas"),sz=this.getTileSize();t.width=sz.x;t.height=sz.y;
+    const O=S.obs;if(!O||O.state!=="live"||coords.z<OBS_MINZOOM)return t;
+    const g=t.getContext("2d"),o=coords.scaleBy(sz);
+    for(const ob of O.list){const p=MAP.project([ob.lat,ob.lon],coords.z).subtract(o);if(p.x<-12||p.y<-12||p.x>sz.x+12||p.y>sz.y+12)continue;
+      const h=ob.agl>=200?9:7; // taller ones a little bigger
+      g.beginPath();g.moveTo(p.x,p.y-h);g.lineTo(p.x+h*.9,p.y+h*.7);g.lineTo(p.x-h*.9,p.y+h*.7);g.closePath();
+      g.fillStyle="#1b2230";g.fill();g.lineWidth=1.6;g.strokeStyle="#ffffff";g.stroke()}
+    return t;}});
+  return new Layer({pane:"obsPane",tileSize:256,minZoom:OBS_MINZOOM,maxZoom:18,updateWhenZooming:false});
+}
+// Nearest obstacle triangle within 16 px of a map tap, or null.
+function obsHit(cp){
+  const O=S.obs;if(!MAP||!obsOn()||!O||O.state!=="live"||MAP.getZoom()<OBS_MINZOOM)return null;
+  let best=null,bd=16;for(const ob of O.list){const p=MAP.latLngToContainerPoint([ob.lat,ob.lon]),d=p.distanceTo(cp);if(d<bd){bd=d;best=ob}}
+  return best;
+}
+function obsPopup(ob){
+  const li=(k,v)=>`<div class="pp"><span>${k}</span><b>${v}</b></div>`;
+  return `<div class="ppop"><div class="pph">Obstacle · ${esc(ob.type)}</div><div class="ppc">${ob.lat.toFixed(5)}, ${ob.lon.toFixed(5)}${ob.qty>1?" · "+ob.qty+" structures":""}</div>
+   ${li("Height",ob.agl.toLocaleString()+" ft AGL ("+ob.amsl.toLocaleString()+" ft MSL)")}${li("Distance",fmt1(ob.mi)+" mi "+compass16(ob.brg)+" of your position")}
+   ${li("Lighting",esc(OBS_LIGHT[ob.lt]||"not listed"))}${li("FAA status",ob.ver?"verified":"not verified")}${li("Position accuracy",ob.acc?"±"+ob.acc.toLocaleString()+" ft":"unknown")}
+   <div class="ppn">FAA Digital Obstacle File, current ${esc(S.obs.currency||"")}. Trees and most cranes aren't in the file. Advisory only.</div></div>`;
+}
+function obsOpen(ob,ll){
+  if(OBSSEL)MAP.removeLayer(OBSSEL);
+  OBSSEL=L.circleMarker([ob.lat,ob.lon],{radius:13,color:"#1f8bff",weight:3,fill:false,interactive:false}).addTo(MAP);
+  L.popup({maxWidth:290}).setLatLng([ob.lat,ob.lon]).setContent(obsPopup(ob)).on("remove",()=>{if(OBSSEL){MAP.removeLayer(OBSSEL);OBSSEL=null}}).openOn(MAP);
+}
+function obsLegend(){const el=$("#obslegend");if(!el)return;const on=obsOn()&&MAP;el.hidden=!on;if(!on)return;
+  const O=S.obs;el.innerHTML=`<span><i class="lg-obs"></i>Obstacle (FAA Digital Obstacle File${O&&O.currency?", current "+esc(O.currency):""})</span><span>${MAP.getZoom()<OBS_MINZOOM?"<b>Zoom in to see obstacles.</b> ":""}Tap a triangle for its type and height. Trees and most cranes aren't included.</span>`}
+function obsSummaryLine(){const O=S.obs;if(!O||O.state==="none")return "Checking…";if(O.state==="error")return "Not loaded";if(O.state==="outside")return "Outside SkyClear's obstacle data";
+  const s=obsSummary(O.list);return s.count?s.count+" within "+O.r+" mi · tallest "+s.tallest.agl+" ft AGL ("+s.tallest.type+")":"None in the FAA file within "+O.r+" mi"}
+function obsTile(){
+  const O=S.obs,tile=(v,d)=>`<div class="tile"><div class="tl">Obstacles</div><div class="tv">${v}</div><div class="td">${d}</div></div>`;
+  if(!O||O.state==="none")return tile("Checking…","Reading the FAA obstacle file.");
+  if(O.state==="error")return tile("Not loaded","SkyClear couldn't load its obstacle data ("+esc(O.reason)+"). Look around the launch site.");
+  if(O.state==="outside")return tile("Not covered","This spot is outside SkyClear's obstacle data (the chart area). Look around the launch site.");
+  const s=obsSummary(O.list);
+  return tile(s.count?s.count+" within "+O.r+" mi":"None within "+O.r+" mi",(s.count?"Tallest: "+s.tallest.agl+" ft AGL "+esc(s.tallest.type)+", "+fmt1(s.tallest.mi)+" mi "+compass16(s.tallest.brg)+". Nearest: "+esc(s.nearest.type)+", "+s.nearest.agl+" ft AGL, "+fmt1(s.nearest.mi)+" mi. ":"")+"Trees and cranes are not in the FAA file. "+(obsOld(O)?`<b class="age-stale">FAA file dated ${esc(O.currency)} is older than its 56-day cycle.</b>`:"FAA file current "+esc(O.currency)+".")+" A note only; it doesn't change the call.");
+}
+function obsBannerNote(){const O=S.obs;if(!O||O.state!=="live")return null;const s=obsSummary(O.list);if(!s.count)return null;
+  return {count:s.count,r:O.r,agl:s.tallest.agl,type:s.tallest.type,mi:fmt1(s.tallest.mi),dir:compass16(s.tallest.brg)}}
 function mapSize(){if(MAP)setTimeout(()=>MAP.invalidateSize(),50)}
 
 /* ---- airports on the map: every public-use airport, click/tap for details ----
@@ -1729,7 +1823,7 @@ function statusState(D,C,ov,controlled){
   const CS=ceilState(controlled),ge=groundElev();
   return {ov,controlled,fails:C.filter(c=>c.status==="fail"),cautions:C.filter(c=>c.status==="caution"),
     classes:[...new Set((S.faa.surface||[]).map(s=>s.cls))].length?[...new Set((S.faa.surface||[]).map(s=>s.cls))]:approxAir(D.list).map(h=>h.cls),
-    approx:S.faa.state!=="live",tfrNear:tfrBannerNote(),tfrStale:tfrStaleNote(),missing:{cert:!String(S.cert||"").trim(),reg:!String(S.reg||"").trim(),rid:!profileDone().rid},airports:causeAirports(D),ceil:{k:CS.k,ft:CS.ft,src:CS.src,eff:SAVED&&SAVED.effTxt||""},groundFt:ge.ft,auth:authNow(CS),
+    approx:S.faa.state!=="live",tfrNear:tfrBannerNote(),tfrStale:tfrStaleNote(),obsNote:obsBannerNote(),missing:{cert:!String(S.cert||"").trim(),reg:!String(S.reg||"").trim(),rid:!profileDone().rid},airports:causeAirports(D),ceil:{k:CS.k,ft:CS.ft,src:CS.src,eff:SAVED&&SAVED.effTxt||""},groundFt:ge.ft,auth:authNow(CS),
     left:MANUAL_IDS.filter(id=>!S.manual[id]).length,now:new Date()};
 }
 function wxSummary(D){const W=currentWx(D);if(!W||!W.m)return "";const m=W.m,oi=obsInfo(W.st.icao);
@@ -1971,6 +2065,9 @@ function howHTML(){
    ["Ground elevation and place name",
     S.elev&&S.elev.at?st("ok","Working"):S.elev&&S.elev.err?st("warn","USGS "+S.elev.err+" · "+(groundElev().ft!=null?"using "+groundElev().src:"no ground elevation")):L.src==="preset"&&L.presetElev!=null?st("info","Preset value"):st("wait","Loading"),
     "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. If USGS can't be reached, SkyClear says so and uses the preset's elevation or your phone's GPS altitude, and names which one."],
+   ["Obstacles",
+    S.obs&&S.obs.state==="live"?(obsOld(S.obs)?st("warn","Older than the 56-day cycle · "+S.obs.currency):st("ok","Built in · FAA file current "+S.obs.currency)):S.obs&&S.obs.state==="error"?st("bad","Not loaded"):S.obs&&S.obs.state==="outside"?st("info","Not covered here"):st("wait","Loading"),
+    "Towers, buildings, poles, wind turbines and other structures from the FAA Digital Obstacle File (new edition every 56 days), kept inside SkyClear for the chart area. They're drawn on the map and counted within your Around you radius. Trees and most cranes aren't in the file, and obstacles never change the GO / HOLD / NO-GO call."],
    ["Sunrise and sunset",
     st("ok","Calculated on your device"),
     "Worked out on your device from your position and the date; nothing is looked up."],
@@ -2263,7 +2360,7 @@ $("#addr").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault()
 document.addEventListener("click",e=>{const b=e.target.closest("[data-ai]");if(b&&window.__addr){pickAddr(window.__addr[+b.dataset.ai])}});
 $("#go").onclick=()=>{const la=parseFloat($("#lat").value),lo=parseFloat($("#lon").value);if(!isFinite(la)||!isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180){$("#gpsmsg").textContent="Enter latitude and longitude as decimal degrees, for example 33.9164 and -118.3526.";return}$("#gpsmsg").textContent="";setLoc(la,lo,"manual","Manual position")};
 document.addEventListener("click",e=>{
-  const r=e.target.closest("[data-r]");if(r){S.radius=+r.dataset.r;render();mapUpdate(true);return}
+  const r=e.target.closest("[data-r]");if(r){S.radius=+r.dataset.r;render();mapUpdate(true);loadObstacles();return}
   const w=e.target.closest("[data-w]");if(w){S.wxSel=+w.dataset.w;render();return}
   if(e.target.closest("#wxrefresh")){loadAll();return}
   if(e.target.closest("#profclear")){clearProfile();return}

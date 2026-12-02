@@ -290,6 +290,9 @@ function explainStatus(st){
   const tn=st.tfrNear;
   if(tn&&!(k==="stop"&&(st.fails||[]).some(x=>x.id==="tfr")))why.push(tn.inside?(tn.above?"You are under a temporary flight restriction (TFR), "+tn.name+", that starts above drone altitude. Check its limits on tfr.faa.gov.":"You are inside a temporary flight restriction (TFR) area, "+tn.name+", that is not active during your planned flight. Check its times on tfr.faa.gov."):"A temporary flight restriction (TFR), "+tn.name+", is "+tn.mi+" miles away. Stay out of it.");
   // TFR data that is stale or missing (data source disclosure check): say so in the banner
+  // Obstacles (Phase 1 step 2): a note only; it never changes the status or the action
+  const on=st.obsNote;
+  if(on&&on.count)why.push("Obstacle note, not a blocker: the FAA lists "+on.count+" obstacle"+(on.count>1?"s":"")+" within "+on.r+" mi; the tallest is a "+on.agl+" ft AGL "+on.type+" "+on.mi+" mi "+on.dir+".");
   const ts=st.tfrStale;
   if(ts)why.push(ts.notChecked?"TFRs could not be checked. Check tfr.faa.gov before flying.":ts.failed?"The last FAA TFR update failed, so TFR data may be out of date. Check tfr.faa.gov before flying.":"TFR data is "+ts.min+" min old. Check tfr.faa.gov before flying.");
   // Pilot tab fix button (Pilot tab brief section 4): LAANC first when that is the hold, then missing profile items
@@ -446,4 +449,20 @@ function tafWindow(raw,from,to,ref){
   return {station:t.station,valid:{from:vf,to:vt},covers,groups:covers==="none"?[]:hit};
 }
 
-if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16};
+/* ---- Obstacles (Ky's Phase 1 design, step 2): FAA Digital Obstacle File rows from data/dof/c/*.json,
+   [lat, lon, agl, amsl, typeIndex, lighting, verified, accuracyFt, qty]. Pure, tested in tools/tests/obstacles.test.js ---- */
+const OBS_LIGHT={N:"not lit",U:"lighting unknown",R:"red lights",W:"white lights",D:"red and white lights",M:"medium white strobes",H:"high-intensity white strobes",S:"high-intensity white strobes",F:"floodlit",C:"red and white lights",L:"lit (type not listed)"};
+function obsTypeName(t){t=String(t||"obstacle").toLowerCase();return t==="t-l twr"?"transmission line tower":t==="bldg"?"building":t==="bldg-twr"?"building tower":t==="ctrl twr"?"control tower":t==="gen util"?"utility structure":t==="elec sys"?"electrical system":t==="met"?"weather tower":t}
+// Obstacles within rMi of a point, nearest first, with distance (mi) and bearing (deg) from the point.
+function obsNear(rows,types,lat,lon,rMi){
+  const out=[];
+  for(const o of rows||[]){const mi=distMi(lat,lon,o[0],o[1]);if(mi>rMi)continue;
+    out.push({lat:o[0],lon:o[1],agl:o[2],amsl:o[3],type:obsTypeName(types&&types[o[4]]),lt:o[5],ver:!!o[6],acc:o[7],qty:o[8]||1,mi,brg:bearing(lat,lon,o[0],o[1])})}
+  return out.sort((a,b)=>a.mi-b.mi);
+}
+function obsSummary(list){
+  if(!list||!list.length)return {count:0,tallest:null,nearest:null};
+  return {count:list.length,tallest:list.reduce((a,o)=>o.agl>a.agl?o:a,list[0]),nearest:list[0]};
+}
+
+if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT};
