@@ -661,15 +661,33 @@ function mapUpdate(fit){
       L.marker([ap.lat,ap.lon],{interactive:true,keyboard:false,icon:L.divIcon({className:"apt",html:'<span class="apd"></span><span class="apl">'+esc(ap.id)+"</span>",iconSize:[16,16],iconAnchor:[8,8]})}).bindTooltip(esc(ap.id)+" · "+esc(ap.name)+(ap.cls?" · Class "+ap.cls:" · no tower")+" · "+fmt1(ap.dist)+" mi",{direction:"top"}).addTo(MAPL)}
   });
   // TFRs near the position (from the FAA TFR shapes)
-  if(S.tfrVis!==false&&S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>t.areas.forEach(a=>{if(!a.polygon)return;const close=a.inside||a.mi<=TFR_NOTE_MI,col=close?"#ff3b3b":"#ff9a3b",act=a.activeDuringFlight;
-    // active during the planned flight: dashed with a fill; not active: lighter, dotted outline
-    // active during the planned flight: thick dashed edge with a fill; not active: clearly visible dotted edge, lighter fill.
-    // Tap: the area is highlighted (solid thick edge) and the map zooms to show the whole shape, then the details open.
-    const base=act?{color:col,weight:3,opacity:1,dashArray:"10 6",fillColor:col,fillOpacity:close?.14:.07}:{color:col,weight:3,opacity:.9,dashArray:"3 7",fillColor:col,fillOpacity:.04};
-    const lyr=L.geoJSON(a.polygon,{style:base,interactive:true});
-    lyr.on("click",e=>{L.DomEvent.stopPropagation(e);const ob=obsHit(e.containerPoint);if(ob){obsOpen(ob);return}lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
-      MAP.fitBounds(lyr.getBounds(),{padding:[40,40],maxZoom:13,animate:false});L.popup({maxWidth:280}).setLatLng(e.latlng).setContent(tfrPopup(t,a)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)});
-    lyr.bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+(a.name?" · "+esc(a.name):"")+" · tap to show the area",{sticky:true}).addTo(MAPL)}));
+  // TFRs: one layer per distinct shape (areas with the same shape, like a VIP's A and E rings, share one layer and one
+  // button, and the box lists each area's times). Active during the planned flight: thick dashed edge with a fill; not
+  // active: dotted edge, lighter fill. A "TFR" button (44 px) sits at the centre of each shape. Tapping the button or the
+  // area highlights the whole shape (solid thick edge), zooms to fit it and opens the details.
+  if(S.tfrVis!==false&&S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>{
+    const groups=new Map();
+    t.areas.forEach(a=>{if(!a.polygon)return;const k=JSON.stringify(a.polygon.coordinates[0].filter((_,i)=>i%8===0).map(c=>[+c[0].toFixed(3),+c[1].toFixed(3)]));if(!groups.has(k))groups.set(k,[]);groups.get(k).push(a)});
+    // Nested shapes (a VIP's inner core and outer ring share a centre): the smallest keeps its button at the centre,
+    // a larger one with nearly the same centre puts its button at the top of its outline so both stay tappable.
+    const placed=[];
+    [...groups.values()].map(areas=>({areas,b:L.geoJSON(areas[0].polygon).getBounds()})).sort((x,y)=>(x.b.getNorth()-x.b.getSouth())-(y.b.getNorth()-y.b.getSouth())).forEach(({areas,b})=>{
+      let at=b.getCenter();
+      if(placed.some(q=>distMi(q.lat,q.lng,at.lat,at.lng)<1))at=L.latLng(b.getNorth(),at.lng);
+      placed.push(at);
+      const a=areas[0],close=areas.some(x=>x.inside||x.mi<=TFR_NOTE_MI),col=close?"#ff3b3b":"#ff9a3b",act=areas.some(x=>x.activeDuringFlight);
+      const base=act?{color:col,weight:3,opacity:1,dashArray:"10 6",fillColor:col,fillOpacity:close?.14:.07}:{color:col,weight:3,opacity:.9,dashArray:"3 7",fillColor:col,fillOpacity:.04};
+      const lyr=L.geoJSON(a.polygon,{style:base,interactive:true}),ctr=at;
+      const open=at=>{lyr.setStyle({weight:5,opacity:1,dashArray:null,fillOpacity:.18});lyr.bringToFront();
+        MAP.fitBounds(lyr.getBounds(),{padding:[40,40],maxZoom:13,animate:false});
+        L.popup({maxWidth:290}).setLatLng(at||ctr).setContent(tfrPopup(t,areas)).on("remove",()=>lyr.setStyle(base)).openOn(MAP)};
+      lyr.on("click",e=>{L.DomEvent.stopPropagation(e);const ob=obsHit(e.containerPoint);if(ob){obsOpen(ob);return}open(e.latlng)});
+      lyr.bindTooltip("TFR "+esc(t.notamId)+" · "+esc(tfrName(t))+" · "+esc(areas.map(x=>x.name).filter(Boolean).join(" + "))+" · tap to show the area",{sticky:true}).addTo(MAPL);
+      L.marker(ctr,{keyboard:true,title:"TFR "+t.notamId+" "+areas.map(x=>x.name).filter(Boolean).join(" and "),icon:L.divIcon({className:"tfrbtn"+(act?"":" tfr-off")+(close?"":" tfr-far"),html:'<span>TFR</span>',iconSize:[44,44],iconAnchor:[22,22]})})
+        .on("click",e=>{L.DomEvent.stopPropagation(e);open(null)})
+        .on("add",function(){const el=this.getElement();if(el)el.addEventListener("keydown",k=>{if(k.key==="Enter"||k.key===" "){k.preventDefault();k.stopPropagation();open(null)}})}).addTo(MAPL);
+    });
+  });
   // search radius
   L.circle(ll,{radius:S.radius*MI,color:"#0a7d4d",weight:2,dashArray:"2 6",fill:false,interactive:false}).addTo(MAPL);
   if(S.loc.acc)L.circle(ll,{radius:S.loc.acc,color:"#1f6fe5",weight:1,fillColor:"#1f6fe5",fillOpacity:.15,interactive:false}).addTo(MAPL);
@@ -690,14 +708,18 @@ function pinPopup(){
    ${li("Airspace",esc(cl?cl.value:"Checking…"))}${li("LAANC ceiling",esc(ceilHereTxt(CS)))}${au?li("Authorization",esc(au.value)):""}${li("TFRs",esc(tf?tf.value:"Checking…"))}${li("Obstacles",esc(obsSummaryLine()))}
    <div class="ppn">From the same checks as the banner. Advisory only.</div></div>`;
 }
-function tfrPopup(t,a){
-  const when=a.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"+(a.nextStart?" · next starts "+esc(tdate(a.nextStart)):"");
+function tfrPopup(t,areas){
+  if(!Array.isArray(areas))areas=[areas];
+  const a=areas[0],when=x=>x.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"+(x.nextStart?" · next starts "+esc(tdate(x.nextStart)):"");
+  const sameAlt=areas.every(x=>altTxt(x.lower)===altTxt(a.lower)&&altTxt(x.upper)===altTxt(a.upper));
+  const timing=areas.length===1?`<div class="pp"><span>Timing</span><b>${when(a)}</b></div>`:
+    areas.map(x=>`<div class="pp"><span>${esc(x.name||"Area")}</span><b>${x.activeDuringFlight?"<b>Active during your planned flight</b>":"Not active during your planned flight"}${x.schedule&&x.schedule.from?"<br><small>"+esc(tdate(x.schedule.from))+(x.schedule.to?" to "+esc(tdate(x.schedule.to)):" until further notice")+"</small>":""}</b></div>`).join("");
   return `<div class="ppop"><div class="pph">TFR ${esc(t.notamId)}</div><div class="ppc">${esc(tfrName(t))}</div>
-   <div class="pp"><span>Type</span><b>${esc(String(t.type||"TFR").toLowerCase())}${a.name?" · "+esc(a.name):""}</b></div>
-   <div class="pp"><span>Altitudes</span><b>${esc(altTxt(a.lower))} to ${esc(altTxt(a.upper))}</b></div>
-   <div class="pp"><span>Distance</span><b>${a.inside?"You are inside":a.mi+" mi from your position"}</b></div>
-   <div class="pp"><span>Timing</span><b>${when}</b></div>
-   <div class="ppn"><a href="${esc(t.link)}" target="_blank" rel="noopener">Times and details on tfr.faa.gov ↗</a></div></div>`;
+   <div class="pp"><span>Type</span><b>${esc(String(t.type||"TFR").toLowerCase())}${areas.some(x=>x.name)?" · "+esc(areas.map(x=>x.name).filter(Boolean).join(" + ")):""}</b></div>
+   ${sameAlt?`<div class="pp"><span>Altitudes</span><b>${esc(altTxt(a.lower))} to ${esc(altTxt(a.upper))}</b></div>`:areas.map(x=>`<div class="pp"><span>${esc(x.name||"Area")} altitudes</span><b>${esc(altTxt(x.lower))} to ${esc(altTxt(x.upper))}</b></div>`).join("")}
+   <div class="pp"><span>Distance</span><b>${areas.some(x=>x.inside)?"You are inside":a.mi+" mi from your position"}</b></div>
+   ${timing}
+   <div class="ppn">${areas.length>1?"These areas share one shape on the map. ":""}<a href="${esc(t.link)}" target="_blank" rel="noopener">Times and details on tfr.faa.gov ↗</a></div></div>`;
 }
 function aroundHereTiles(){
   const T=S.tfr,CS=ceilState(LAST.controlled);let tv,td;
