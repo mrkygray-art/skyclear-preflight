@@ -60,7 +60,7 @@ t("Incomplete and Go with cautions both give a why line", () => {
 
 // ---- validateRequest ----
 const ctx = { pilot: "Sample Pilot", cert: "1234567", certDate: "2026-01-02", model: "Quad", reg: "FA3TEST", ridType: "std", lat: 33.9, lon: -118.3, groundFt: 77, classes: ["B"], ceil: { k: "ok", ft: 200, src: "live" }, wxOk: true, now };
-const req = { start: new Date(now.getTime() + 10 * 60000), durMin: 60, alt: 200, purpose: "Roof inspection", phone: "310 555 0100" };
+const req = { start: new Date(now.getTime() + 10 * 60000), durMin: 60, alt: 200, purpose: "Roof inspection", ftype: "commercial", phone: "310 555 0100" };
 t("a complete request at the ceiling is OK", () => { const v = validateRequest(req, ctx); assert.ok(v.ok, JSON.stringify(v)); assert.equal(v.fc, false); });
 t("above the ceiling becomes Further Coordination (LAANC file), not instant, with the 48 h warning", () => {
   const v = validateRequest({ ...req, alt: 300 }, ctx);
@@ -179,4 +179,34 @@ t("no two top-level functions in the app share a name (the clash that emptied th
   const dup = names.filter((x, i) => names.indexOf(x) !== i);
   assert.deepEqual(dup, [], "duplicate function names: " + dup.join(", "));
 });
+// ---- flight type + AirHub summary (Ky, 2026-12-03) ----
+{
+const { airhubSummary, nearFromLabel, lightTxt } = require("../../src/core.js");
+t("flight type is required", () => { const v = validateRequest({ ...req, ftype: "" }, ctx); assert.ok(v.missing.some(m => /Flight type/.test(m.field))); });
+t("recreational: TRUST certificate, no issue date needed", () => { const v = validateRequest({ ...req, ftype: "recreational" }, { ...ctx, certDate: "" }); assert.ok(v.ok, JSON.stringify(v)); });
+t("recreational above the grid is an error, not Further Coordination", () => { const v = validateRequest({ ...req, ftype: "recreational", alt: 300 }, ctx); assert.ok(!v.ok); assert.ok(!v.fc); assert.ok(v.errors.some(e => /Recreational flights can't use Further Coordination\. Lower the altitude to 200 ft/.test(e))); });
+t("recreational on a 0 ft grid is an error", () => { const v = validateRequest({ ...req, ftype: "recreational", alt: 100 }, { ...ctx, ceil: { k: "zero", ft: 0, src: "live" } }); assert.ok(v.errors.some(e => /grid is 0 ft/.test(e))); });
+t("commercial above the grid stays a Further Coordination warning", () => { const v = validateRequest({ ...req, alt: 300 }, ctx); assert.ok(v.fc && v.ok); });
+t("summary matches Ky's example", () => {
+  const a = airhubSummary({ ftype: "recreational", purpose: "Testing and training", model: "DJI Flip", reg: "FA3999999", ridType: "std", ridId: "4564654654", light: "Daytime", alt: 200, near: "W 142nd St, Hawthorne", lat: 33.902071, lon: -118.366981, pilot: "Sample Pilot", cert: "TRST00000000000" });
+  assert.equal(a.text, "Recreational flight (49 U.S.C. 44809) for testing and training. DRONE: DJI Flip, Reg FA3999999, Remote ID 4564654654. FLIGHT: Daytime, visual line of sight, max 200 ft AGL. LOCATION: within the area shown near W 142nd St, Hawthorne. GPS: 33.90207, -118.36698. Pilot: Sample Pilot, CERT NUMBER: TRST00000000000.");
+  assert.deepEqual(a.missing, []);
+});
+t("summary: commercial wording, FRIA, missing items in brackets", () => {
+  const a = airhubSummary({ ftype: "commercial", purpose: "", model: "Quad", reg: "", ridType: "fria", light: "", alt: NaN, near: "", lat: 33.9, lon: -118.3, pilot: "", cert: "" });
+  assert.ok(/^Commercial flight \(14 CFR Part 107\) for \[PURPOSE\]\./.test(a.text)); assert.ok(/Remote ID: flown inside a FRIA/.test(a.text)); assert.ok(/Reg \[REGISTRATION\]/.test(a.text));
+  assert.deepEqual(a.missing, ["Purpose", "Registration", "Time of flight", "Max altitude", "Location", "Pilot name", "Cert number"]);
+});
+t("address label shortened to street + city", () => {
+  assert.equal(nearFromLabel("4500, West 142nd Street, Hawthorne, Los Angeles County, California, 90250, United States"), "4500 West 142nd Street, Hawthorne");
+  assert.equal(nearFromLabel("4500 W 142ND ST, HAWTHORNE, CA, 90250"), "4500 W 142ND ST, HAWTHORNE");
+});
+t("day or night from sunrise and sunset", () => {
+  const d = h => new Date(Date.UTC(2026, 11, 3, h)), sr = d(15), ss = d(1 + 24);
+  assert.equal(lightTxt(d(18), d(19), sr, ss), "Daytime");
+  assert.equal(lightTxt(d(24 + 2), d(24 + 3), sr, ss), "Night");
+  assert.equal(lightTxt(d(24 + 0), d(24 + 2), sr, ss), "Daytime into night");
+  assert.equal(lightTxt(d(14), d(16), sr, ss), "Night into daytime");
+});
+}
 console.log("\n" + n + " tests passed");

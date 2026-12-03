@@ -38,7 +38,7 @@ const tfmt=d=>d?d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):"n/a
 
 const S={
   loc:{lat:PRESETS[0].lat,lon:PRESETS[0].lon,acc:null,alt:null,src:"preset",label:PRESETS[0].name,presetElev:PRESETS[0].elev},
-  radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:""},pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
+  radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:"",near:""},ftype:"",pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
   scanAt:new Date(),scanId:newId(),
   gps:{state:"idle",msg:""},
   wx:{mode:"loading",at:null,stations:[],metar:{},taf:{},err:""},
@@ -357,6 +357,19 @@ function overall(C){
   return {k:"go",t:"Go",d:"All checks passed and the pilot confirmed every item."};
 }
 
+// Swap the freshly rendered copy of a field for the live one the pilot is typing in (attributes from the new copy, so
+// disabled/placeholder/min/max stay current; the live value and caret win). Same element type only.
+function keepField(old){
+  const n=document.getElementById(old.id);if(!n||n===old)return;
+  if(old.tagName==="SELECT"||n.tagName!==old.tagName||n.type!==old.type){n.focus({preventScroll:true});return} // a dropdown may have new choices: use the new one
+  [...old.attributes].forEach(a=>{if(!n.hasAttribute(a.name))old.removeAttribute(a.name)});
+  [...n.attributes].forEach(a=>{if(a.name!=="value"&&old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value)});
+  n.replaceWith(old);old.focus({preventScroll:true});
+}
+
+let PILOT_STALE=false;
+document.addEventListener("focusout",e=>{if(PILOT_STALE&&$("#pilotdyn")&&$("#pilotdyn").contains(e.target))setTimeout(()=>{if(PILOT_STALE)render()},0)});
+
 /* ---- graphics ---- */
 function altViz(){
   const ge=groundElev(),CS=ceilState(LAST.controlled),cap=CS.ft==null?0:CS.ft,k=70/400,gy=104,top=gy-400*k,cy=gy-cap*k;
@@ -464,13 +477,39 @@ function render(){
   const fld=(id,label,ph,val,extra)=>`<div><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" placeholder="${ph}" autocomplete="off" ${extra||""}>`;
   // The Pre-flight checklist lives on the Pilot & LAANC tab (pilotHTML). Pre-flight shows a short pointer to it.
   {const left=MANUAL_IDS.length-done;html+=`<section class="grp" id="sec-checklist"><h2>Pre-flight checklist<small>${done}/${MANUAL_IDS.length} confirmed</small></h2><p class="pad">${left?`${left} item${left>1?"s":""} still to confirm. `:"All items confirmed. "}<a href="#pilot:checklist" data-goto="pilot:checklist">Open the checklist on the Pilot &amp; LAANC tab →</a></p></section>`;}
-  const ae=document.activeElement,aid=ae&&ae.id,caret=ae&&ae.selectionStart;
-  const CSx=ceilState(controlled),sy=window.scrollY;$("#groups").innerHTML=html;$("#pilotdyn").innerHTML=pilotHTML(D,controlled,CSx);if(PRE_JUMP&&!$("#flightcol").hidden)preGo(PRE_JUMP,false);else window.scrollTo(0,sy);updateTabBar(ov,controlled,CSx);
-  if(aid&&["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId","reqDurH","reqDurM","reqAlt","reqPurposeOther","reqPhone","reqEmail","laancAlt","acMk","acMdl","acCfg","acfWindUnit","acfTempUnit"].includes(aid)){const e=document.getElementById(aid);if(e){e.focus();try{e.setSelectionRange(caret,caret)}catch(_){}}}
+  // Keep the field being typed in. render() rebuilds #groups and #pilotdyn on every keystroke; putting the caret back by number
+  // fails for email, number and date fields (the browser won't report it), so typing came out backwards ("002" for 200).
+  // Instead the live element itself is moved into the new HTML: value, caret, date segment and keyboard state stay as they are.
+  // Date and date-time fields reset to their first part (month) whenever they are re-focused, and they report a value as soon
+  // as it is valid (typing "2" in the year gives year 2), so the Pilot & LAANC sections are not rebuilt while one has focus:
+  // they catch up when the pilot leaves the field (focusout below). The value is still saved on every keystroke.
+  const ae0=document.activeElement,holdPilot=!!(ae0&&/^(date|datetime-local|time|month|week)$/.test(ae0.type)&&$("#pilotdyn")&&$("#pilotdyn").contains(ae0));
+  const ae=document.activeElement,keepEl=ae&&ae.id&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)&&(($("#groups")||{contains:()=>false}).contains(ae)||($("#pilotdyn")||{contains:()=>false}).contains(ae))?ae:null;
+  const CSx=ceilState(controlled),sy=window.scrollY;$("#groups").innerHTML=html;if(holdPilot)PILOT_STALE=true;else{PILOT_STALE=false;$("#pilotdyn").innerHTML=pilotHTML(D,controlled,CSx)}if(PRE_JUMP&&!$("#flightcol").hidden)preGo(PRE_JUMP,false);else window.scrollTo(0,sy);updateTabBar(ov,controlled,CSx);
+  if(keepEl)keepField(keepEl);
   const pk=$("#pinok");if(pk)pk.hidden=!(S.loc.pin&&!S.loc.pinOk);
   preNavUpdate();
   renderCard();
 }
+/* Pre-flight record summary for the AirHub Portal (airspacelink.com) description box (Ky, 2026-12-03). */
+function ahAutoNear(){const L=S.loc;if(L.src==="address"&&L.label){const n=nearFromLabel(L.label);if(n)return n}
+  const pl=placeNear(L.lat,L.lon,()=>{if(LAST&&LAST.D)render()});return pl&&pl.city?pl.city:""}
+function ahData(){
+  const L=S.loc,CS=ceilState(LAST.controlled),pl=reqPlan(CS),end=new Date(pl.start.getTime()+pl.durMin*60000),sun=sunTimes(L.lat,L.lon,pl.start);
+  return airhubSummary({ftype:S.ftype,purpose:pl.purpose,model:S.model,reg:S.reg,ridType:S.ridType,ridId:S.ridId,light:lightTxt(pl.start,end,sun.sunrise,sun.sunset),
+    alt:pl.alt,near:String(S.req.near||"").trim()||ahAutoNear(),lat:L.lat,lon:L.lon,pilot:S.pilot,cert:S.cert});
+}
+function ahHTML(){
+  if(!LAST.controlled)return "";const a=ahData();
+  return `<section class="ahsum" id="ahsum" aria-label="Pre-flight record summary"><h4>Pre-flight record summary</h4>
+   <p class="ahlead">For the description box in the AirHub Portal (airspacelink.com). Copy it, then paste it there.</p>
+   <div class="ahtext" id="ahtext">${esc(a.text)}</div>
+   ${a.missing.length?`<p class="ahmiss">Not filled in yet: ${esc(a.missing.join(", "))}. <a href="#pilot:laanc" data-goto="pilot:laanc">Fill in on Pilot &amp; LAANC →</a></p>`:""}
+   <div class="actions"><button id="ahcopy" type="button">Copy summary</button></div></section>`;
+}
+function ahCopy(){const txt=ahData().text,b=$("#ahcopy"),done=()=>{const x=$("#ahcopy");if(x){x.textContent="Copied";setTimeout(()=>{const y=$("#ahcopy");if(y)y.textContent="Copy summary"},1600)}},
+  sel=()=>{const t=$("#ahtext");if(!t)return;const rg=document.createRange();rg.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(rg);if(b)b.textContent="Selected: press Ctrl+C"};
+  try{navigator.clipboard.writeText(txt).then(done).catch(sel)}catch(e){sel()}}
 function renderCard(){
   const {D,C,ov}=LAST;const t=S.scanAt,L=S.loc;
   const local=t.getFullYear()+"-"+p(t.getMonth()+1)+"-"+p(t.getDate())+" "+p(t.getHours())+":"+p(t.getMinutes());
@@ -489,14 +528,14 @@ function renderCard(){
    <dt>Ground / max</dt><dd>${ge.ft==null?"?":ge.ft} ft MSL / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}</dd>
    <dt>Nearest Class B</dt><dd>${D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi "+compass(D.nearB.brg):"n/a"}</dd>
    <dt>Authorization</dt><dd>${LAST.controlled?esc((()=>{const a=authNow(ceilState(LAST.controlled));return a.state==="ok"?"LAANC "+a.num+" · up to "+a.alt+" ft AGL · until "+fmtTimeLocal(a.to):a.state==="none"?"required, not yet entered":a.state==="expired"?"LAANC "+a.num+" EXPIRED at "+fmtTimeLocal(a.to):"LAANC "+a.num+" (does not cover this flight yet)"})()):"not required"}</dd>
-   ${LAST.controlled?`<dt>LAANC request</dt><dd>${esc((()=>{const CS=ceilState(LAST.controlled),pl=reqPlan(CS);return fmtTimeLocal(pl.start)+" · "+Math.floor(pl.durMin/60)+" h "+pl.durMin%60+" min · "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?" · "+pl.purpose:"")})())}</dd>`:""}
+   ${LAST.controlled?`<dt>LAANC request</dt><dd>${esc((()=>{const CS=ceilState(LAST.controlled),pl=reqPlan(CS);return (S.ftype?(S.ftype==="recreational"?"Recreational":"Commercial (Part 107)")+" · ":"")+fmtTimeLocal(pl.start)+" · "+Math.floor(pl.durMin/60)+" h "+pl.durMin%60+" min · "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?" · "+pl.purpose:"")})())}</dd>`:""}
    <dt>Weather</dt><dd>${W&&W.m?esc(W.st.icao)+" "+W.m.cat+(sample?" (sample)":""):"n/a"}</dd>
    <dt>Data times</dt><dd class="dtimes">${srcTimes(W).map(x=>esc(x[0])+": "+esc(x[1])).join("<br>")}</dd>
    <dt>Pilot checks</dt><dd>${done} of ${MANUAL_IDS.length} confirmed</dd></dl>
   <table aria-label="Check results">${rows}</table>
   <div class="foot"><div class="qr">QR to verify page in live build</div><div class="hash"><small>Record fingerprint (SHA-256)</small><span id="hash">…</span><small style="margin-top:4px">Any change to the record changes this code.</small></div></div>
   <div class="actions"><button id="copy">Copy record text</button></div><div class="copybox" id="copybox"></div>
-  <div class="legal">Pilot self-certified record. It is not an FAA authorization or approval. The remote pilot in command stays responsible for compliance with 14 CFR Part 107 and for confirming every source before flight.</div>`;
+  <div class="legal">Pilot self-certified record. It is not an FAA authorization or approval. The remote pilot in command stays responsible for compliance with 14 CFR Part 107 and for confirming every source before flight.</div>${ahHTML()}`;
   const rec={id:S.scanId,scanned:t.toISOString(),status:ov.t,pilot:S.pilot||null,cert:S.cert||null,reg:S.reg||null,regExp:S.regExp||null,model:S.model||null,ridType:S.ridType||null,ridId:S.ridId||null,trnDate:S.trnDate||null,laanc:S.laanc||null,lat:L.lat,lon:L.lon,src:L.src,metar:W&&W.raw||null,checks:C.map(c=>[c.id,c.status,c.value]),manual:MANUAL_IDS.map(id=>[id,!!S.manual[id]])};
   sha(JSON.stringify(rec)).then(h=>{const e=$("#hash");if(e)e.textContent=h.slice(0,32).toUpperCase().replace(/(.{8})/g,"$1 ").trim()});
   $("#copy").onclick=()=>copyText(ov,local,utc,W,D);tick();
@@ -1054,7 +1093,7 @@ function reqHTML(){
 }
 
 /* ---- saved pilot / drone profile (this device only) ---- */
-const PROFILE_KEYS=["pilot","cert","certDate","trnDate","model","acId","reg","regExp","ridType","ridId","phone","email"];
+const PROFILE_KEYS=["pilot","cert","certDate","trnDate","model","acId","reg","regExp","ridType","ridId","phone","email","ftype"];
 const PROFILE_STORE="skyclear.profile.v1";
 function loadProfile(){try{const o=JSON.parse(localStorage.getItem(PROFILE_STORE)||"{}");PROFILE_KEYS.forEach(k=>{if(typeof o[k]==="string")S[k]=o[k]})}catch(e){}}
 function saveProfile(){try{const o={};PROFILE_KEYS.forEach(k=>o[k]=S[k]||"");if(PROFILE_KEYS.some(k=>o[k]))localStorage.setItem(PROFILE_STORE,JSON.stringify(o));else localStorage.removeItem(PROFILE_STORE)}catch(e){}}
@@ -1092,7 +1131,7 @@ function fileLaancHTML(zero){
 }
 
 /* ---- Status banner + LAANC request (UI side; the rules live in core.js) ---- */
-const PURPOSES=["Site survey","Roof inspection","Real estate photos","Construction progress","Security system review","Training or practice","Other (type below)"];
+const PURPOSES=["Site survey","Roof inspection","Real estate photos","Construction progress","Security system review","Training or practice","Testing and training","Recreational flying","Other (type below)"];
 const dtLocal=d=>d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes());
 const parseDT=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d};
 function defaultStart(){const d=new Date(Date.now()+60000);d.setSeconds(0,0);d.setMinutes(Math.ceil(d.getMinutes()/5)*5);return d}
@@ -1100,7 +1139,7 @@ function reqPlan(CS){
   const r=S.req,start=parseDT(r.start)||defaultStart(),durMin=(+r.durH||0)*60+(+r.durM||0);
   const alt=r.alt!==""?+r.alt:(CS&&CS.ft>0?CS.ft:NaN);
   const purpose=r.purpose==="Other (type below)"?r.purposeOther:r.purpose;
-  return {start,durMin,alt,purpose,phone:S.phone,email:S.email,startIsDefault:!r.start,altIsDefault:r.alt===""};
+  return {start,durMin,alt,purpose,ftype:S.ftype,phone:S.phone,email:S.email,startIsDefault:!r.start,altIsDefault:r.alt===""};
 }
 function authNow(CS){return authState({num:S.laanc,alt:+S.laancAlt,from:parseDT(S.laancFrom),to:parseDT(S.laancTo)},reqPlan(CS),new Date())}
 function causeAirports(D){
@@ -1132,12 +1171,12 @@ function reqText(D,CS,plan,v){
   const rid={std:"Standard Remote ID (built in)",mod:"Broadcast module",fria:"FRIA"}[S.ridType]||"";
   const L1=[
    "LAANC REQUEST DETAILS (prepared in SkyClear; submit in an FAA-approved LAANC app)","",
-   "PILOT","Given name: "+given,"Family name: "+family,"Phone: "+S.phone,S.email?"Email: "+S.email:"","Remote Pilot Certificate (Part 107): "+S.cert,"Certificate issued: "+S.certDate,"",
+   "PILOT","Given name: "+given,"Family name: "+family,"Phone: "+S.phone,S.email?"Email: "+S.email:"",(S.ftype==="recreational"?"Certificate (TRUST or Part 107): ":"Remote Pilot Certificate (Part 107): ")+S.cert,S.certDate?"Certificate issued: "+S.certDate:"","",
    "AIRCRAFT","Make and model: "+S.model,"FAA registration: "+S.reg,"Remote ID: "+rid+(S.ridId?" "+S.ridId:""),"",
    "LOCATION","Launch point: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+(L.src==="gps"?" (GPS ±"+Math.round(L.acc)+" m)":" ("+posSrc(L)+")"),
    "Ground elevation: "+(ge!=null?ge+" ft MSL":"n/a"),"Airspace: "+statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes.map(c=>"Class "+c).join(", "),
    "Facility: "+(fac.join(", ")||"n/a"),"Nearest airports: "+near,"",
-   "FLIGHT","Start: "+plan.start.toLocaleString()+" local ("+plan.start.toISOString().slice(0,16).replace("T"," ")+"Z)","Duration: "+Math.floor(plan.durMin/60)+" h "+plan.durMin%60+" min (ends "+end.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+")",
+   "FLIGHT","Flight type: "+(FTYPE_TXT[S.ftype]||"-"),"Start: "+plan.start.toLocaleString()+" local ("+plan.start.toISOString().slice(0,16).replace("T"," ")+"Z)","Duration: "+Math.floor(plan.durMin/60)+" h "+plan.durMin%60+" min (ends "+end.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+")",
    "Maximum altitude: "+plan.alt+" ft AGL"+(ge!=null?" ("+(ge+plan.alt)+" ft MSL)":""),
    "LAANC grid ceiling here: "+(CS.ft!=null?CS.ft+" ft AGL":"not available")+" ("+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?", effective "+SAVED.effTxt:"")+")",
    "Further Coordination needed: "+(v.fc?"YES (above the grid ceiling; not instant, Part 107 only)":"No"),"Night operation: "+(v.night?"Yes":"No"),"Purpose: "+plan.purpose,"",
@@ -1176,11 +1215,13 @@ function laancReqHTML(D,controlled,CS){
    <p class="pad muted rq-lead">SkyClear prepares the request; it does not send anything to the FAA. Copy the details into an FAA-approved LAANC app, submit there, then come back and enter the authorization below.</p>
    <div class="rq-cols"><div><h3 class="rq-h">Filled in for you</h3><table class="tb kv rq-auto"><tbody>${autos}</tbody></table></div>
    <div><h3 class="rq-h">Your flight</h3><div class="fields rq-fields">
+    <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}"></div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
     <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${CS.ft>0?CS.ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(CS.ft>0?CS.ft:""))}"></div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
     ${S.req.purpose==="Other (type below)"?`<div><label for="reqPurposeOther">Purpose (your words)</label><input id="reqPurposeOther" value="${esc(S.req.purposeOther)}" autocomplete="off"></div>`:""}
+    <div><label for="reqNear">Near (street or landmark, for the AirHub summary)</label><input id="reqNear" value="${esc(S.req.near)}" placeholder="${esc(ahAutoNear()||"e.g. W 142nd St, Hawthorne")}" autocomplete="off"></div>
    </div></div></div>
    <ul class="rq-msgs">${msgs}</ul>
    <div class="rq-actions"><button id="reqcopy" type="button" ${v.ok?"":"disabled"}>Copy request details</button><a href="#pilot:guides" data-goto="pilot:guides" class="rq-open">Open your LAANC app (providers and guides below) →</a><span class="muted">${v.ok?(v.fc?"Ready · Further Coordination":"Ready to copy"):"Fix the items above to copy"}</span></div>
@@ -1805,17 +1846,19 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#chkclear")){MANUAL_IDS.forEach(id=>S.manual[id]=false);render();return}
 });
 document.addEventListener("change",e=>{if(e.target.matches("input[data-id]")){S.manual[e.target.dataset.id]=e.target.checked;render()}});
-const REQ_IN={reqDurH:"durH",reqDurM:"durM",reqAlt:"alt",reqPurposeOther:"purposeOther"},REQ_CHG={reqStart:"start",reqPurpose:"purpose"};
+const REQ_IN={reqDurH:"durH",reqDurM:"durM",reqAlt:"alt",reqPurposeOther:"purposeOther",reqNear:"near"},REQ_CHG={reqStart:"start",reqPurpose:"purpose"};
 document.addEventListener("input",e=>{const id=e.target.id;
   if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;render();if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();return}
   if(id==="reqPhone"||id==="reqEmail"){S[id==="reqPhone"?"phone":"email"]=e.target.value;saveProfile();render();return}
   if(id==="laancAlt"){S.laancAlt=e.target.value;render();return}});
 document.addEventListener("change",e=>{const id=e.target.id;
   if(REQ_CHG[id]){S.req[REQ_CHG[id]]=e.target.value;render();if(id==="reqStart")tfrWindowChanged();return}
-  if(id==="laancFrom"||id==="laancTo"){S[id]=e.target.value;render();return}});
+  if(id==="laancFrom"||id==="laancTo"){S[id]=e.target.value;render();return}
+  if(id==="reqType"){S.ftype=e.target.value;saveProfile();render();return}});
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="reqsec")S.reqOpen=e.target.open},true);
 document.addEventListener("click",e=>{
   if(e.target.closest("#reqcopy")){reqCopy();return}
+  if(e.target.closest("#ahcopy")){ahCopy();return}
   const j=e.target.closest("[data-jump]");if(j){e.preventDefault();const t=document.getElementById(j.dataset.jump);if(t)t.scrollIntoView({behavior:"smooth",block:"start"});return}
 });
 document.addEventListener("input",e=>{if(e.target.id==="laanc2"){S.laanc=e.target.value;render();return}if(e.target.id==="laanc"){const o=$("#laanc2");if(o)o.value=e.target.value}const id=e.target.id;if(PROFILE_KEYS.includes(id)){S[id]=e.target.value;saveProfile()}if(["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId"].includes(id)){S[id]=e.target.value;render()}});

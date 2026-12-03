@@ -345,8 +345,10 @@ function validateRequest(req,ctx){
   const need=(ok,field,where)=>{if(!ok)missing.push({field,where})};
   const nm=String(ctx.pilot||"").trim().split(/\s+/);
   need(nm.length>=2,"Pilot first and last name","the Pilot section on the Pilot & LAANC tab");
-  need(!!ctx.cert,"Remote Pilot Certificate number","the Pilot section on the Pilot & LAANC tab");
-  need(!!ctx.certDate,"Certificate issue date","the Pilot section on the Pilot & LAANC tab");
+  const rec=req.ftype==="recreational";
+  need(req.ftype==="recreational"||req.ftype==="commercial","Flight type (recreational or commercial)","this section");
+  need(!!ctx.cert,rec?"TRUST certificate number":"Remote Pilot Certificate number","the Pilot section on the Pilot & LAANC tab");
+  if(!rec)need(!!ctx.certDate,"Certificate issue date","the Pilot section on the Pilot & LAANC tab");
   need(!!ctx.model,"Aircraft make and model","the Aircraft section on the Pilot & LAANC tab");
   need(!!ctx.reg,"FAA registration number","the Aircraft section on the Pilot & LAANC tab");
   need(!!ctx.ridType,"Remote ID method","the Remote ID section on the Pilot & LAANC tab");
@@ -367,17 +369,48 @@ function validateRequest(req,ctx){
   if(req.alt>400)errors.push("LAANC covers flights at or below 400 ft AGL.");
   let fc=false;const c=ctx.ceil||{};
   if(c.k==="nogrid")warnings.push("LAANC isn't available at this spot (no FAA grid). Use the FAA DroneZone manual airspace authorization instead, and apply well ahead: the FAA asks for about 60 days.");
-  if(c.ft!=null&&req.alt>0&&req.alt<=400&&req.alt>c.ft){
+  if(rec&&c.ft!=null&&req.alt>0&&req.alt<=400&&req.alt>c.ft){
+    errors.push(c.ft===0?"Recreational flights can't get LAANC approval here: the grid is 0 ft and Further Coordination is for Part 107 pilots only.":"Recreational flights can't use Further Coordination. Lower the altitude to "+c.ft+" ft AGL or less (the grid here).");
+  }else if(c.ft!=null&&req.alt>0&&req.alt<=400&&req.alt>c.ft){
     fc=true;
     warnings.push(c.ft===0?"Automatic approval isn't available here: the grid is 0 ft, so only a Further Coordination request applies. It is reviewed by FAA air traffic, is not instant, and is for Part 107 pilots only.":"LAANC can approve up to "+c.ft+" ft here automatically. "+req.alt+" ft would be a Further Coordination request: reviewed by FAA air traffic, not instant, and for Part 107 pilots only.");
     if(req.start instanceof Date&&req.start.getTime()<now.getTime()+48*3600000)warnings.push("Further Coordination requests should be sent at least 48 hours before the flight.");
   }
   if(c.src==="saved"||c.src==="saved-lower")warnings.push("This ceiling is from saved FAA data"+(c.eff?" ("+c.eff+")":"")+". Confirm it in your LAANC app before you submit.");
   if(ctx.regExp){const d=new Date(ctx.regExp+"T23:59:59");if(!isNaN(d)&&d<now)errors.push("The drone's FAA registration expired on "+ctx.regExp+". Renew it in FAA DroneZone.")}
-  if(ctx.trnDate){const d=new Date(ctx.trnDate+"T00:00:00");if(!isNaN(d)){const due=new Date(d);due.setMonth(due.getMonth()+25);due.setDate(0);if(due<now)warnings.push("Your recurrent training date is more than 24 calendar months ago. Check that your Part 107 currency is up to date.")}}
+  if(ctx.trnDate&&!rec){const d=new Date(ctx.trnDate+"T00:00:00");if(!isNaN(d)){const due=new Date(d);due.setMonth(due.getMonth()+25);due.setDate(0);if(due<now)warnings.push("Your recurrent training date is more than 24 calendar months ago. Check that your Part 107 currency is up to date.")}}
   let night=false;if(req.start instanceof Date&&ctx.sunrise&&ctx.sunset){const t=req.start.getTime(),end=t+(req.durMin||0)*60000;night=t<ctx.sunrise.getTime()||end>ctx.sunset.getTime()}
-  if(night)warnings.push("Part of this flight is outside daylight (night operation): you need anti-collision lights visible for 3 statute miles and current night training.");
+  if(night)warnings.push(rec?"Part of this flight is outside daylight (night operation): you need anti-collision lights visible for 3 statute miles.":"Part of this flight is outside daylight (night operation): you need anti-collision lights visible for 3 statute miles and current night training.");
   return {missing,errors,warnings,fc,night,ok:!missing.length&&!errors.length};
+}
+/* AirHub (Airspace Link) description: one paragraph the pilot pastes into the request's description box.
+   f = {ftype, purpose, model, reg, ridType, ridId, light, alt, near, lat, lon, pilot, cert}. Missing values show as [BRACKETS]. */
+const FTYPE_TXT={recreational:"Recreational flight (49 U.S.C. 44809)",commercial:"Commercial flight (14 CFR Part 107)"};
+function nearFromLabel(label){
+  const ST=/^(alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming|[A-Z]{2})$/i;
+  let parts=String(label||"").split(",").map(x=>x.trim()).filter(x=>x&&!/^(united states|usa|us)$/i.test(x)&&!/^\d{5}(-\d{4})?$/.test(x)&&!/county$/i.test(x)&&!ST.test(x));
+  if(parts.length>1&&/^\d+[A-Z]?$/i.test(parts[0]))parts=[parts[0]+" "+parts[1],...parts.slice(2)];
+  return parts.slice(0,2).join(", ");
+}
+function airhubSummary(f){
+  const missing=[],v=(x,label)=>{const t=String(x==null?"":x).trim();if(t)return t;missing.push(label);return "["+label.toUpperCase()+"]"};
+  const head=FTYPE_TXT[f.ftype]||(missing.push("Flight type"),"[FLIGHT TYPE]");
+  const pur=String(f.purpose||"").trim(),purTxt=pur?" for "+(/^[A-Z][a-z]/.test(pur)?pur[0].toLowerCase()+pur.slice(1):pur):(missing.push("Purpose")," for [PURPOSE]");
+  const drone=". DRONE: "+v(f.model,"Drone model")+", Reg "+v(f.reg,"Registration")+", ";
+  const rid=String(f.ridId||"").trim()?"Remote ID "+String(f.ridId).trim():f.ridType==="fria"?"Remote ID: flown inside a FRIA":(missing.push("Remote ID number"),f.ridType==="std"?"Remote ID [SERIAL NUMBER]":f.ridType==="mod"?"Remote ID module [SERIAL NUMBER]":"Remote ID [REMOTE ID]");
+  const light=f.light||(missing.push("Time of flight"),"[DAY OR NIGHT]");
+  const alt=Number.isFinite(f.alt)&&f.alt>0?"max "+f.alt+" ft AGL":(missing.push("Max altitude"),"max [ALTITUDE] ft AGL");
+  const loc=v(f.near,"Location");
+  const gps=Number.isFinite(f.lat)&&Number.isFinite(f.lon)?f.lat.toFixed(5)+", "+f.lon.toFixed(5):(missing.push("GPS"),"[GPS]");
+  const text=head+purTxt+drone+rid+". FLIGHT: "+light+", visual line of sight, "+alt+
+    ". LOCATION: within the area shown near "+loc+". GPS: "+gps+". Pilot: "+v(f.pilot,"Pilot name")+", CERT NUMBER: "+v(f.cert,"Cert number")+".";
+  return {text,missing};
+}
+/* Day or night for a planned window, from that day's sunrise and sunset. */
+function lightTxt(start,end,sunrise,sunset){
+  if(!(start instanceof Date)||!(sunrise instanceof Date)||!(sunset instanceof Date))return "";
+  const s=start.getTime(),e=end.getTime(),r=sunrise.getTime(),t=sunset.getTime();
+  if(s>=r&&e<=t)return "Daytime";if(e<=r||s>=t)return "Night";if(s<r)return e<=t?"Night into daytime":"Night and daytime";return "Daytime into night";
 }
 /* Authorization coverage: GO only when the number, approved altitude and window all cover the flight. */
 function authState(a,plan,now){
@@ -646,4 +679,4 @@ function aircraftWx(p,srcs,opts){
   return {items,checked,unknown,triggered:triggered.length,worst:items.length?items[0].status:"unknown",summary};
 }
 
-if(typeof module!=="undefined")module.exports={PRE_SECTIONS,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
