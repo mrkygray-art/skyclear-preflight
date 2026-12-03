@@ -30,6 +30,9 @@ Built while studying for the FAA Part 107 remote pilot exam, to answer one quest
 
 - **Saved FAA ceiling data** (`data/uasfm_ca_lv.json`, an export of the FAA UAS Facility Map for California, western Nevada and the edges of Arizona and Oregon) is the fallback when the live FAA lookup fails, shown in amber with its date, and a cross-check: if live and saved differ, the lower ceiling is used. A **Ceiling grid** map toggle colors every LAANC grid square by its ceiling.
 
+- **Flight type:** the LAANC request asks Recreational (49 U.S.C. 44809) or Commercial (Part 107), remembered on the device. Recreational asks for the TRUST certificate, and an altitude above the grid ceiling is stopped (Further Coordination is for Part 107 pilots only).
+- **Pre-flight record summary:** under the record card (where authorization is needed), one paragraph for the AirHub Portal description box: flight type, purpose, drone, registration, Remote ID, day or night, max altitude, location ("near" a street you type, the searched address, or the town), GPS and pilot certificate, with a Copy button. Anything missing shows in [BRACKETS].
+
 ## Your aircraft vs the weather
 
 - **Aircraft picker** (Pilot & LAANC, Aircraft section): search, or pick manufacturer, then model, then configuration (parachutes, docks and guards change the limits). 43 profiles from `docs/SkyClear_Drone_Weather_Specs.xlsx`, each tagged **Manufacturer spec** with its source links. Anything not listed can be **added manually** from the flight manual (wind with a unit, gust if known, temperature range, IP rating, approved for rain); it is saved on the device and tagged **Pilot-entered**.
