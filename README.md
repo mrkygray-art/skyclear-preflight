@@ -30,6 +30,16 @@ Built while studying for the FAA Part 107 remote pilot exam, to answer one quest
 
 - **Saved FAA ceiling data** (`data/uasfm_ca_lv.json`, an export of the FAA UAS Facility Map for California, western Nevada and the edges of Arizona and Oregon) is the fallback when the live FAA lookup fails, shown in amber with its date, and a cross-check: if live and saved differ, the lower ceiling is used. A **Ceiling grid** map toggle colors every LAANC grid square by its ceiling.
 
+## Your aircraft vs the weather
+
+- **Aircraft picker** (Pilot & LAANC, Aircraft section): search, or pick manufacturer, then model, then configuration (parachutes, docks and guards change the limits). 43 profiles from `docs/SkyClear_Drone_Weather_Specs.xlsx`, each tagged **Manufacturer spec** with its source links. Anything not listed can be **added manually** from the flight manual (wind with a unit, gust if known, temperature range, IP rating, approved for rain); it is saved on the device and tagged **Pilot-entered**.
+- **On Pre-flight**, once an aircraft is picked, "Your aircraft vs the weather" compares it with the observation and the forecast for the planned flight: gusts at or above a documented gust limit, rain on an aircraft with no IP rating, and hail, thunderstorms, lightning or freezing precipitation are red; wind over a maker's rating, gusts beside a rating, temperature outside the published range, takeoff/landing-only limits and density altitude are amber for review; missing values stay **unknown**. It names the station and the time used. It is advisory: it never changes the GO / HOLD / NO-GO call, and with no aircraft picked Pre-flight is unchanged.
+- **Data:** the workbook is the editing copy; `python scripts/build-aircraft-json.py` turns it into `src/data/aircraft.json` (source units kept, blanks left unknown, stops on anything it can't map), and `build.py` builds it into the page. Tests: `node tools/tests/aircraft.test.js`.
+
+## Getting around Pre-flight
+
+A row of section links stays pinned under the tab bar (Map, Here, Around, Towers, Weather, Aircraft, Airspace, Altitude, Chart on a phone); the section you're reading is highlighted, and each has its own link, for example `#preflight:weather`. The weather summary and the weather checks are one Weather section.
+
 ## LAANC tab
 
 - Shows whether the current spot needs LAANC and the altitude to ask for.
@@ -38,7 +48,7 @@ Built while studying for the FAA Part 107 remote pilot exam, to answer one quest
 
 ## Weather tab
 
-Between Pre-flight and Pilot & LAANC (Pre-flight keeps a compact weather card with a View Weather button). For the selected launch point it shows the reporting station ("Observed at KHHR") with its distance and direction, observation time and report age (stale after 75 minutes, old after 2 hours); a wind compass (the arrow starts at the direction the wind comes from; calm, variable or missing wind is shown as text); visibility, ceiling, temperature, dew point and altimeter with the raw METAR; the TAF forecast for the planned flight window, labelled separately from the observation; and an optional outbound heading that works out the headwind or tailwind going out and coming back. Weather and airspace authorization are shown as separate lines, and nothing on the tab changes the GO / HOLD / NO-GO call. The full METAR and TAF, element by element, are on this tab too.
+Between Pre-flight and Pilot & LAANC (Pre-flight's Weather section starts with a compact summary and a View Weather button). For the selected launch point it shows the reporting station ("Observed at KHHR") with its distance and direction, observation time and report age (stale after 75 minutes, old after 2 hours); a wind compass (the arrow starts at the direction the wind comes from; calm, variable or missing wind is shown as text); visibility, ceiling, temperature, dew point and altimeter with the raw METAR; the TAF forecast for the planned flight window, labelled separately from the observation; and an optional outbound heading that works out the headwind or tailwind going out and coming back. Weather and airspace authorization are shown as separate lines, and nothing on the tab changes the GO / HOLD / NO-GO call. The full METAR and TAF, element by element, are on this tab too.
 
 ## Resources tab
 
@@ -50,7 +60,7 @@ Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, an
 - **Weather is live or clearly labeled.** If the weather relay fails, the app shows labeled SAMPLE text and never presents it as live. The offline cache never stores weather.
 - **GPS accuracy is checked, not just trusted.** The FAA airspace and LAANC grid layers are queried inside the GPS accuracy circle. If a different airspace or ceiling lies inside it, or the fix is rough (worse than ±50 m, like a computer's Wi-Fi location), the position is amber, the lower ceiling is used, and the app asks for a confirmed pin on the launch spot. Weak accuracy alone never blocks; only a missing fix or one older than 5 minutes is NO-GO.
 - **An address is a starting point, not a GPS fix.** A looked-up position is marked as an address lookup with a caution, and the app asks for GPS at the launch point.
-- **Pilot details stay on the device.** Name, certificate, drone and Remote ID are saved in the browser on that phone or computer only (with a Clear button). Nothing is sent to a server, and there are no accounts or analytics.
+- **Pilot details stay on the device.** Name, certificate, drone (including aircraft added by hand) and Remote ID are saved in the browser on that phone or computer only (with a Clear button). Nothing is sent to a server, and there are no accounts or analytics.
 
 ## How it's built
 
@@ -69,6 +79,7 @@ Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, an
 ## Known gaps
 
 - Airport data and charts cover the Los Angeles, San Francisco, Las Vegas and Phoenix sectionals and the San Diego TAC. The saved ceiling backup covers California, western Nevada and the edges of Arizona and Oregon, so most of Arizona relies on the live FAA lookup.
+- The aircraft catalog has 43 profiles and leaves out many models (manual entry covers them); a few profiles have no published temperature or wind value, which the app shows as unknown.
 - NOTAMs are not used on the live site yet (the NOTAM check is in testing on FAA staging data) and special use airspace is not read; the app links the FAA NOTAM Search. Nationwide TFRs without a map shape are listed, not placed.
 
 ## Run it locally

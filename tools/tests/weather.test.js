@@ -12,6 +12,13 @@ t("route: #weather opens the Weather tab and round-trips", () => {
   assert.equal(tabHash("wx"), "#weather");
   assert.deepEqual(parseHash("#preflight"), { tab: "pre", section: null });
 });
+t("route: Pre-flight section links #preflight:<section> (Ky, 2026-12-03)", () => {
+  assert.deepEqual(parseHash("#preflight:weather"), { tab: "pre", section: "weather" });
+  assert.deepEqual(parseHash("#preflight:aircraft"), { tab: "pre", section: "aircraft" });
+  assert.deepEqual(parseHash("#preflight:nonsense"), { tab: "pre", section: null });
+  assert.equal(tabHash("pre", "altitude"), "#preflight:altitude");
+  assert.deepEqual(parseHash("#pilot:aircraft"), { tab: "pilot", section: "aircraft" });
+});
 t("wind from a decoded METAR: direction is where it blows FROM, degrees true", () => {
   const m = decodeMetar("KHHR 301953Z 27010G18KT 10SM CLR 20/10 A3001");
   const w = windInfo(m.wind);

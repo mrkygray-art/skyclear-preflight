@@ -38,7 +38,7 @@ const tfmt=d=>d?d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):"n/a
 
 const S={
   loc:{lat:PRESETS[0].lat,lon:PRESETS[0].lon,acc:null,alt:null,src:"preset",label:PRESETS[0].name,presetElev:PRESETS[0].elev},
-  radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:""},pilot:"",cert:"",certDate:"",trnDate:"",model:"",reg:"",regExp:"",ridType:"",ridId:"",
+  radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:""},pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
   scanAt:new Date(),scanId:newId(),
   gps:{state:"idle",msg:""},
   wx:{mode:"loading",at:null,stations:[],metar:{},taf:{},err:""},
@@ -377,7 +377,7 @@ function wherePanel(D){
   const L=S.loc,ge=groundElev(),s=D.sun,n=D.list[0];
   const kv=(k,v)=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   const place=S.place.text||(n.id+" "+fmt1(n.dist)+" mi "+compass(bearing(n.lat,n.lon,L.lat,L.lon))+" of the airport");
-  return `<section class="grp"><h2>Where you are standing<small>${L.src==="gps"?"GPS fix":L.src==="preset"?"preset location":L.src==="address"?"address lookup":"manual position"}</small></h2>
+  return `<section class="grp" id="sec-where"><h2>Where you are standing<small>${L.src==="gps"?"GPS fix":L.src==="preset"?"preset location":L.src==="address"?"address lookup":"manual position"}</small></h2>
   <div class="kvs">
    ${kv("Position",L.lat.toFixed(5)+", "+L.lon.toFixed(5))}
    ${kv("Degrees",dms(L.lat,"N","S")+"<br>"+dms(L.lon,"E","W"))}
@@ -392,7 +392,7 @@ function wherePanel(D){
 function aroundPanel(D){
   const tile=(label,a)=>a?`<div class="tile"><div class="tl">${label}</div><div class="tn">${esc(a.id)} · ${esc(a.name)}</div><div class="tv">${fmt1(a.dist)} mi <small>${fmt1(a.nm)} NM · ${compass(a.brg)} (${Math.round(a.brg)}°)</small></div>${ringInfo(a)?`<div class="td">${a.nm<=ringInfo(a).r?"Inside the approximate surface area":"About "+fmt1(Math.max(0,(a.nm-ringInfo(a).r)*NM))+" mi to the approximate edge"}</div>`:`<div class="td">Class B tiers reach about 30 NM. Check floors on the chart.</div>`}</div>`:`<div class="tile"><div class="tl">${label}</div><div class="tn">None on this chart</div></div>`;
   const rows=D.inRadius.map(a=>`<tr><td><b>${esc(a.id)}</b></td><td>${esc(a.name)}</td><td>${classPill(a)}</td><td class="n">${fmt1(a.dist)} mi<small>${fmt1(a.nm)} NM</small></td><td class="n">${compass(a.brg)} ${Math.round(a.brg)}°</td></tr>`).join("");
-  return `<section class="grp"><h2>Around you<small>${S.radius} mile radius</small></h2>
+  return `<section class="grp" id="sec-around"><h2>Around you<small>${S.radius} mile radius</small></h2>
   <div class="seg" role="group" aria-label="Radius">${[3,5,10].map(r=>`<button data-r="${r}" aria-pressed="${S.radius===r}">${r} mi</button>`).join("")}</div>
   <p class="d2 pad">The map above shows these on the sectional chart. Shaded circles are approximations of the surface areas. Real shapes are irregular, so the chart and the FAA map decide.</p>
   <div class="tiles">${tile("Nearest Class B (Bravo)",D.nearB)}${tile("Nearest Class C (Charlie)",D.nearC)}${tile("Nearest Class D (Delta)",D.nearD)}</div>
@@ -403,7 +403,7 @@ function aptSrc(a){return a.src==="chart"?"Source: "+esc(CHART.name):"Source: FA
 function facilitiesPanel(D){
   const cards=D.towered.map(a=>`<div class="fac"><div class="fh"><b>${esc(a.id)}</b> ${esc(a.name)} ${classPill(a)}<span class="fd">${fmt1(a.dist)} mi ${compass(a.brg)}</span></div>
    <dl><dt>Tower hours</dt><dd>${esc(a.hrs||"not listed")}</dd><dt>Tower</dt><dd>${esc(a.twr)}</dd><dt>Ground</dt><dd>${esc(a.gnd||"not listed")}</dd>${a.cd?`<dt>Clearance</dt><dd>${esc(a.cd)}</dd>`:""}<dt>ATIS</dt><dd>${esc(a.atis||(a.wx&&/\d/.test(a.wx)?a.wx:"not listed"))}</dd><dt>Approach</dt><dd>${esc(a.app||"not listed")}</dd>${a.ctaf?`<dt>CTAF</dt><dd>${esc(a.ctaf)}</dd>`:""}</dl><div class="fsrc">${aptSrc(a)}</div></div>`).join("");
-  return `<section class="grp"><h2>Nearby towers and frequencies<small>3 nearest, for reference</small></h2><div class="facs">${cards}</div>
+  return `<section class="grp" id="sec-towers"><h2>Nearby towers and frequencies<small>3 nearest, for reference</small></h2><div class="facs">${cards}</div>
   <p class="foot2">Frequencies come from the margin tables of the ${CHART.name} (${CHART.from} to ${CHART.to}) for the airports SkyClear read off that chart, and from FAA NASR airport data (effective ${typeof NASR_EFF!=="undefined"?NASR_EFF:"n/a"}) for the rest. Tower hours are local time, and outside those hours the airspace may revert to Class E or G. Drone pilots do not check in with a tower or an FAA office. Request authorization through LAANC where the airspace needs it.</p></section>`;
 }
 function bdRows(items){return items.map(i=>`<tr><td class="tk">${esc(i.tok)}</td><td class="lb">${esc(i.label)}</td><td>${esc(i.text)}</td></tr>`).join("")}
@@ -443,14 +443,17 @@ function render(){
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
   $("#badge").textContent=S.wx.mode==="live"?"Live weather":S.wx.mode==="loading"?"Loading":"Preview · sample weather";
   $("#badge").className="badge "+(S.wx.mode==="live"?"ok":"");
-  let html=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+wxCompactHTML(D);
-  ["Airspace","Altitude","Weather","Location"].forEach(g=>{
+  // Page order matches the section links (PRE_NAV): one Weather section (summary card + checks), then the aircraft section.
+  let html=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D);
+  const GID={Weather:"sec-weather",Airspace:"sec-airspace",Altitude:"sec-altitude",Location:"sec-chart"};
+  ["Weather","Airspace","Altitude","Location"].forEach(g=>{
     const rows=C.filter(c=>c.group===g);if(!rows.length)return;
-    let body="";
+    let body=g==="Weather"?wxCompactHTML(D):"";
     if(g==="Altitude")body+=`<div class="viz"><div>${altViz()}</div><div><div class="l">Height above ground and above sea level</div><p class="d2">The aircraft altitude readout is usually height above the takeoff point. Add ground elevation to compare with MSL charts.</p></div></div>`;
     body+=rows.map(rowHTML).join("");
     if(g==="Airspace")body+=tfrLinksHTML()+nmsHTML();
-    html+=`<section class="grp"${g==="Airspace"?' id="sec-airspace"':""}><h2>${g==="Location"?"Position and chart":g}<small>${rows.filter(c=>c.status==="pass").length}/${rows.length} clear</small></h2>${body}</section>`;
+    html+=`<section class="grp" id="${GID[g]}"><h2>${g==="Location"?"Position and chart":g}<small>${rows.filter(c=>c.status==="pass").length}/${rows.length} clear</small></h2>${body}</section>`;
+    if(g==="Weather")html+=acWxHTML(D); // aircraft vs weather: advisory, not in C, never changes the status
   });
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
   const today=new Date();today.setHours(0,0,0,0);
@@ -462,9 +465,10 @@ function render(){
   // The Pre-flight checklist lives on the Pilot & LAANC tab (pilotHTML). Pre-flight shows a short pointer to it.
   {const left=MANUAL_IDS.length-done;html+=`<section class="grp" id="sec-checklist"><h2>Pre-flight checklist<small>${done}/${MANUAL_IDS.length} confirmed</small></h2><p class="pad">${left?`${left} item${left>1?"s":""} still to confirm. `:"All items confirmed. "}<a href="#pilot:checklist" data-goto="pilot:checklist">Open the checklist on the Pilot &amp; LAANC tab →</a></p></section>`;}
   const ae=document.activeElement,aid=ae&&ae.id,caret=ae&&ae.selectionStart;
-  const CSx=ceilState(controlled),sy=window.scrollY;$("#groups").innerHTML=html;$("#pilotdyn").innerHTML=pilotHTML(D,controlled,CSx);window.scrollTo(0,sy);updateTabBar(ov,controlled,CSx);
-  if(aid&&["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId","reqDurH","reqDurM","reqAlt","reqPurposeOther","reqPhone","reqEmail","laancAlt"].includes(aid)){const e=document.getElementById(aid);if(e){e.focus();try{e.setSelectionRange(caret,caret)}catch(_){}}}
+  const CSx=ceilState(controlled),sy=window.scrollY;$("#groups").innerHTML=html;$("#pilotdyn").innerHTML=pilotHTML(D,controlled,CSx);if(PRE_JUMP&&!$("#flightcol").hidden)preGo(PRE_JUMP,false);else window.scrollTo(0,sy);updateTabBar(ov,controlled,CSx);
+  if(aid&&["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId","reqDurH","reqDurM","reqAlt","reqPurposeOther","reqPhone","reqEmail","laancAlt","acMk","acMdl","acCfg","acfWindUnit","acfTempUnit"].includes(aid)){const e=document.getElementById(aid);if(e){e.focus();try{e.setSelectionRange(caret,caret)}catch(_){}}}
   const pk=$("#pinok");if(pk)pk.hidden=!(S.loc.pin&&!S.loc.pinOk);
+  preNavUpdate();
   renderCard();
 }
 function renderCard(){
@@ -479,7 +483,7 @@ function renderCard(){
   <div class="head"><h3>Pre-flight<br>record</h3><div class="id">${S.scanId}<br><span id="valid"></span></div></div>
   <div class="st ${cls}">${S.wx.mode==="loading"?"Scanning…":ov.t}</div>
   <dl class="meta">
-   <dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd><dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
+   <dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
    <dt>Position</dt><dd>${L.lat.toFixed(5)}, ${L.lon.toFixed(5)} (${posSrc(L)})</dd>
    <dt>Scanned</dt><dd>${local} local · ${utc}</dd>
    <dt>Ground / max</dt><dd>${ge.ft==null?"?":ge.ft} ft MSL / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}</dd>
@@ -516,7 +520,7 @@ function srcTimes(W){
 function posSrc(L){return L.src==="gps"?"GPS ±"+Math.round(L.acc)+" m":L.pin?(L.pinOk?"pin, confirmed":"pin, not confirmed"):L.src}
 function copyText(ov,local,utc,W,D){
   const L=S.loc;
-  const lines=["PRE-FLIGHT RECORD "+(S.wx.mode==="live"?"":"(PREVIEW, SAMPLE WEATHER) ")+S.scanId,"Status: "+ov.t,"Pilot: "+(S.pilot||"-")+" | Remote Pilot Cert: "+(S.cert||"-"),"Aircraft: "+(S.model||"-")+" | Reg: "+(S.reg||"-")+(S.regExp?" (exp "+S.regExp+")":"")+" | Remote ID: "+(RIDNAME[S.ridType]||"-")+" "+(S.ridId||""),"Position: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+" ("+posSrc(L)+") | Scanned "+local+" local ("+utc+")","Nearest Class B: "+(D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi":"n/a"),""].concat(LAST.C.map(c=>"["+c.status.toUpperCase()+"] "+c.label+": "+c.value));
+  const lines=["PRE-FLIGHT RECORD "+(S.wx.mode==="live"?"":"(PREVIEW, SAMPLE WEATHER) ")+S.scanId,"Status: "+ov.t,"Pilot: "+(S.pilot||"-")+" | Remote Pilot Cert: "+(S.cert||"-"),"Aircraft: "+(S.model||"-")+" | Reg: "+(S.reg||"-")+(S.regExp?" (exp "+S.regExp+")":"")+" | Remote ID: "+(RIDNAME[S.ridType]||"-")+" "+(S.ridId||""),...(()=>{const a=acWxLine(D);return a?["Aircraft vs weather (advisory, not part of the status): "+a.txt+" ["+a.ac+"]"]:[]})(),"Position: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+" ("+posSrc(L)+") | Scanned "+local+" local ("+utc+")","Nearest Class B: "+(D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi":"n/a"),""].concat(LAST.C.map(c=>"["+c.status.toUpperCase()+"] "+c.label+": "+c.value));
   if(W&&W.raw){lines.push("","METAR: "+W.raw);if(W.tafRaw)lines.push("TAF: "+W.tafRaw.replace(/\n\s*/g," "))}
   if(LAST.controlled){const a=authNow(ceilState(LAST.controlled)),pl=reqPlan(ceilState(LAST.controlled));lines.push("","Authorization: "+(a.state==="ok"?"LAANC "+a.num+", up to "+a.alt+" ft AGL, until "+fmtTimeLocal(a.to):a.state==="none"?"required, not yet entered":"LAANC "+a.num+" ("+a.state+")"),"LAANC request: "+fmtTimeLocal(pl.start)+", "+pl.durMin+" min, "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?", "+pl.purpose:""))}
   lines.push("","Data times:");srcTimes(W).forEach(x=>lines.push("  "+x[0]+": "+x[1]));
@@ -982,10 +986,50 @@ function showTab(){
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.setAttribute("aria-current",on?"page":"false");b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1});
   $(".locbar").style.display=t==="pre"?"":"none";$("#gpsmsg").style.display=t==="pre"?"":"none";$("#addrlist").style.display=t==="pre"?"":"none";
   if(t==="pre")mapSize();
-  const target=R.section&&document.getElementById("psec-"+R.section);
-  if(target){const bar=document.querySelector(".tabbar");requestAnimationFrame(()=>window.scrollTo(0,target.getBoundingClientRect().top+scrollY-(bar?bar.offsetHeight:0)-8))}
+  const target=R.section&&(t==="pre"?preTarget(R.section):document.getElementById("psec-"+R.section));
+  if(target){const bar=document.querySelector(".tabbar");requestAnimationFrame(()=>window.scrollTo(0,target.getBoundingClientRect().top+scrollY-(bar?bar.offsetHeight:0)-(t==="pre"?preNavH():0)-8))}
   else window.scrollTo(0,0);
+  if(t==="pre")requestAnimationFrame(preSpy);
 }
+/* ---- Pre-flight section links (Ky, 2026-12-03): one row pinned under the tab bar, the current section highlighted as you
+   scroll, short labels on phones, edge fades when there is more to swipe. Hash routes #preflight:<key> (PRE_SECTIONS). ---- */
+const PRE_NAV=[["map","banner","Status & map","Map"],["where","sec-where","Where you are standing","Here"],["around","sec-around","Around you","Around"],
+  ["towers","sec-towers","Nearby towers","Towers"],["weather","sec-weather","Weather","Weather"],["aircraft","sec-acwx","Your aircraft vs weather","Aircraft"],
+  ["airspace","sec-airspace","Airspace","Airspace"],["altitude","sec-altitude","Altitude","Altitude"],["chart","sec-chart","Position and chart","Chart"]];
+function preTarget(k){const n=PRE_NAV.find(x=>x[0]===k);return n?document.getElementById(n[1]):null}
+const preNavH=()=>{const n=$("#prenav");return n?n.offsetHeight:0};
+function preNavInit(){const n=$("#prenav .prenav-in");if(!n)return;
+  n.innerHTML=PRE_NAV.map(([k,,lg,sh])=>`<a href="#preflight:${k}" data-pre="${k}"${lg!==sh?` aria-label="${esc(lg)}"`:""}>${lg!==sh?`<span class="lg">${esc(lg)}</span><span class="sh" aria-hidden="true">${esc(sh)}</span>`:esc(lg)}</a>`).join("");
+  n.addEventListener("scroll",preFade,{passive:true});preSizes();preNavUpdate()}
+function preSizes(){const b=document.querySelector(".tabbar"),r=document.documentElement.style;if(b)r.setProperty("--tabh",b.offsetHeight+"px");r.setProperty("--navh",preNavH()+"px");preFade()}
+function preFade(){const n=$("#prenav .prenav-in");if(!n)return;n.classList.toggle("fade-l",n.scrollLeft>4);n.classList.toggle("fade-r",n.scrollLeft+n.clientWidth<n.scrollWidth-4)}
+// Hide links whose section isn't on the page (the aircraft section only shows once an aircraft is picked).
+function preNavUpdate(){document.querySelectorAll("#prenav [data-pre]").forEach(a=>{a.hidden=!preTarget(a.dataset.pre)});preFade();preSpy()}
+let PRE_CUR=null,PRE_LOCK=0;
+function preSpy(){
+  const n=$("#prenav");if(!n||$("#flightcol").hidden||Date.now()<PRE_LOCK)return;
+  const line=(document.querySelector(".tabbar")||{offsetHeight:0}).offsetHeight+preNavH()+Math.min(160,innerHeight*.22); /* a section counts once its heading is in the top part of the screen */let cur=PRE_NAV[0][0];
+  PRE_NAV.forEach(([k])=>{const el=preTarget(k);if(el&&el.getBoundingClientRect().top<=line)cur=k});
+  if(window.innerHeight+scrollY>=document.documentElement.scrollHeight-4){const vis=PRE_NAV.filter(([k])=>preTarget(k));cur=vis[vis.length-1][0]} // bottom of the page: last section
+  preMark(cur)}
+function preMark(cur){const n=$("#prenav .prenav-in");if(!n||cur===PRE_CUR&&n.querySelector('[aria-current="true"]'))return;PRE_CUR=cur;
+  n.querySelectorAll("[data-pre]").forEach(a=>a.setAttribute("aria-current",a.dataset.pre===cur?"true":"false"));
+  const a=n.querySelector(`[data-pre="${cur}"]`);if(a){const l=a.offsetLeft-n.offsetLeft,r=l+a.offsetWidth;
+    if(l<n.scrollLeft+24||r>n.scrollLeft+n.clientWidth-24)n.scrollTo({left:Math.max(0,l-n.clientWidth/2+a.offsetWidth/2),behavior:"smooth"})}}
+let PRE_RAF=0;window.addEventListener("scroll",()=>{if(!PRE_RAF)PRE_RAF=requestAnimationFrame(()=>{PRE_RAF=0;preSpy()})},{passive:true});
+window.addEventListener("resize",preSizes);
+// A tapped link glides to its section. PRE_JUMP remembers the goal: a render() during the glide (data arriving) jumps straight
+// there instead of restoring the old scroll position, and when scrolling stops the position is corrected for any layout shift.
+let PRE_JUMP=null,PRE_JT=0;
+function preGo(k,smooth){const el=preTarget(k);if(!el)return;window.scrollTo({top:el.getBoundingClientRect().top+scrollY-(document.querySelector(".tabbar")||{offsetHeight:0}).offsetHeight-preNavH()-8,behavior:smooth?"smooth":"auto"})}
+function preJumpEnd(){if(!PRE_JUMP)return;const k=PRE_JUMP;PRE_JUMP=null;clearTimeout(PRE_JT);preGo(k,false);PRE_LOCK=0;PRE_CUR=null;preMark(k)}
+window.addEventListener("scrollend",()=>{if(PRE_JUMP)preJumpEnd()});
+document.addEventListener("click",e=>{const a=e.target.closest("[data-pre]");if(!a)return;e.preventDefault();
+  const k=a.dataset.pre;if(!preTarget(k))return;history.replaceState(null,"","#preflight:"+k);
+  preMark(k);PRE_JUMP=k;PRE_LOCK=Date.now()+4000; // the tapped link stays lit while the page glides there
+  const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  clearTimeout(PRE_JT);PRE_JT=setTimeout(preJumpEnd,2500); // browsers without the scrollend event
+  preGo(k,!reduce);if(reduce)preJumpEnd()});
 window.addEventListener("hashchange",showTab);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b){e.preventDefault();goTo(b.dataset.tab,null);return}
   const g=e.target.closest("[data-goto]");if(g){e.preventDefault();const [tb,sc]=g.dataset.goto.split(":");if(sc&&S.pedit[sc]===false&&["pilot","aircraft","rid"].includes(sc))S.pedit[sc]=true,render();goTo(tb,sc||null);return}
@@ -1010,12 +1054,12 @@ function reqHTML(){
 }
 
 /* ---- saved pilot / drone profile (this device only) ---- */
-const PROFILE_KEYS=["pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId","phone","email"];
+const PROFILE_KEYS=["pilot","cert","certDate","trnDate","model","acId","reg","regExp","ridType","ridId","phone","email"];
 const PROFILE_STORE="skyclear.profile.v1";
 function loadProfile(){try{const o=JSON.parse(localStorage.getItem(PROFILE_STORE)||"{}");PROFILE_KEYS.forEach(k=>{if(typeof o[k]==="string")S[k]=o[k]})}catch(e){}}
 function saveProfile(){try{const o={};PROFILE_KEYS.forEach(k=>o[k]=S[k]||"");if(PROFILE_KEYS.some(k=>o[k]))localStorage.setItem(PROFILE_STORE,JSON.stringify(o));else localStorage.removeItem(PROFILE_STORE)}catch(e){}}
 function hasProfile(){return PROFILE_KEYS.some(k=>S[k])}
-function clearProfile(){if(!confirm("Clear the saved pilot, drone and Remote ID details from this device?"))return;PROFILE_KEYS.forEach(k=>S[k]="");try{localStorage.removeItem(PROFILE_STORE)}catch(e){}render()}
+function clearProfile(){if(!confirm("Clear the saved pilot, drone and Remote ID details from this device? Aircraft you added manually are deleted too."))return;PROFILE_KEYS.forEach(k=>S[k]="");S.acMk=S.acMdl=S.acQ="";S.acForm=null;try{localStorage.removeItem(PROFILE_STORE)}catch(e){}AC_MANUAL=[];acSave();render()}
 
 /* ---- File LAANC (roadmap 6) ----
    Providers: the FAA table "Companies Providing Public LAANC Services" on faa.gov/uas/getting_started/laanc,
@@ -1176,6 +1220,152 @@ function checklistHTML(){
   MANUAL.forEach(g=>{m+=`<div class="sub">${g.g}</div>`;g.items.forEach(([id,t,s2])=>{m+=`<label class="todo"><input type="checkbox" data-id="${id}" ${S.manual[id]?"checked":""}><span><b>${esc(t)}</b>${s2?`<small>${esc(s2)}</small>`:""}</span></label>`})});
   return m+"</section>";
 }
+/* ---- Aircraft picker (Ky's aircraft picker brief, step 3, 2026-12-03) ----
+   Catalog = AIRCRAFT_DATA (src/data/aircraft.json, inlined by build.py); pilot-entered aircraft are saved on this device
+   (AC_STORE) and turned into profiles by manualProfile() in core.js. S.acId (saved with the profile) is the chosen profile;
+   S.model is set to its name so the LAANC request keeps working. No spec value is written here: everything comes from the data. */
+const AC_STORE="skyclear.aircraft.v1";
+let AC_MANUAL=[];
+function acLoad(){try{const a=JSON.parse(localStorage.getItem(AC_STORE)||"[]");AC_MANUAL=Array.isArray(a)?a.filter(e=>e&&typeof e.id==="string"&&manualProfile(e).ok):[]}catch(e){AC_MANUAL=[]}}
+function acSave(){try{if(AC_MANUAL.length)localStorage.setItem(AC_STORE,JSON.stringify(AC_MANUAL));else localStorage.removeItem(AC_STORE)}catch(e){}}
+function acAll(){return (typeof AIRCRAFT_DATA!=="undefined"?AIRCRAFT_DATA.profiles:[]).concat(AC_MANUAL.map(e=>Object.assign(manualProfile(e).profile,{configuration:"Pilot-entered"+(e.saved?", saved "+e.saved:"")})))}
+function acById(id){return id?acAll().find(p=>p.id===id)||null:null}
+function acSelected(){return acById(S.acId)}
+const acModelKey=p=>p.model+(p.source==="pilot"?" (pilot-entered)":"");
+const acTag=p=>p.source==="pilot"?`<span class="actag pilot">Pilot-entered</span>`:`<span class="actag mfr">Manufacturer spec</span>`;
+function acSelect(id){const p=acById(id);if(!p)return;S.acId=id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft;S.acQ="";saveProfile();render()}
+function acResultsHTML(q){
+  const t=String(q||"").toLowerCase().split(/\s+/).filter(Boolean);if(!t.length)return "";
+  const m=acAll().filter(p=>{const h=(p.aircraft+" "+(p.configuration||"")+" "+p.id).toLowerCase();return t.every(x=>h.includes(x))});
+  if(!m.length)return `<p class="muted">No match. Use “Add an aircraft manually” below.</p>`;
+  return m.slice(0,10).map(p=>`<button type="button" data-acpick="${esc(p.id)}"><b>${esc(p.aircraft)}</b>${acTag(p)}<small>${esc(p.configuration||"")}</small></button>`).join("")+(m.length>10?`<p class="muted">${m.length-10} more. Keep typing to narrow it down.</p>`:"");
+}
+// One published value with its other units, for display only (rounded).
+function acConv(l){const ms=toMs(l.value,l.unit);return esc(r1(l.value)+" "+l.unit)+` <small>about ${[["kt",ms*MS_KT],["mph",ms*MS_MPH],["m/s",ms]].filter(([u])=>u!==l.unit).map(([u,v])=>r1(v)+" "+u).join(" · ")}</small>`}
+function acCardHTML(p){
+  const L=p.limits||[],U=`<span class="unk">Unknown (not published in our source)</span>`,row=(k,v)=>`<tr><td>${k}</td><td>${v}</td></tr>`;
+  const winds=L.filter(l=>l.key==="wind"||l.key==="wind_launch_land"),gust=L.filter(l=>l.key==="gust"),tmin=L.find(l=>l.key==="temp_min"),tmax=L.find(l=>l.key==="temp_max");
+  const da=L.find(l=>l.key==="density_alt_max"),oop=L.filter(l=>l.key==="oop_wind");
+  const lim=l=>acConv(l)+`<small class="acph">${esc(AC_PHASE_TXT[l.phase]||"")}${l.metric&&p.source!=="pilot"?" · "+esc(l.metric):""}</small>`;
+  const temp=l=>l?esc(fmtC(toC(l.value,l.unit))):`<span class="unk">unknown</span>`;
+  const urls=[...new Set([p.urls&&p.urls.spec,p.urls&&p.urls.faa,p.urls&&p.urls.extra,...L.map(l=>l.url)].filter(Boolean))];
+  const host=u=>{try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return u}};
+  return `<div class="accard"><h3>${esc(p.aircraft)}${acTag(p)}<small>${esc(p.configuration||"")}</small></h3>
+   <div class="scroll"><table class="tb"><tbody>
+    ${row("Wind",winds.length?winds.map(lim).join("<br>"):U)}
+    ${row("Gust limit",gust.length?gust.map(lim).join("<br>"):winds.length?`<span class="muted">${p.source==="pilot"?"Not entered. Gusts are compared with your wind limit for manual review.":"None published. Gusts are compared with the wind rating for manual review."}</span>`:U)}
+    ${row("Flight temperature",tmin||tmax?temp(tmin)+" to "+temp(tmax):U)}
+    ${da?row("Density altitude ceiling",esc(da.value.toLocaleString()+" m")+` <small>about ${Math.round(da.value/M_FT).toLocaleString()} ft</small>`):""}
+    ${oop.length?row("Over people (parachute)",oop.map(l=>esc("Category "+l.oopCategory+": "+r1(l.value)+" "+l.unit+(l.chartPoint==="sea_level"?" at sea level":" at 15,000 ft density altitude"))).join("<br>")+`<br><small>End points only. Use the parachute manual chart.</small>`):""}
+    ${row("Water resistance",(p.ingress?esc(p.ingress):`<span class="muted">No IP rating listed</span>`)+(p.rainApproved?"<br>Approved for rain per the flight manual (pilot-entered)":""))}
+    ${p.precipitation?row("Precipitation",esc(p.precipitation)):""}
+    ${p.faaOop?row("FAA flight over people",esc(p.faaOop==="Reference"?"Weather reference only":"Category "+p.faaOop)+(p.evidence?`<br><small>${esc(p.evidence)}</small>`:"")):""}
+    ${p.caveats?row("Notes",`<span class="acnote">${esc(p.caveats)}</span>`):""}
+   </tbody></table></div>
+   <div class="acsrc">${p.source==="pilot"?`From your flight manual, entered by you and saved on this device. <button type="button" class="acdel" data-acdel="${esc(p.id)}">Delete this aircraft</button>`:
+     `Source${urls.length>1?"s":""}: ${urls.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))} ↗</a>`).join(" · ")}${AIRCRAFT_DATA.sourceReview?" · reviewed "+esc(AIRCRAFT_DATA.sourceReview):""}. Check your flight manual: limits can differ with batteries, payload and firmware.`}</div></div>`;
+}
+function acFormHTML(){
+  const f=S.acForm,v=k=>esc(f[k]==null?"":f[k]),sel=(id,k,list)=>`<select id="${id}" data-acu="${k}">${list.map(u=>`<option${u===f[k]?" selected":""}>${u}</option>`).join("")}</select>`;
+  const num=(id,k,label,unit)=>`<div><label for="${id}">${label}</label><div class="acunit"><input id="${id}" data-acf="${k}" value="${v(k)}" autocomplete="off">${unit}</div></div>`;
+  return `<div class="acform" id="acform"><h3>Add an aircraft manually</h3><p class="muted">Use the numbers from your flight manual or the maker's spec page. Leave a box empty if it isn't published: SkyClear shows it as unknown.</p>
+   <div class="fields">
+    <div><label for="acfMake">Make</label><input id="acfMake" data-acf="make" value="${v("make")}" placeholder="e.g. Autel" autocomplete="off"></div>
+    <div><label for="acfModel">Model</label><input id="acfModel" data-acf="model" value="${v("model")}" placeholder="e.g. EVO Nano" autocomplete="off"></div>
+    ${num("acfWind","windValue","Max wind",sel("acfWindUnit","windUnit",["m/s","kt","mph","km/h"]))}
+    ${num("acfGust","gustValue","Gust limit, if known",`<span>${esc(f.windUnit)}</span>`)}
+    ${num("acfTmin","tempMin","Min air temperature",sel("acfTempUnit","tempUnit",["°C","°F"]))}
+    ${num("acfTmax","tempMax","Max air temperature",`<span>${esc(f.tempUnit)}</span>`)}
+   </div>
+   <div class="acchecks"><label><input type="checkbox" data-acf="hasIP"${f.hasIP?" checked":""}> Has an IP rating (water and dust resistance)</label><label><input type="checkbox" data-acf="rainApproved"${f.rainApproved?" checked":""}> Approved for rain per the flight manual</label></div>
+   ${f.errors&&f.errors.length?`<p class="acerr" role="alert">${f.errors.map(esc).join(" ")}</p>`:""}
+   <div class="acbtns"><button type="button" id="acfsave">Save aircraft</button><button type="button" id="acfcancel">Cancel</button></div></div>`;
+}
+function acPickerHTML(){
+  const all=acAll(),sel=acSelected(),mk=sel?sel.manufacturer:S.acMk||"",mdl=sel?acModelKey(sel):S.acMdl||"";
+  const byName=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
+  const makers=[...new Set(all.map(p=>p.manufacturer))].sort(byName);
+  const models=mk?[...new Set(all.filter(p=>p.manufacturer===mk).map(acModelKey))].sort(byName):[];
+  const cfgs=mdl?all.filter(p=>p.manufacturer===mk&&acModelKey(p)===mdl):[];
+  const opt=(v,l,on)=>`<option value="${esc(v)}"${on?" selected":""}>${esc(l)}</option>`;
+  return `<div class="acpick">
+   <div class="acsearch"><label for="acq">Search all aircraft</label><input id="acq" type="search" value="${esc(S.acQ||"")}" placeholder="Type a name, e.g. Mavic 3, X10, Neo" autocomplete="off" aria-describedby="acres"><div id="acres" aria-live="polite">${acResultsHTML(S.acQ)}</div></div>
+   <div class="fields acsel">
+    <div><label for="acMk">Manufacturer</label><select id="acMk"><option value="">Choose…</option>${makers.map(m=>opt(m,m,m===mk)).join("")}</select></div>
+    <div><label for="acMdl">Model</label><select id="acMdl"${mk?"":" disabled"}><option value="">${mk?"Choose…":"Pick a manufacturer first"}</option>${models.map(m=>opt(m,m,m===mdl)).join("")}</select></div>
+    <div><label for="acCfg">Configuration</label><select id="acCfg"${mdl?"":" disabled"}><option value="">${mdl?"Choose…":"Pick a model first"}</option>${cfgs.map(p=>opt(p.id,p.configuration,sel&&p.id===sel.id)).join("")}</select><small class="muted">Parachutes, docks and guards change the limits.</small></div>
+   </div>
+   ${sel?acCardHTML(sel):S.model?`<p class="acold">Saved earlier as “${esc(S.model)}”. Pick it from the list, or add it manually, so SkyClear knows its limits.</p>`:""}
+   ${S.acForm?acFormHTML():`<div class="acaddrow"><button type="button" id="acadd">+ Add an aircraft manually</button><span class="muted">Not in the list? Enter the limits from your flight manual.</span></div>`}
+  </div>`;
+}
+// Picker events. Typing in the search box or the manual form updates in place (no full render), so focus never jumps.
+document.addEventListener("input",e=>{const t=e.target;
+  if(t.id==="acq"){S.acQ=t.value;const r=$("#acres");if(r)r.innerHTML=acResultsHTML(S.acQ);return}
+  if(t.dataset&&t.dataset.acf&&S.acForm&&t.type!=="checkbox"){S.acForm[t.dataset.acf]=t.value;if(S.acForm.errors){S.acForm.errors=null;const er=$(".acerr");if(er)er.remove()}}});
+document.addEventListener("change",e=>{const t=e.target;
+  if(t.dataset&&t.dataset.acf&&S.acForm&&t.type==="checkbox"){S.acForm[t.dataset.acf]=t.checked;return}
+  if(t.dataset&&t.dataset.acu&&S.acForm){S.acForm[t.dataset.acu]=t.value;render();return}
+  if(t.id==="acMk"||t.id==="acMdl"){
+    if(t.id==="acMk"){S.acMk=t.value;S.acMdl=""}else S.acMdl=t.value;
+    S.acId="";S.model="";
+    const all=acAll(),ms=[...new Set(all.filter(p=>p.manufacturer===S.acMk).map(acModelKey))];
+    if(S.acMk&&!S.acMdl&&ms.length===1)S.acMdl=ms[0];
+    const cs=S.acMdl?all.filter(p=>p.manufacturer===S.acMk&&acModelKey(p)===S.acMdl):[];
+    saveProfile();if(cs.length===1)return acSelect(cs[0].id);render();return}
+  if(t.id==="acCfg"){if(t.value)acSelect(t.value);else{S.acId="";S.model="";saveProfile();render()}}});
+document.addEventListener("click",e=>{
+  const pk=e.target.closest("[data-acpick]");if(pk){acSelect(pk.dataset.acpick);const c=$("#acCfg");if(c)c.focus();return}
+  if(e.target.closest("#acadd")){S.acForm={windUnit:"m/s",tempUnit:"°C"};render();const f=$("#acfMake");if(f)f.focus();return}
+  if(e.target.closest("#acfcancel")){S.acForm=null;render();const b=$("#acadd");if(b)b.focus();return}
+  if(e.target.closest("#acfsave")){const r=manualProfile(S.acForm);if(!r.ok){S.acForm.errors=r.errors;render();return}
+    const f=S.acForm,entry={id:"pilot-"+Date.now().toString(36),saved:new Date().toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"})};
+    ["make","model","windValue","windUnit","gustValue","tempMin","tempMax","tempUnit"].forEach(k=>entry[k]=f[k]==null?"":String(f[k]).trim());entry.hasIP=!!f.hasIP;entry.rainApproved=!!f.rainApproved;
+    AC_MANUAL.push(entry);acSave();S.acForm=null;acSelect(entry.id);return}
+  const del=e.target.closest("[data-acdel]");if(del){const p=acById(del.dataset.acdel);if(!p||!confirm("Delete "+p.aircraft+" from this device?"))return;
+    AC_MANUAL=AC_MANUAL.filter(x=>x.id!==p.id);acSave();if(S.acId===p.id){S.acId="";S.model="";S.acMdl=""}saveProfile();render();return}
+});
+
+/* ---- Pre-flight: Your aircraft vs the weather (aircraft brief, step 4). Shown only when an aircraft is picked.
+   Ky's decision: advisory only. It is NOT in the check list (C), so it never changes the status, banner or chip. ---- */
+const AC_CHIP={firm:["fail","✕"],advisory:["caution","!"],unknown:["caution","?"],ok:["pass","✓"],info:["info","i"]};
+function acWxState(D){
+  const p=acSelected();if(!p)return null;
+  if(S.wx.mode==="loading")return {p,wait:"Loading weather…"};
+  if(S.wx.mode==="sample")return {p,wait:"The weather is SAMPLE data, not live, so it is not compared with your aircraft. Press Refresh on the Weather tab."};
+  const W=currentWx(D),CS=ceilState(LAST.controlled),pl=reqPlan(CS),from=pl.start,to=new Date(from.getTime()+Math.max(pl.durMin||60,5)*60000);
+  let srcs=[],obsLine="",fcLine="";
+  if(W&&W.m){const oi=obsInfo(W.st.icao);
+    srcs=srcs.concat(acWxSources(W.m,null,{station:W.st.icao,name:W.st.name,distMi:W.st.dist,brg:W.st.brg,obsAt:oi?oi.at:null,age:oi?oi.k:"unknown"}));
+    obsLine=`Observed: METAR ${W.st.icao} ${W.st.name}, ${fmt1(W.st.dist)} mi ${compass(W.st.brg)} of your launch point, `+(oi?`${zfmt(oi.at)} (${tfmt(oi.at)} local, ${agoTxt(oi.min)})`:"observation time not reported")+"."}
+  const st=D.wxStations.find(s=>S.wx.taf&&S.wx.taf[s.icao]);
+  if(st){const w=tafWindow(S.wx.taf[st.icao],from,to,new Date()),ti=S.wx.tafAt&&S.wx.tafAt[st.icao];
+    if(w&&w.covers!=="none"){srcs=srcs.concat(acWxSources(null,w,{name:st.name,distMi:st.dist,brg:st.brg,tafIssued:ti||null}));
+      fcLine=`Forecast: TAF ${st.icao} ${st.name}, ${fmt1(st.dist)} mi ${compass(st.brg)}${ti?", issued "+zfmt(ti)+" ("+tfmt(ti)+" local)":""}, for your planned flight ${tfmt(from)}–${tfmt(to)} local${w.covers==="partial"?" (covers only part of it)":""}.`}
+    else fcLine=`Forecast: the TAF for ${st.icao} doesn't cover your planned flight ${tfmt(from)}–${tfmt(to)} local.`}
+  else fcLine="Forecast: none of the 3 nearest stations issues a TAF.";
+  const ge=groundElev();
+  return {p,r:aircraftWx(p,srcs,{groundFt:ge.ft,altAglFt:Number.isFinite(pl.alt)?pl.alt:0}),obsLine,fcLine,altTxt:Number.isFinite(pl.alt)?pl.alt+" ft AGL":"ground level"};
+}
+function acWxHTML(D){
+  const X=acWxState(D);if(!X)return "";
+  const p=X.p,name=esc(p.aircraft)+(p.source==="pilot"?" (pilot-entered)":" · "+esc(p.configuration||""));
+  const head=`<h2>Your aircraft vs the weather<small>advisory · doesn't change the status</small></h2>
+   <p class="pad acwxintro">Compared with the ${p.source==="pilot"?"limits you entered":"published limits"} for <b>${name}</b>. <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change aircraft</a>. Your go/no-go call stays yours, and authorization is separate from this check.</p>`;
+  if(X.wait)return `<section class="grp" id="sec-acwx">${head}<p class="pad muted">${esc(X.wait)}</p></section>`;
+  const r=X.r,row=i=>{const [cls,ic]=AC_CHIP[i.status];const s=i.src;
+    const src=s?(s.kind==="observed"?"METAR "+s.station:"TAF "+s.station+(s.period&&s.period.from?" · "+tfmt(s.period.from)+"–"+tfmt(s.period.to)+" local":"")):(i.limit?(p.source==="pilot"?"Pilot-entered":"Manufacturer spec"):"");
+    return `<div class="row"><div class="chip s-${cls}" aria-label="${esc(i.status)}">${ic}</div><div><div class="l">${esc(i.title)}</div><div class="v acv">${esc(i.text)}</div>${src?`<div class="src">${esc(src)}</div>`:""}</div></div>`};
+  const sum=r.triggered?`<p class="pad acwxsum warn"><b>${esc(r.summary)}.</b>${r.unknown.length?" Unknown: "+esc(listAnd(r.unknown))+".":""}</p>`:`<p class="pad acwxsum"><b>${esc(r.summary)}</b></p>`;
+  return `<section class="grp" id="sec-acwx">${head}${sum}${r.items.filter(i=>i.metric!=="source"||i.status!=="info").map(row).join("")}
+   <div class="acwxsrc"><p>${esc(X.obsLine||"Observed: no report loaded.")}</p><p>${esc(X.fcLine)}</p>${r.items.some(i=>i.metric==="da")?`<p>Density altitude uses your planned altitude (${esc(X.altTxt)}).</p>`:""}<p>Airport reports can differ from your launch site and flight altitude.</p></div></section>`;
+}
+// One line for the record card and the copied record.
+function acWxLine(D){const X=acWxState(D);if(!X)return null;const p=X.p;return {ac:p.aircraft+" ("+(p.source==="pilot"?"pilot-entered":"manufacturer spec, "+(p.configuration||""))+")",txt:X.wait||X.r.summary+(X.r.triggered?": "+X.r.items.filter(i=>i.status==="firm"||i.status==="advisory").map(i=>i.title.toLowerCase()).join(", "):"")}}
+
+// Link from the Aircraft section to this drone's weather check on Pre-flight (shown once an aircraft is picked).
+function acGoHTML(){const p=acSelected();return p?`<p class="acgo"><a href="#preflight:aircraft" data-goto="pre:aircraft">Check the ${esc(p.aircraft)} against the weather on Pre-flight →</a></p>`:""}
+
 function pilotHTML(D,controlled,CS){
   const done=profileDone(),ed=S.pedit,today=new Date();today.setHours(0,0,0,0);
   // A section only collapses when it was complete when you arrived or you pressed Done: never while you are typing in it.
@@ -1200,8 +1390,8 @@ function pilotHTML(D,controlled,CS){
      <div><label for="trnDate">Last recurrent training</label><input id="trnDate" type="date" value="${esc(S.trnDate)}">${dstat(trnDue,"Current through")}</div>
      <div><label for="reqPhone">Contact phone</label><input id="reqPhone" type="tel" value="${esc(S.phone)}" autocomplete="tel"></div>
      <div><label for="reqEmail">Email (optional)</label><input id="reqEmail" type="email" value="${esc(S.email)}" autocomplete="email"></div></div>`;
-  const acBody=`<div class="fields">${fld("model","Aircraft make and model","DJI Mavic 3, Skydio X10…",S.model)}${fld("reg","FAA registration number","FA3xxxxxxx",S.reg)}
-     <div><label for="regExp">Registration expires</label><input id="regExp" type="date" value="${esc(S.regExp)}">${dstat(regEnd,"Valid until")}</div></div>`;
+  const acBody=acPickerHTML()+`<div class="fields">${fld("reg","FAA registration number","FA3xxxxxxx",S.reg)}
+     <div><label for="regExp">Registration expires</label><input id="regExp" type="date" value="${esc(S.regExp)}">${dstat(regEnd,"Valid until")}</div></div>`+acGoHTML();
   const ridBody=`<div class="fields"><div><label for="ridType">Compliance method</label><select id="ridType"><option value="">Choose…</option>${Object.entries(RIDNAMES).map(([k,v])=>`<option value="${k}" ${S.ridType===k?"selected":""}>${v}</option>`).join("")}</select></div>
      ${fld("ridId","Remote ID serial or session ID",S.ridType==="fria"?"Not needed inside an FRIA":"From the aircraft or module label",S.ridId)}</div>`;
   const laancSec=controlled?laancReqHTML(D,controlled,CS):`<section class="grp"><h2>LAANC request</h2><p class="pad muted">No LAANC is needed at this spot: the FAA shows no controlled airspace at the surface here. If you move the pin into controlled airspace, the request form appears here.</p></section>`;
@@ -1211,7 +1401,7 @@ function pilotHTML(D,controlled,CS){
    ${issues.length?`<div class="ptodo"><b>Still needed:</b> ${issues.map(i=>`<a href="${tabHash("pilot",i.section)}" data-goto="pilot:${i.section}">${esc(i.msg)}</a>`).join(" ")}</div>`:`<div class="ptodo ok"><b>✓ Everything on this tab is complete.</b></div>`}
    <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><button id="profclear" type="button">Clear saved info</button>`:`<span>Fill this in once. SkyClear saves it on this device only.</span>`}</div>
    ${sec("pilot","Pilot",esc(S.pilot)+" · Cert "+esc(last4(S.cert))+(S.phone?" · "+esc(S.phone):""),pilotBody)}
-   ${sec("aircraft","Aircraft",esc(S.model)+" · "+esc(S.reg),acBody)}
+   ${sec("aircraft","Aircraft",(()=>{const p=acSelected();return esc(S.model)+(p?" ("+esc(p.source==="pilot"?"pilot-entered":p.configuration)+")":"")})()+" · "+esc(S.reg),acBody).replace(/(<button type="button" data-pedit="aircraft">Edit<\/button><\/div>)/,"$1"+acGoHTML())}
    ${sec("rid","Remote ID",esc(RIDNAMES[S.ridType]||"")+(S.ridId?" · "+esc(S.ridId):""),ridBody)}
    ${checklistHTML()}
    <div id="psec-laanc">${laancSec}</div>
@@ -1571,7 +1761,7 @@ function wxCompactHTML(D){
   else{const m=W.m,wi=windInfo(m.wind),oi=obsInfo(W.st.icao);
     body=`<p><b>${mode==="sample"?"SAMPLE · ":""}Observed at ${esc(W.st.icao)}</b> ${pill(m.cat)} · ${fmt1(W.st.dist)} mi ${compass(W.st.brg)}${oi?` · <span class="age-${oi.k}">${agoTxt(oi.min)}${oi.k!=="ok"?" · "+(oi.k==="old"?"OLD":"STALE"):""}</span>`:""}</p>
      <p>${esc(wi.kind==="none"?"Wind not reported":wi.text)} · visibility ${m.vis!=null?(m.vis>=10?"10+":m.vis)+" SM":"not reported"} · ceiling ${m.ceiling!=null?m.ceiling.toLocaleString()+" ft":"none"}${m.temp!=null?" · "+m.temp+" °C":""}</p>`}
-  return `<section class="grp wxcompact"><h2>Weather<small>3 nearest reporting stations</small></h2><div class="pad">${body}<button type="button" class="wxview" data-tab="wx">View Weather →</button></div></section>`;
+  return `<div class="pad wxcompact">${body}<button type="button" class="wxview" data-tab="wx">View Weather →</button></div>`; // top of the Pre-flight Weather section
 }
 document.addEventListener("click",e=>{if(e.target.closest("[data-wxreload]"))loadAll()});
 document.addEventListener("input",e=>{if(e.target.id!=="wxhdg")return;S.wxHdg=e.target.value.replace(/[^\d.]/g,"").slice(0,5);if(e.target.value!==S.wxHdg)e.target.value=S.wxHdg;
@@ -1630,12 +1820,12 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("input",e=>{if(e.target.id==="laanc2"){S.laanc=e.target.value;render();return}if(e.target.id==="laanc"){const o=$("#laanc2");if(o)o.value=e.target.value}const id=e.target.id;if(PROFILE_KEYS.includes(id)){S[id]=e.target.value;saveProfile()}if(["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId"].includes(id)){S[id]=e.target.value;render()}});
 $("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);
-loadProfile();
+loadProfile();acLoad();
 $("#view-req").innerHTML=reqHTML();
 $("#pilotinfo").innerHTML=laancHTML();
 $("#view-res").innerHTML=resHTML();
 loadSaved();
-mapInit();showTab();
+preNavInit();mapInit();showTab();
 $("#gpsmsg").textContent=DEV_FIXED_LOCATION?"Showing "+PRESETS[0].name+". Press Use my GPS, tap the map, or type coordinates.":"";
 loadAll();
 if(!DEV_FIXED_LOCATION)useGps(true);

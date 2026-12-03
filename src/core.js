@@ -314,11 +314,12 @@ function explainStatus(st){
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
 const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources"};
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","guides"];
+const PRE_SECTIONS=["map","where","around","towers","weather","aircraft","airspace","altitude","chart"]; // Pre-flight section links (#preflight:weather)
 function parseHash(h){
   h=String(h||"").replace(/^#/,"").toLowerCase();
   const [a,b]=h.split(":");
   if(a==="laanc")return {tab:"pilot",section:"laanc"};
-  if(a==="flight"||a==="preflight"||a==="")return {tab:"pre",section:null};
+  if(a==="flight"||a==="preflight"||a==="")return {tab:"pre",section:PRE_SECTIONS.includes(b)?b:null};
   const tab=Object.keys(TAB_HASH).find(k=>TAB_HASH[k]===a);
   if(!tab)return {tab:"pre",section:null};
   return {tab,section:tab==="pilot"&&PILOT_SECTIONS.includes(b)?b:null};
@@ -496,4 +497,153 @@ function durTxt(ms){
   return [d?d+" day"+(d>1?"s":""):"",h?h+" h":"",!d&&mm?mm+" min":""].filter(Boolean).join(" ")||"under a minute";
 }
 
-if(typeof module!=="undefined")module.exports={parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+/* ---- Aircraft vs weather (Ky's aircraft picker brief, 2026-12-03). Pure, tested in tools/tests/aircraft.test.js ----
+   Profiles come from src/data/aircraft.json (scripts/build-aircraft-json.py) or from manualProfile(). Limits keep their
+   source units; values are converted only to compare (full precision) and rounded only for display.
+   Ky's decisions: these results never change the overall status; with no aircraft picked nothing here runs. */
+const MS_KT=1.943844492,MS_MPH=2.236936292,M_FT=0.3048;
+const AC_WIND_UNITS={"m/s":1,"kt":1/MS_KT,"mph":1/MS_MPH,"km/h":1/3.6}; // multiply to get m/s
+const toMs=(v,u)=>v*AC_WIND_UNITS[u];
+const toKt=(v,u)=>u==="kt"?v:toMs(v,u)*MS_KT; // no round trip for knots: 20 kt must stay exactly 20
+const toC=(v,u)=>u==="°F"?(v-32)/1.8:v;
+const r1=x=>Math.round(x*10)/10;
+const fmtC=c=>r1(c)+" °C ("+r1(c*1.8+32)+" °F)";
+const fmtWindLimit=l=>l.unit==="kt"?r1(l.value)+" kt":r1(l.value)+" "+l.unit+", about "+r1(toKt(l.value,l.unit))+" kt";
+const AC_PHASE_TXT={unspecified:"rating, flight phase not stated",inflight:"in flight",takeoff_landing:"takeoff and landing only",both:"in flight and at takeoff/landing",oop_chart:"flight over people, manual chart"};
+const AC_RANK={firm:4,advisory:3,unknown:2,ok:1,info:0};
+const AC_SEVERE=[{re:/GR|GS/,t:"Hail"},{re:/TS/,t:"Thunderstorm"},{re:/^(\+|-|VC)?FZ|PL/,t:"Freezing precipitation or icing"}];
+const AC_WET=/DZ|RA|SN|SG|PL|IC|GR|GS|UP/;
+// Lowest value of a key among the given phases (most restrictive for the configuration). Returns the limit row or null.
+function acLimit(p,key,phases){
+  const ls=(p&&p.limits||[]).filter(l=>l.key===key&&(!phases||phases.includes(l.phase))&&Number.isFinite(l.value));
+  if(!ls.length)return null;
+  const v=l=>key==="temp_min"?-toC(l.value,l.unit):key==="temp_max"?toC(l.value,l.unit):key==="density_alt_max"?l.value:toMs(l.value,l.unit);
+  return ls.reduce((a,b)=>v(b)<v(a)?b:a);
+}
+// Pilot-entered aircraft -> profile. e: {id, make, model, windValue, gustValue, windUnit, tempMin, tempMax, tempUnit, hasIP, rainApproved}
+// Blank = no limit (unknown). Returns {ok, errors, profile}.
+function manualProfile(e){
+  const errors=[],num=v=>v==null||String(v).trim()===""?null:+v;
+  const make=String(e.make||"").trim(),model=String(e.model||"").trim();
+  if(!make)errors.push("Enter the make.");if(!model)errors.push("Enter the model.");
+  const wu=e.windUnit||"m/s",tu=e.tempUnit||"°C";
+  if(!(wu in AC_WIND_UNITS))errors.push("Pick a wind unit.");if(tu!=="°C"&&tu!=="°F")errors.push("Pick a temperature unit.");
+  const w=num(e.windValue),g=num(e.gustValue),tmin=num(e.tempMin),tmax=num(e.tempMax);
+  [[w,"Wind limit"],[g,"Gust limit"]].forEach(([v,n])=>{if(v!=null&&!(v>0))errors.push(n+" must be a number above 0.")});
+  [[tmin,"Minimum temperature"],[tmax,"Maximum temperature"]].forEach(([v,n])=>{if(v!=null&&!Number.isFinite(v))errors.push(n+" must be a number.")});
+  if(tmin!=null&&tmax!=null&&Number.isFinite(tmin)&&Number.isFinite(tmax)&&tmin>=tmax)errors.push("The minimum temperature must be below the maximum.");
+  if(errors.length)return {ok:false,errors,profile:null};
+  const lim=(key,value,unit,phase,metric)=>({key,value,unit,metric,phase,handling:"advisory",conditions:"Pilot-entered from the flight manual.",url:null});
+  const limits=[];
+  if(w!=null)limits.push(lim("wind",w,wu,"unspecified","Max wind (pilot-entered)"));
+  if(g!=null)limits.push(Object.assign(lim("gust",g,wu,"inflight","Gust limit (pilot-entered)"),{handling:"firm"})); // Ky: a pilot-entered gust limit is firm
+  if(tmin!=null)limits.push(lim("temp_min",tmin,tu,"both","Minimum flight temperature (pilot-entered)"));
+  if(tmax!=null)limits.push(lim("temp_max",tmax,tu,"both","Maximum flight temperature (pilot-entered)"));
+  return {ok:true,errors:[],profile:{id:e.id||null,source:"pilot",manufacturer:make,model,aircraft:make+" "+model,configuration:"Pilot-entered",
+    ingress:e.hasIP?"IP rated (pilot-entered)":null,rainApproved:!!e.rainApproved,precipitation:null,caveats:null,urls:{spec:null,faa:null,extra:null},limits}};
+}
+// Density altitude estimate (FAA Pilot's Handbook rule of thumb): pressure altitude + 120 ft per °C above standard.
+function densityAltFt(elevFt,altInHg,tempC){
+  if(![elevFt,altInHg,tempC].every(v=>Number.isFinite(v)))return null;
+  const pa=elevFt+(29.92-altInHg)*1000,isa=15-2*elevFt/1000;
+  return pa+120*(tempC-isa);
+}
+// Weather sources for aircraftWx from a decoded METAR and a tafWindow() result. meta: {station, name, distMi, brg, obsAt, age:"ok"|"stale"|"old", tafIssued}
+function acWxSources(metar,taf,meta){
+  meta=meta||{};const out=[];
+  if(metar)out.push({kind:"observed",station:meta.station||metar.station,name:meta.name||"",distMi:meta.distMi,brg:meta.brg,at:meta.obsAt||null,age:meta.age||null,
+    wind:metar.wind?{spd:metar.wind.spd,gust:metar.wind.gust||null}:null,tempC:metar.temp,altInHg:metar.alt,wx:(metar.wx||[]).slice(),ltg:/\bRMK\b.*\b(LTG|TSB|TSE)/.test(metar.raw||"")});
+  if(taf&&taf.groups)taf.groups.forEach(g=>out.push({kind:"forecast",station:taf.station,name:meta.name||"",distMi:meta.distMi,brg:meta.brg,at:meta.tafIssued||null,period:{head:g.head,kind:g.kind,from:g.from,to:g.to},
+    wind:g.wind?{spd:g.wind.spd,gust:g.wind.gust||null}:undefined,tempC:undefined,altInHg:undefined,wx:(g.items||[]).filter(i=>i.label==="Weather"&&i.tok!=="NSW").map(i=>i.tok)}));
+  return out;
+}
+const acSrcTxt=s=>(s.kind==="observed"?"observed at ":"forecast for ")+s.station+(s.kind==="forecast"&&s.period?" ("+(s.period.kind==="base"?"main forecast":s.period.head)+")":"");
+/* Compare a profile with the weather. srcs: from acWxSources (observed and/or forecast periods for the planned window).
+   opts: {groundFt, altAglFt}. Returns {items:[{metric,status,title,text,phase,src}], checked, unknown, triggered, summary}.
+   status: firm (at or above a documented gust limit, or a hazard), advisory, unknown, info, ok. */
+function aircraftWx(p,srcs,opts){
+  opts=opts||{};srcs=(srcs||[]).filter(Boolean);
+  const items=[],add=(metric,status,title,text,extra)=>items.push(Object.assign({metric,status,title,text},extra||{}));
+  const pre=s=>s.kind==="observed"?"Observed":"Forecast";
+  const has=(s,k)=>s[k]!==undefined; // a forecast period never carries temperature or altimeter: not evaluated, not unknown
+  const windSrcs=srcs.filter(s=>has(s,"wind"));
+  if(!srcs.length)add("source","unknown","Weather","Local conditions need review: no weather report or forecast is loaded, so nothing could be compared.");
+  else srcs.filter(s=>s.kind==="observed").forEach(s=>add("source",s.age&&s.age!=="ok"?"unknown":"info","Weather source",
+    "Observed at "+s.station+(s.name?" "+s.name:"")+(Number.isFinite(s.distMi)?", "+r1(s.distMi)+" mi from your launch point":"")+(s.at?", observed "+s.at.toISOString().slice(11,16)+"Z":"")+
+    (s.age==="old"?". Over 2 hours old.":s.age==="stale"?". Over 75 minutes old.":s.age==="unknown"?". Observation time not reported.":".")+" Airport observations can differ from the launch site and flight altitude.",{src:s}));
+  // --- sustained wind (rating or in-flight) ---
+  const wFly=acLimit(p,"wind",["unspecified","inflight","both"]);
+  const wTol=acLimit(p,"wind_launch_land",["takeoff_landing","both"])||acLimit(p,"wind",["takeoff_landing"]);
+  const gLim=acLimit(p,"gust",["inflight","both","unspecified"]);
+  const windRow=(metric,lim,title)=>{
+    if(!lim)return;
+    const kt=toKt(lim.value,lim.unit),known=windSrcs.filter(s=>s.wind&&Number.isFinite(s.wind.spd));
+    if(!known.length)return add(metric,"unknown",title,"Wind not reported, so it can't be compared with the "+AC_PHASE_TXT[lim.phase]+" limit ("+fmtWindLimit(lim)+").",{phase:lim.phase,limit:lim});
+    const worst=known.reduce((a,b)=>b.wind.spd>a.wind.spd?b:a);
+    const over=worst.wind.spd>=kt,lab=lim.phase==="takeoff_landing"?" (takeoff and landing only)":"";
+    add(metric,over?"advisory":"ok",title+lab,over?pre(worst)+" wind "+worst.wind.spd+" kt is "+(worst.wind.spd>kt?"above":"at")+" the published limit of "+fmtWindLimit(lim)+" ("+AC_PHASE_TXT[lim.phase]+"). "+(pre(worst)==="Forecast"&&worst.wind.spd>kt?"Forecast exceeds the published limit. ":"")+"Check the flight manual.":
+      "Highest wind "+worst.wind.spd+" kt ("+acSrcTxt(worst)+") is below the published "+fmtWindLimit(lim)+" ("+AC_PHASE_TXT[lim.phase]+").",{phase:lim.phase,limit:lim,src:worst});
+  };
+  if(wFly)windRow("wind",wFly,"Wind vs aircraft");
+  else add("wind","unknown","Wind vs aircraft","No published sustained-wind limit for this aircraft"+(wTol?" in flight":"")+". Unknown: check the flight manual.");
+  windRow("wind_tol",wTol,"Wind at takeoff and landing");
+  // --- gusts: documented gust limit = firm; otherwise shown beside the wind rating for manual review ---
+  const gusts=windSrcs.filter(s=>s.wind&&s.wind.gust>0),gw=gusts.length?gusts.reduce((a,b)=>b.wind.gust>a.wind.gust?b:a):null;
+  const anyWind=windSrcs.some(s=>s.wind&&Number.isFinite(s.wind.spd));
+  if(gLim){const kt=toKt(gLim.value,gLim.unit);
+    if(!anyWind)add("gust","unknown","Gusts vs aircraft","Wind not reported, so gusts can't be compared with the gust limit ("+fmtWindLimit(gLim)+").",{limit:gLim});
+    else if(!gw)add("gust","ok","Gusts vs aircraft","No gusts reported. Gust limit "+fmtWindLimit(gLim)+".",{limit:gLim});
+    else{const over=gw.wind.gust>=kt;add("gust",over?"firm":"ok","Gusts vs aircraft",over?pre(gw)+" gusts "+gw.wind.gust+" kt are "+(gw.wind.gust>kt?"above":"at")+" the "+(p.source==="pilot"?"pilot-entered":"published")+" gust limit of "+fmtWindLimit(gLim)+". "+(pre(gw)==="Forecast"&&gw.wind.gust>kt?"Forecast exceeds the published limit. ":"")+"Check the flight manual.":
+      "Highest gust "+gw.wind.gust+" kt ("+acSrcTxt(gw)+") is below the gust limit of "+fmtWindLimit(gLim)+".",{limit:gLim,src:gw})}}
+  else{const rating=wFly||wTol;
+    if(!anyWind)add("gust","unknown","Gusts vs aircraft","Wind not reported, so gusts are unknown.");
+    else if(!gw)add("gust","ok","Gusts vs aircraft","No gusts reported."+(rating?"":" This aircraft has no published gust limit."));
+    else if(!rating)add("gust","unknown","Gusts vs aircraft",pre(gw)+" gusts "+gw.wind.gust+" kt. This aircraft has no published wind or gust limit to compare. Check the flight manual.",{src:gw});
+    else add("gust","advisory","Gusts vs aircraft","Gusts "+gw.wind.gust+" kt vs rated "+fmtWindLimit(rating)+" ("+AC_PHASE_TXT[rating.phase]+"). The rating is not a gust limit: review it against the flight manual.",{limit:rating,src:gw,phase:rating.phase});}
+  // --- temperature (observed only; forecasts carry none) ---
+  const tSrcs=srcs.filter(s=>has(s,"tempC")),tMin=acLimit(p,"temp_min"),tMax=acLimit(p,"temp_max");
+  const tKnown=tSrcs.filter(s=>Number.isFinite(s.tempC));
+  if(!tMin&&!tMax)add("temp","unknown","Temperature vs aircraft","No published flight temperature range for this aircraft. Unknown: check the flight manual.");
+  else if(!tKnown.length)add("temp","unknown","Temperature vs aircraft","Air temperature not reported, so it can't be compared with the published range.");
+  else{const s=tKnown[0],t=s.tempC,lo=tMin?toC(tMin.value,tMin.unit):null,hi=tMax?toC(tMax.value,tMax.unit):null;
+    const rng=(lo!=null?fmtC(lo):"unknown")+" to "+(hi!=null?fmtC(hi):"unknown");
+    const out=(lo!=null&&t<lo)||(hi!=null&&t>hi);
+    add("temp",out?"advisory":(lo==null||hi==null)?"unknown":"ok","Temperature vs aircraft",out?pre(s)+" temperature "+fmtC(t)+" is outside the published flight range ("+rng+"). Check the flight manual.":
+      pre(s)+" temperature "+fmtC(t)+" is inside the published flight range ("+rng+")."+(lo==null||hi==null?" One end of the range is unknown.":""),{src:s});}
+  if(tMin||tMax)add("battery","info","Battery and charging","Battery and charging temperature limits can be narrower than the flight range. Check the flight manual.");
+  // --- density altitude (only where a ceiling is published) ---
+  const da=acLimit(p,"density_alt_max");
+  if(da){const s=tSrcs.find(x=>Number.isFinite(x.tempC)&&Number.isFinite(x.altInHg)),elev=Number.isFinite(opts.groundFt)?opts.groundFt+(Number.isFinite(opts.altAglFt)?opts.altAglFt:0):null;
+    const d=s&&elev!=null?densityAltFt(elev,s.altInHg,s.tempC):null,limFt=da.value/M_FT;
+    if(d==null)add("da","unknown","Density altitude","Can't estimate density altitude (needs ground elevation, temperature and altimeter). Published ceiling "+Math.round(limFt).toLocaleString()+" ft ("+da.value+" m).",{limit:da});
+    else add("da",d>=limFt?"advisory":"ok","Density altitude","Estimated density altitude about "+Math.round(d).toLocaleString()+" ft at "+Math.round(elev).toLocaleString()+" ft MSL"+(d>=limFt?", at or above":", below")+" the published ceiling of "+Math.round(limFt).toLocaleString()+" ft ("+da.value+" m). Estimate from the airport temperature and altimeter."+(d>=limFt?" Check the flight manual.":""),{limit:da,src:s,daFt:d});}
+  // --- flight over people chart end points (Skydio X10 parachute) ---
+  const oop=(p&&p.limits||[]).filter(l=>l.key==="oop_wind");
+  if(oop.length){const cats=[...new Set(oop.map(l=>l.oopCategory))].sort();
+    const txt=cats.map(c=>{const ls=oop.filter(l=>l.oopCategory===c),sl=ls.find(l=>l.chartPoint==="sea_level"),hi=ls.find(l=>l.chartPoint==="da_15000ft");
+      return "Category "+c+": "+(sl?fmtWindLimit(sl)+" at sea level":"")+(sl&&hi?" down to ":"")+(hi?fmtWindLimit(hi)+" at 15,000 ft density altitude":"")}).join("; ");
+    const ws=windSrcs.filter(s=>s.wind&&Number.isFinite(s.wind.spd)),wmax=ws.length?Math.max(...ws.map(s=>s.wind.spd)):null,low=Math.min(...oop.map(l=>toKt(l.value,l.unit)));
+    const reach=wmax!=null&&wmax>=low;
+    add("oop",reach?"advisory":"info","Flight over people (parachute)",(reach?"Wind "+wmax+" kt is at or above at least one chart end point. ":"")+"If you fly over people: "+txt+". These are only the end points: use the parachute manual chart for the actual density altitude.");}
+  // --- precipitation ---
+  const wxAll=srcs.filter(s=>Array.isArray(s.wx));
+  const wet=wxAll.map(s=>({s,codes:s.wx.filter(c=>AC_WET.test(c))})).find(x=>x.codes.length);
+  if(!wxAll.length)add("rain","unknown","Precipitation vs aircraft","No weather report, so precipitation is unknown.");
+  else if(!wet)add("rain","ok","Precipitation vs aircraft","No precipitation reported.");
+  else{const wt=wet.codes.map(c=>decWx(c)||c).join(", ").toLowerCase(),w=wt[0].toUpperCase()+wt.slice(1)+" ("+acSrcTxt(wet.s)+"). ";
+    if(p.rainApproved)add("rain","advisory","Precipitation vs aircraft",w+"You marked this aircraft approved for rain per its flight manual. Check the flight manual limits.",{src:wet.s});
+    else if(p.ingress)add("rain","advisory","Precipitation vs aircraft",w+"Water-resistant ("+p.ingress+"). Check the flight manual for precipitation limits.",{src:wet.s});
+    else add("rain","firm","Precipitation vs aircraft",w+"Not rated for precipitation. Avoid."+(p.precipitation?" Manufacturer note: "+p.precipitation+".":""),{src:wet.s});}
+  // --- hazards for any aircraft ---
+  srcs.forEach(s=>{(s.wx||[]).forEach(c=>AC_SEVERE.forEach(h=>{if(h.re.test(c)&&!items.some(i=>i.metric==="severe"&&i.title===h.t))add("severe","firm",h.t,(x=>x[0].toUpperCase()+x.slice(1))((decWx(c)||c).toLowerCase())+" ("+acSrcTxt(s)+"). Avoid flying in it with any aircraft.",{src:s})}));
+    if(s.ltg&&!items.some(i=>i.title==="Lightning"))add("severe","firm","Lightning","Lightning or thunderstorm noted in the "+acSrcTxt(s)+" remarks. Avoid flying in it with any aircraft.",{src:s})});
+  const NAMES={wind:"wind",wind_tol:"takeoff and landing wind",gust:"gusts",temp:"temperature",da:"density altitude",rain:"precipitation"};
+  const checked=[...new Set(items.filter(i=>NAMES[i.metric]&&i.status!=="unknown").map(i=>NAMES[i.metric]))];
+  const unknown=[...new Set(items.filter(i=>NAMES[i.metric]&&i.status==="unknown").map(i=>NAMES[i.metric]))];
+  const triggered=items.filter(i=>i.status==="firm"||i.status==="advisory");
+  const summary=triggered.length?triggered.length+" item"+(triggered.length>1?"s":"")+" to review":!checked.length?"Nothing could be evaluated"+(unknown.length?". Unknown: "+listAnd(unknown):"")+".":"No evaluated threshold triggered"+(checked.length?". Checked: "+listAnd(checked):"")+(unknown.length?". Unknown: "+listAnd(unknown):"")+".";
+  items.sort((a,b)=>AC_RANK[b.status]-AC_RANK[a.status]);
+  return {items,checked,unknown,triggered:triggered.length,worst:items.length?items[0].status:"unknown",summary};
+}
+
+if(typeof module!=="undefined")module.exports={PRE_SECTIONS,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
