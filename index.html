@@ -786,7 +786,7 @@ function nearFromLabel(label){
 }
 function airhubSummary(f){
   const missing=[],v=(x,label)=>{const t=String(x==null?"":x).trim();if(t)return t;missing.push(label);return "["+label.toUpperCase()+"]"};
-  const head=FTYPE_TXT[f.ftype]||(missing.push("Flight type"),"[FLIGHT TYPE]");
+  const head="FLIGHT TYPE: "+(FTYPE_TXT[f.ftype]||(missing.push("Flight type"),"[RECREATIONAL OR COMMERCIAL]"));
   const pur=String(f.purpose||"").trim(),purTxt=pur?" for "+(/^[A-Z][a-z]/.test(pur)?pur[0].toLowerCase()+pur.slice(1):pur):(missing.push("Purpose")," for [PURPOSE]");
   const drone=". DRONE: "+v(f.model,"Drone model")+", Reg "+v(f.reg,"Registration")+", ";
   const rid=String(f.ridId||"").trim()?"Remote ID "+String(f.ridId).trim():f.ridType==="fria"?"Remote ID: flown inside a FRIA":(missing.push("Remote ID number"),f.ridType==="std"?"Remote ID [SERIAL NUMBER]":f.ridType==="mod"?"Remote ID module [SERIAL NUMBER]":"Remote ID [REMOTE ID]");
@@ -795,7 +795,7 @@ function airhubSummary(f){
   const loc=v(f.near,"Location");
   const gps=Number.isFinite(f.lat)&&Number.isFinite(f.lon)?f.lat.toFixed(5)+", "+f.lon.toFixed(5):(missing.push("GPS"),"[GPS]");
   const text=head+purTxt+drone+rid+". FLIGHT: "+light+", visual line of sight, "+alt+
-    ". LOCATION: within the area shown near "+loc+". GPS: "+gps+". Pilot: "+v(f.pilot,"Pilot name")+", CERT NUMBER: "+v(f.cert,"Cert number")+".";
+    ". LOCATION: within the area shown near "+loc+". GPS: "+gps+". PILOT: "+v(f.pilot,"Pilot name")+", CERT NUMBER: "+v(f.cert,"Cert number")+".";
   return {text,missing};
 }
 /* Day or night for a planned window, from that day's sunrise and sunset. */

@@ -189,12 +189,12 @@ t("recreational on a 0 ft grid is an error", () => { const v = validateRequest({
 t("commercial above the grid stays a Further Coordination warning", () => { const v = validateRequest({ ...req, alt: 300 }, ctx); assert.ok(v.fc && v.ok); });
 t("summary matches Ky's example", () => {
   const a = airhubSummary({ ftype: "recreational", purpose: "Testing and training", model: "DJI Flip", reg: "FA3999999", ridType: "std", ridId: "4564654654", light: "Daytime", alt: 200, near: "W 142nd St, Hawthorne", lat: 33.902071, lon: -118.366981, pilot: "Sample Pilot", cert: "TRST00000000000" });
-  assert.equal(a.text, "Recreational flight (49 U.S.C. 44809) for testing and training. DRONE: DJI Flip, Reg FA3999999, Remote ID 4564654654. FLIGHT: Daytime, visual line of sight, max 200 ft AGL. LOCATION: within the area shown near W 142nd St, Hawthorne. GPS: 33.90207, -118.36698. Pilot: Sample Pilot, CERT NUMBER: TRST00000000000.");
+  assert.equal(a.text, "FLIGHT TYPE: Recreational flight (49 U.S.C. 44809) for testing and training. DRONE: DJI Flip, Reg FA3999999, Remote ID 4564654654. FLIGHT: Daytime, visual line of sight, max 200 ft AGL. LOCATION: within the area shown near W 142nd St, Hawthorne. GPS: 33.90207, -118.36698. PILOT: Sample Pilot, CERT NUMBER: TRST00000000000.");
   assert.deepEqual(a.missing, []);
 });
 t("summary: commercial wording, FRIA, missing items in brackets", () => {
   const a = airhubSummary({ ftype: "commercial", purpose: "", model: "Quad", reg: "", ridType: "fria", light: "", alt: NaN, near: "", lat: 33.9, lon: -118.3, pilot: "", cert: "" });
-  assert.ok(/^Commercial flight \(14 CFR Part 107\) for \[PURPOSE\]\./.test(a.text)); assert.ok(/Remote ID: flown inside a FRIA/.test(a.text)); assert.ok(/Reg \[REGISTRATION\]/.test(a.text));
+  assert.ok(/^FLIGHT TYPE: Commercial flight \(14 CFR Part 107\) for \[PURPOSE\]\./.test(a.text)); assert.ok(/Remote ID: flown inside a FRIA/.test(a.text)); assert.ok(/Reg \[REGISTRATION\]/.test(a.text));
   assert.deepEqual(a.missing, ["Purpose", "Registration", "Time of flight", "Max altitude", "Location", "Pilot name", "Cert number"]);
 });
 t("address label shortened to street + city", () => {
