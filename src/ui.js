@@ -1442,7 +1442,7 @@ function pilotHTML(D,controlled,CS){
   return `<div class="reqhead"><h1>Pilot &amp; LAANC</h1><p>Your details, your drone and your LAANC request. Pilot, aircraft and Remote ID are saved on this device; the LAANC request is for this flight only.</p></div>
    <nav class="psubnav" aria-label="Pilot and LAANC sections"><a href="#pilot:pilot" data-goto="pilot:pilot">Pilot</a> · <a href="#pilot:aircraft" data-goto="pilot:aircraft">Aircraft</a> · <a href="#pilot:rid" data-goto="pilot:rid">Remote ID</a> · <a href="#pilot:checklist" data-goto="pilot:checklist">Checklist</a> · <a href="#pilot:laanc" data-goto="pilot:laanc">LAANC</a> · <a href="#pilot:guides" data-goto="pilot:guides">Guides</a></nav>
    ${issues.length?`<div class="ptodo"><b>Still needed:</b> ${issues.map(i=>`<a href="${tabHash("pilot",i.section)}" data-goto="pilot:${i.section}">${esc(i.msg)}</a>`).join(" ")}</div>`:`<div class="ptodo ok"><b>✓ Everything on this tab is complete.</b></div>`}
-   <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><button id="profclear" type="button">Clear saved info</button>`:`<span>Fill this in once. SkyClear saves it on this device only.</span>`}</div>
+   <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><span class="savedbtns"><button id="xfershow" type="button">Copy to another device (QR)</button><button id="xfersave" type="button">Save to a file</button><button id="xferimport" type="button">Import from another device</button><button id="profclear" type="button">Clear saved info</button></span>`:`<span>Fill this in once. SkyClear saves it on this device only.</span><span class="savedbtns"><button id="xferimport" type="button">Import from another device</button></span>`}</div>
    ${sec("pilot","Pilot",esc(S.pilot)+" · Cert "+esc(last4(S.cert))+(S.phone?" · "+esc(S.phone):""),pilotBody)}
    ${sec("aircraft","Aircraft",(()=>{const p=acSelected();return esc(S.model)+(p?" ("+esc(p.source==="pilot"?"pilot-entered":p.configuration)+")":"")})()+" · "+esc(S.reg),acBody).replace(/(<button type="button" data-pedit="aircraft">Edit<\/button><\/div>)/,"$1"+acGoHTML())}
    ${sec("rid","Remote ID",esc(RIDNAMES[S.ridType]||"")+(S.ridId?" · "+esc(S.ridId):""),ridBody)}
@@ -1970,7 +1970,7 @@ function flListHTML(){
   const g=groupFlights(FL.flights,new Date()),ul=a=>`<ul class="flist">${a.map(flRow).join("")}</ul>`;
   const dayH=(d,i)=>(i===0?"Today, ":i===1?"Tomorrow, ":"")+d.d.toLocaleDateString([],{weekday:"long",month:"short",day:"numeric"});
   if(FL_VIEW==="archive")return g.archived.length?`<ul class="flist">${g.archived.map(f=>`<li class="frow arch"><span class="ft">${esc(flWhen(f))}</span><span class="fn">${esc(flName(f))}</span><span class="fs">Removed ${esc(new Date(f.archivedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</span><span class="facts"><button type="button" data-flrestore="${esc(f.id)}">Restore</button><button type="button" data-flpurge="${esc(f.id)}">Delete for good</button></span></li>`).join("")}</ul>`:`<p class="fempty">Nothing archived. Removed flights wait here until you restore or delete them.</p>`;
-  if(FL_VIEW==="week")return g.days.map((d,i)=>`<h4 class="fday">${esc(dayH(d,i))}</h4>${d.flights.length?ul(d.flights):`<p class="fempty">No flights.</p>`}`).join("")+
+  if(FL_VIEW==="week")return (g.days.some(d=>d.flights.length)?"":`<p class="fempty">No flights in the next 7 days.</p>`)+g.days.map((d,i)=>d.flights.length?`<h4 class="fday">${esc(dayH(d,i))}</h4>${ul(d.flights)}`:"").join("")+
     (g.later.length?`<h4 class="fday">Later</h4>${ul(g.later)}`:"")+(g.earlier.length?`<h4 class="fday">Earlier</h4>${ul(g.earlier.slice().reverse())}`:"");
   return (g.today.length?ul(g.today):`<p class="fempty">No flights today. Add one, or duplicate an earlier flight to today.</p>`)+(g.earlier.length&&!g.today.length?`<p class="fempty">Earlier flights are in Week.</p>`:"");
 }
@@ -1991,7 +1991,7 @@ function flHTML(){
     <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?ceilState(LAST.controlled):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
    <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
-   <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
+   <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week ("+g.days.reduce((n,d)=>n+d.flights.length,0)+")"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
    ${flListHTML()}</div>`;
 }
 function flRender(){const el=$("#flightbar");if(!el)return;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML()}
@@ -2022,6 +2022,137 @@ function flInit(){
   if(had){const f=flActive()||groupFlights(FL.flights,new Date()).today[0]||FL.flights.find(x=>!x.archived);FL.activeId=f.id;flApply(f);flSave();return f.loc.src==="preset"}
   const f=newFlight(Object.assign(flFromS(),{start:S.req.start||flNextStart(),loc:S.loc}),new Date());FL.flights.push(f);FL.activeId=f.id;S.req.start=f.start;flSave();return true;
 }
+/* ---- Copy the profile to another device by QR code (Ky, 2026-12-04) ----
+   Sender: Pilot section "Copy to another device (QR)" -> dialog with a QR of https://<this site>/#sc1=<data>.
+   Receiver: the link opens SkyClear, the #sc1= part is removed from the address bar at once, the data is checked
+   (checkTransfer) and shown as a preview; nothing is saved until the pilot taps Import, and Undo restores the old copy. */
+const XFER_BACKUP="skyclear.import-backup.v1";let XFER_IN=null;
+async function xferPack(){
+  if(S.acId)drSaveCur();
+  const bytes=new TextEncoder().encode(JSON.stringify(buildTransfer({profile:S,acId:S.acId,drones:DR.drones,manual:AC_MANUAL})));
+  if(typeof CompressionStream==="function"){const z=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());return "z"+b64urlFromBytes(z)}
+  return "j"+b64urlFromBytes(bytes);
+}
+async function xferUnpack(t){
+  const kind=t[0],body=bytesFromB64url(t.slice(1));let bytes;
+  if(kind==="z"){if(typeof DecompressionStream!=="function")throw new Error("This browser is too old to open the profile. Update it, then scan the code again.");
+    const rd=new Blob([body]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(),parts=[];let n=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;if(n>65536){rd.cancel();throw new Error("The profile is too large.")}parts.push(value)}
+    bytes=new Uint8Array(n);let o=0;parts.forEach(x=>{bytes.set(x,o);o+=x.length})}
+  else if(kind==="j")bytes=body;else throw new Error("The link is damaged.");
+  try{return JSON.parse(new TextDecoder().decode(bytes))}catch(e){throw new Error("The link is damaged.")}
+}
+// Whole screen pixels per QR square (uneven squares stopped the code from scanning), sized to the space the dialog really has.
+function xferFit(){const svg=document.querySelector("#xferdlg .xferqr svg");if(!svg)return;const n=svg.viewBox.baseVal.width,box=svg.parentElement,avail=Math.min(320,$("#xferbody").clientWidth-16)*(window.devicePixelRatio||1),dpr=window.devicePixelRatio||1;
+  const k=Math.max(2,Math.floor(avail/n)),px=n*k/dpr;svg.setAttribute("width",px);svg.setAttribute("height",px)}
+addEventListener("resize",()=>{if($("#xferdlg")&&$("#xferdlg").open)xferFit()});
+function xferDlg(html){const d=$("#xferdlg");$("#xferbody").innerHTML=html;if(!d.open)d.showModal();xferFit();const f=d.querySelector(".xferbtns button");if(f)f.focus()}
+async function xferShow(){
+  let html;
+  try{const t=await xferPack(),q=qrEncode(location.origin+"/#"+XFER_PREFIX+t,"M"),nd=Object.keys(DR.drones).length,nm=AC_MANUAL.length;
+    html=`<h2 id="xfertitle">Copy your profile to another device</h2>
+     <p><b>SkyClear installed as an app on the other device?</b> Open the app, go to <b>Pilot &amp; LAANC</b>, tap <b>Import from another device</b> and scan this code there. Otherwise point the phone camera at it and tap the SkyClear link. Check the preview, then tap <b>Import</b>.</p>
+     <div class="xferqr">${qrSVG(q)}</div>
+     <p class="xferwarn"><b>This code holds your personal details:</b> name, certificate number, phone, email, drone registration and Remote ID. Show it only to your own devices and close it when you're done.</p>
+     <p class="xfernote">Includes your pilot details, ${nd} drone${nd===1?"":"s"} with registration and Remote ID${nm?" and "+nm+" hand-added aircraft":""}. Flights are not included. Nothing is sent to a server: the details travel inside the code.</p>`}
+  catch(e){html=`<h2 id="xfertitle">Copy your profile</h2><p>${esc(e.message)}</p>`}
+  xferDlg(html+`<div class="xferbtns"><button type="button" id="xferclose">Close</button></div>`);
+}
+function xferDroneName(id,m){const p=acById(id);if(p)return p.aircraft;const e=(m||[]).find(x=>x.id===id),r=e&&manualProfile(e);return r&&r.ok?r.profile.aircraft:id}
+async function xferReceive(t){
+  let r;try{r=checkTransfer(typeof t==="string"?await xferUnpack(t):t)}catch(e){r={ok:false,error:e.message}}
+  if(!r.ok){xferDlg(`<h2 id="xfertitle">Couldn't read the profile</h2><p>${esc(r.error)}</p><p class="xfernote">Nothing on this device was changed.</p><div class="xferbtns"><button type="button" id="xferclose">Close</button></div>`);return}
+  XFER_IN=r.data;const X=r.data,P=X.p,row=(k,v)=>v?`<tr><th>${k}</th><td>${esc(v)}</td></tr>`:"";
+  const drones=Object.entries(X.d).map(([id,x])=>row(esc(xferDroneName(id,X.m)),["Reg "+(maskTail(x.reg,4)||"none"),x.ridType==="fria"?"Remote ID: FRIA":"Remote ID "+(maskTail(x.ridId,4)||"none")].join(" · "))).join("");
+  const extra=X.m.filter(e=>!X.d[e.id]).map(e=>row("Hand-added aircraft",xferDroneName(e.id,X.m))).join("");
+  xferDlg(`<h2 id="xfertitle">Import this profile?</h2>
+   <p>Made on another device${X.at&&!isNaN(new Date(X.at))?" on "+esc(new Date(X.at).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})):""}. Check that it's yours before you import it.</p>
+   <table class="tb kv xfertb"><tbody>${row("Pilot",P.pilot)}${row("Certificate",maskTail(P.cert,4))}${row("Certificate issued",P.certDate)}${row("Last recurrent training",P.trnDate)}${row("Phone",maskTail(P.phone,4))}${row("Email",P.email)}${row("Flight type",P.ftype==="recreational"?"Recreational":P.ftype==="commercial"?"Commercial (Part 107)":"")}${drones}${extra}</tbody></table>
+   ${hasProfile()?`<p class="xferwarn">This replaces the pilot details saved on this device. Drones in the profile are added or updated; your other drones and your flights stay. You can undo right after.</p>`:""}
+   ${r.dropped.length?`<p class="xfernote">Skipped because they didn't look right: ${esc(r.dropped.join(", "))}.</p>`:""}
+   <div class="xferbtns"><button type="button" id="xferok" class="pri">Import</button><button type="button" id="xferclose">Cancel</button></div>`);
+}
+function xferApply(){
+  const X=XFER_IN;if(!X)return;XFER_IN=null;
+  try{localStorage.setItem(XFER_BACKUP,JSON.stringify({at:new Date().toISOString(),profile:localStorage.getItem(PROFILE_STORE),aircraft:localStorage.getItem(AC_STORE),drones:localStorage.getItem(DR_STORE),flights:FL_RO?undefined:localStorage.getItem(FL_STORE)}))}catch(e){}
+  XFER_P.forEach(k=>S[k]=X.p[k]||"");
+  X.m.forEach(e=>{const i=AC_MANUAL.findIndex(x=>x.id===e.id);if(i>=0)AC_MANUAL[i]=e;else AC_MANUAL.push(e)});acSave();
+  Object.entries(X.d).forEach(([id,x])=>{DR.drones[id]=Object.assign(droneDetails(x),{updatedAt:new Date().toISOString()})});drSave();
+  if(!S.acId){const p=acById(X.a);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}}  // never swaps the drone of a flight that already has one
+  if(S.acId&&DR.drones[S.acId])Object.assign(S,droneDetails(DR.drones[S.acId]));DR_KEY=S.acId||"";
+  saveProfile();render();
+  xferDlg(`<h2 id="xfertitle">Profile imported</h2><p>Your pilot details and drones are saved on this device now.</p><div class="xferbtns"><button type="button" id="xferclose" class="pri">Done</button><button type="button" id="xferundo">Undo import</button></div>`);
+}
+function xferUndo(){let b=null;try{b=JSON.parse(localStorage.getItem(XFER_BACKUP)||"null")}catch(e){}if(!b)return;
+  [[PROFILE_STORE,b.profile],[AC_STORE,b.aircraft],[DR_STORE,b.drones],...(b.flights===undefined?[]:[[FL_STORE,b.flights]])].forEach(([k,v])=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}});
+  try{localStorage.removeItem(XFER_BACKUP)}catch(e){}location.reload()}
+document.addEventListener("click",e=>{
+  if(e.target.closest("#xfershow")){xferShow();return}
+  if(e.target.closest("#xferclose")){xferScanStop();$("#xferdlg").close();XFER_IN=null;return}
+  if(e.target.closest("#xferok")){xferApply();return}
+  if(e.target.closest("#xferundo")){xferUndo();return}
+});
+/* ---- Import from inside the app (Ky, 2026-12-04): the installed app keeps its own saved data, so a code scanned with the
+   phone camera (which opens the browser) may not reach it. Two ways in: the phone's built-in code reader (BarcodeDetector:
+   Android Chrome) and Paste link (any phone, including iPhone). Both feed the same preview -> Import -> Undo. */
+let XSCAN=null; // {stream, timer}
+function xferToken(txt){const m=String(txt||"").trim().match(/(?:^|#)sc1=([zj][A-Za-z0-9_-]{8,8000})\s*$/)||String(txt||"").trim().match(/^([zj][A-Za-z0-9_-]{8,8000})$/);return m?m[1]:null}
+function xferScanStop(){if(!XSCAN)return;clearTimeout(XSCAN.timer);XSCAN.stream.getTracks().forEach(t=>t.stop());XSCAN=null}
+function xferCanScan(){return typeof BarcodeDetector==="function"&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}
+function xferImportShow(msg){
+  xferScanStop();
+  xferDlg(`<h2 id="xfertitle">Import from another device</h2>
+   <p>On the device that has your details, open SkyClear, go to <b>Pilot &amp; LAANC</b> and tap <b>Copy to another device (QR)</b>. Then, on this device:</p>
+   ${xferCanScan()?`<div class="xferway"><h3>Scan the code</h3><button type="button" id="xferscan" class="pri">Scan with camera</button><div id="xfercam" class="xfercam" hidden><video id="xfervid" playsinline muted></video><p class="xfernote">Point the camera at the code.</p></div></div>`:""}
+   <div class="xferway"><h3>${xferCanScan()?"Or paste the link":"Paste the link"}</h3>
+    <p class="xfernote">Scan the code with your phone's camera, press and hold the link it shows and choose <b>Copy</b>${xferCanScan()?"":" (on iPhone: Copy Link)"}, then paste it here.</p>
+    <div class="xferpaste"><input id="xferlink" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the SkyClear link" aria-label="SkyClear link"><button type="button" id="xferopen" class="pri">Open</button></div>
+    ${navigator.clipboard&&navigator.clipboard.readText?`<button type="button" id="xferclip" class="xferclip">Paste from clipboard</button>`:""}</div>
+   <div class="xferway"><h3>Or open a saved file</h3><p class="xfernote">A profile file saved with <b>Save to a file</b> (skyclear-profile-….json).</p>
+    <label class="xferfilebtn"><input type="file" id="xferfile" accept=".json,application/json"><span>Open a saved file</span></label></div>
+   ${msg?`<p class="xferwarn" role="alert">${esc(msg)}</p>`:""}
+   <div class="xferbtns"><button type="button" id="xferclose">Cancel</button></div>`);
+}
+function xferFromText(txt){const t=xferToken(txt);if(!t){xferImportShow("That isn't a SkyClear profile link. Copy the whole link the camera shows and try again.");return}xferScanStop();xferReceive(t)}
+async function xferScanStart(){
+  const box=$("#xfercam"),v=$("#xfervid");if(!box||!v)return;
+  try{const det=new BarcodeDetector({formats:["qr_code"]}),stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    XSCAN={stream,timer:0};v.srcObject=stream;box.hidden=false;$("#xferscan").hidden=true;await v.play().catch(()=>{});
+    const tick=async()=>{if(!XSCAN)return;try{const r=await det.detect(v);const hit=r.map(x=>x.rawValue).find(x=>xferToken(x));if(hit){xferFromText(hit);return}}catch(e){}if(XSCAN)XSCAN.timer=setTimeout(tick,250)};tick()}
+  catch(e){xferScanStop();xferImportShow(e&&e.name==="NotAllowedError"?"The camera wasn't allowed. Allow it in the browser settings, or paste the link instead.":"The camera couldn't start. Paste the link instead.")}
+}
+document.addEventListener("click",e=>{
+  if(e.target.closest("#xferimport")){xferImportShow();return}
+  if(e.target.closest("#xferscan")){xferScanStart();return}
+  if(e.target.closest("#xferopen")){const i=$("#xferlink");xferFromText(i&&i.value);return}
+  if(e.target.closest("#xferclip")){navigator.clipboard.readText().then(t=>{const i=$("#xferlink");if(i)i.value=t;xferFromText(t)}).catch(()=>{const i=$("#xferlink");if(i)i.focus()});return}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="xferlink"){e.preventDefault();xferFromText(e.target.value)}});
+/* ---- Profile file (Ky, 2026-12-04): the same information as the QR code, saved as a JSON file the pilot keeps on the
+   phone or computer (then Clear saved info if wanted) and opens later with Import from another device -> Open a saved file. */
+function xferFileName(){const d=new Date();return "skyclear-profile-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+".json"}
+function xferSaveFile(){
+  if(S.acId)drSaveCur();
+  const o=Object.assign({app:"SkyClear",kind:"profile",note:"Personal details: pilot name, certificate, phone, email, drone registration and Remote ID. Keep this file private."},buildTransfer({profile:S,acId:S.acId,drones:DR.drones,manual:AC_MANUAL}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"})),a=document.createElement("a");
+  a.href=url;a.download=xferFileName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  const nd=Object.keys(DR.drones).length;
+  xferDlg(`<h2 id="xfertitle">Profile saved to a file</h2><p>Look for <b>${esc(xferFileName())}</b> in your Downloads${/iPhone|iPad/.test(navigator.userAgent)?" or the Files app":""}. It holds your pilot details and ${nd} drone${nd===1?"":"s"} with registration and Remote ID${AC_MANUAL.length?", plus "+AC_MANUAL.length+" hand-added aircraft":""}. Flights are not included.</p>
+   <p class="xferwarn"><b>The file holds your personal details.</b> Keep it private: don't email or post it.</p>
+   <p class="xfernote">To bring it back later, or onto another device: Pilot &amp; LAANC → <b>Import from another device</b> → <b>Open a saved file</b>. If you're done on this device, you can now use <b>Clear saved info</b>.</p>
+   <div class="xferbtns"><button type="button" id="xferclose" class="pri">Done</button></div>`);
+}
+async function xferOpenFile(f){
+  if(!f)return;if(f.size>100000){xferImportShow("That file is too large to be a SkyClear profile.");return}
+  let o;try{o=JSON.parse(await f.text())}catch(e){xferImportShow("That file isn't a SkyClear profile (it couldn't be read as one).");return}
+  if(o&&o.app!=null&&(o.app!=="SkyClear"||o.kind!=="profile")){xferImportShow("That file isn't a SkyClear profile.");return}
+  xferScanStop();xferReceive(o);
+}
+document.addEventListener("click",e=>{if(e.target.closest("#xfersave"))xferSaveFile()});
+document.addEventListener("change",e=>{if(e.target.id==="xferfile"){const f=e.target.files&&e.target.files[0];e.target.value="";xferOpenFile(f)}});
+document.addEventListener("close",e=>{if(e.target&&e.target.id==="xferdlg")xferScanStop()},true);
+// Take the profile out of the address bar before anything else reads it (it must not stay in the URL or history entry).
+const XFER_T=(()=>{const h=location.hash;if(!h.startsWith("#"+XFER_PREFIX))return null;const t=h.slice(1+XFER_PREFIX.length);try{history.replaceState(null,"",location.pathname+location.search+"#pilot")}catch(e){location.hash="pilot"}return t})();
 $("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);
 loadProfile();acLoad();drLoad();
 const FL_AUTO_GPS=flInit();
@@ -2032,6 +2163,7 @@ loadSaved();
 preNavInit();mapInit();showTab();
 $("#gpsmsg").textContent=DEV_FIXED_LOCATION?"Showing "+PRESETS[0].name+". Press Use my GPS, tap the map, or type coordinates.":"";
 loadAll();
-if(!DEV_FIXED_LOCATION&&FL_AUTO_GPS)useGps(true); // a saved flight opens at its own place; GPS only on first use (or a flight still on the default preset)
+if(!DEV_FIXED_LOCATION&&FL_AUTO_GPS)useGps(true);
+if(XFER_T)xferReceive(XFER_T); // a profile scanned from another device: preview first, nothing saved yet // a saved flight opens at its own place; GPS only on first use (or a flight still on the default preset)
 // Installable app: register the service worker (it never caches /api weather).
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});

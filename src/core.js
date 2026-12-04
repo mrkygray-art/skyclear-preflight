@@ -462,6 +462,96 @@ function parseDroneStore(raw){
 function droneDetails(src){const o={};DRONE_KEYS.forEach(k=>o[k]=String(src&&src[k]||""));return o}
 // Another drone's registration the pilot could reuse (recreational flyers use one number for all their recreational drones).
 function otherReg(drones,curId,names){for(const [id,d] of Object.entries(drones||{})){if(id!==curId&&d&&String(d.reg||"").trim())return {id,reg:d.reg,name:(names&&names(id))||id}}return null}
+/* ---- QR code encoder (ISO/IEC 18004, byte mode, versions 1-40). Written for SkyClear (no third-party code), Ky's
+   "QR code option" (2026-12-04). qrEncode(text, "L"|"M") -> {version, size, modules: boolean[size][size]} (true = dark). */
+const QR_ECC_PER_BLOCK={
+  L:[-1,7,10,15,20,26,18,20,24,30,18,20,24,26,30,22,24,28,30,28,28,28,28,30,30,26,28,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+  M:[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28]};
+const QR_BLOCKS={
+  L:[-1,1,1,1,1,1,2,2,2,2,4,4,4,4,4,6,6,6,6,7,8,8,9,9,10,12,12,12,13,14,15,16,17,18,19,19,20,21,22,24,25],
+  M:[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49]};
+const QR_FMT={L:1,M:0};
+function qrRawModules(v){let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36}return r}
+function qrDataCodewords(v,e){return Math.floor(qrRawModules(v)/8)-QR_ECC_PER_BLOCK[e][v]*QR_BLOCKS[e][v]}
+function qrMul(x,y){let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z&0xFF}
+function qrDivisor(deg){const r=new Array(deg).fill(0);r[deg-1]=1;let root=1;for(let i=0;i<deg;i++){for(let j=0;j<r.length;j++){r[j]=qrMul(r[j],root);if(j+1<r.length)r[j]^=r[j+1]}root=qrMul(root,2)}return r}
+function qrRemainder(data,div){const r=div.map(()=>0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>{r[i]^=qrMul(c,f)})}return r}
+function qrAlignPos(v){if(v===1)return [];const n=Math.floor(v/7)+2,step=v===32?26:Math.ceil((v*4+4)/(n*2-2))*2,r=[6];for(let p=v*4+17-7;r.length<n;p-=step)r.splice(1,0,p);return r}
+function qrEncode(text,ecl){
+  const e=ecl||"M",bytes=Array.from(new TextEncoder().encode(String(text)));
+  let v=1;for(;v<=40;v++){const cc=v<10?8:16;if(4+cc+8*bytes.length<=qrDataCodewords(v,e)*8)break}
+  if(v>40)throw new Error("Too much data for a QR code");
+  // data bits
+  const bits=[],put=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>>i)&1)};
+  put(4,4);put(bytes.length,v<10?8:16);bytes.forEach(b=>put(b,8));
+  const cap=qrDataCodewords(v,e)*8;put(0,Math.min(4,cap-bits.length));put(0,(8-bits.length%8)%8);
+  const data=[];for(let i=0;i<bits.length;i+=8)data.push(parseInt(bits.slice(i,i+8).join(""),2));
+  for(let pad=0xEC;data.length<cap/8;pad^=0xEC^0x11)data.push(pad);
+  // error correction + interleave
+  const nb=QR_BLOCKS[e][v],el=QR_ECC_PER_BLOCK[e][v],raw=Math.floor(qrRawModules(v)/8),nShort=nb-raw%nb,shortLen=Math.floor(raw/nb),div=qrDivisor(el),blocks=[];
+  for(let i=0,k=0;i<nb;i++){const d=data.slice(k,k+shortLen-el+(i<nShort?0:1));k+=d.length;const ecc=qrRemainder(d,div);if(i<nShort)d.push(0);blocks.push(d.concat(ecc))}
+  const cw=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==shortLen-el||j>=nShort)cw.push(b[i])});
+  // function patterns
+  const size=v*4+17,M=[...Array(size)].map(()=>new Array(size).fill(false)),F=[...Array(size)].map(()=>new Array(size).fill(false));
+  const set=(x,y,d)=>{M[y][x]=d;F[y][x]=true};
+  for(let i=0;i<size;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+  [[3,3],[size-4,3],[3,size-4]].forEach(([cx,cy])=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy)),x=cx+dx,y=cy+dy;if(x>=0&&x<size&&y>=0&&y<size)set(x,y,d!==2&&d!==4)}});
+  const ap=qrAlignPos(v),na=ap.length;
+  for(let i=0;i<na;i++)for(let j=0;j<na;j++){if((i===0&&j===0)||(i===0&&j===na-1)||(i===na-1&&j===0))continue;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(ap[i]+dx,ap[j]+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}
+  const drawFormat=mask=>{const d=QR_FMT[e]<<3|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=(d<<10|r)^0x5412,g=i=>((b>>>i)&1)===1;
+    for(let i=0;i<=5;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+    for(let i=0;i<8;i++)set(size-1-i,8,g(i));for(let i=8;i<15;i++)set(8,size-15+i,g(i));set(8,size-8,true)};
+  drawFormat(0);
+  if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=v<<12|r;for(let i=0;i<18;i++){const bit=((b>>>i)&1)===1,a=size-11+i%3,c=Math.floor(i/3);set(a,c,bit);set(c,a,bit)}}
+  // data
+  let i=0;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?size-1-vert:vert;
+    if(!F[y][x]&&i<cw.length*8){M[y][x]=((cw[i>>>3]>>>(7-(i&7)))&1)===1;i++}}}
+  // mask: the lowest penalty (runs, 2x2 blocks, dark balance)
+  const inv=(m,x,y)=>[(x+y)%2===0,y%2===0,x%3===0,(x+y)%3===0,(Math.floor(x/3)+Math.floor(y/2))%2===0,x*y%2+x*y%3===0,(x*y%2+x*y%3)%2===0,((x+y)%2+x*y%3)%2===0][m];
+  const apply=m=>{for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&inv(m,x,y))M[y][x]=!M[y][x]};
+  const penalty=()=>{let p=0,dark=0;for(let a=0;a<size;a++){let rx=1,ry=1;for(let b=0;b<size;b++){if(M[a][b])dark++;if(b){if(M[a][b]===M[a][b-1]){rx++;if(rx===5)p+=3;else if(rx>5)p++}else rx=1;if(M[b][a]===M[b-1][a]){ry++;if(ry===5)p+=3;else if(ry>5)p++}else ry=1}}}
+    for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3}
+    return p+Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10};
+  let best=0,bp=Infinity;for(let m=0;m<8;m++){apply(m);drawFormat(m);const s=penalty();if(s<bp){bp=s;best=m}apply(m)}
+  apply(best);drawFormat(best);
+  return {version:v,size,modules:M};
+}
+function qrSVG(q,px){const b=4,n=q.size+b*2;let d="";q.modules.forEach((row,y)=>row.forEach((on,x)=>{if(on)d+="M"+(x+b)+" "+(y+b)+"h1v1h-1z"}));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${px||n*4}" height="${px||n*4}" shape-rendering="crispEdges" role="img"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
+/* ---- Profile transfer by QR code (Ky, 2026-12-04) ----
+   Payload {v:1, at, p:{pilot,cert,certDate,trnDate,phone,email,ftype}, a:<picked aircraft id>, d:{<aircraft id>:{reg,regExp,ridType,ridId}}, m:[hand-added aircraft]}.
+   It travels only after "#sc1=" in a link (the part after # is never sent to a server). The receiving device checks every
+   field against a whitelist, never runs anything from it, and shows a preview before saving. Flights are not included. */
+const XFER_VERSION=1,XFER_PREFIX="sc1=";
+const XFER_P=["pilot","cert","certDate","trnDate","phone","email","ftype"],XFER_M=["make","model","windValue","windUnit","gustValue","tempMin","tempMax","tempUnit","saved"];
+function b64urlFromBytes(u8){let s="";for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function bytesFromB64url(t){if(!/^[A-Za-z0-9_-]*$/.test(t))throw new Error("The link is damaged.");const s=atob(t.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((t.length+3)%4));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
+function buildTransfer(src,now){
+  const p={};XFER_P.forEach(k=>{if(String(src.profile[k]||"").trim())p[k]=String(src.profile[k])});
+  const d={};Object.entries(src.drones||{}).forEach(([id,x])=>{const o={};DRONE_KEYS.forEach(k=>{if(String(x&&x[k]||"").trim())o[k]=String(x[k])});if(Object.keys(o).length)d[id]=o});
+  const m=(src.manual||[]).map(e=>{const o={id:e.id};XFER_M.forEach(k=>{if(e[k]!=null&&String(e[k])!=="")o[k]=String(e[k])});if(e.hasIP)o.hasIP=true;if(e.rainApproved)o.rainApproved=true;return o});
+  return {v:XFER_VERSION,at:(now||new Date()).toISOString(),p,a:src.acId||"",d,m};
+}
+// Check a received payload: only known fields, plain short strings, sensible formats. Returns {ok, data, dropped:[...], error}.
+function checkTransfer(o){
+  const str=(v,max)=>typeof v==="string"&&v.length<=max,date=v=>v===""||/^\d{4}-\d{2}-\d{2}$/.test(v),idOk=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(v);
+  if(!o||typeof o!=="object"||Array.isArray(o))return {ok:false,error:"This isn't a SkyClear profile."};
+  if(o.v!==XFER_VERSION)return {ok:false,error:"This profile came from a different SkyClear version."};
+  const p={},dropped=[],src=o.p&&typeof o.p==="object"?o.p:{};
+  for(const k of XFER_P){const v=src[k];if(v==null)continue;
+    if(!str(v,k==="email"?200:120)||((k==="certDate"||k==="trnDate")&&!date(v))||(k==="ftype"&&!["","recreational","commercial"].includes(v))){dropped.push(k);continue}p[k]=v}
+  const d={};if(o.d&&typeof o.d==="object"&&!Array.isArray(o.d)){Object.entries(o.d).slice(0,50).forEach(([id,x])=>{
+    if(!idOk(id)||!x||typeof x!=="object"){dropped.push("drone "+id);return}
+    const r={};for(const k of DRONE_KEYS){const v=x[k]==null?"":x[k];if(!str(v,80)||(k==="regExp"&&!date(v))||(k==="ridType"&&!["","std","mod","fria"].includes(v))){dropped.push("drone "+id+" "+k);r[k]="";continue}r[k]=v}d[id]=r})}
+  const m=[];if(Array.isArray(o.m))o.m.slice(0,30).forEach(e=>{
+    if(!e||typeof e!=="object"||!/^pilot-[a-z0-9]{1,20}$/.test(e.id||"")){dropped.push("a hand-added aircraft");return}
+    const x={id:e.id};XFER_M.forEach(k=>{if(str(e[k],80))x[k]=e[k]});x.hasIP=e.hasIP===true;x.rainApproved=e.rainApproved===true;
+    if(manualProfile(x).ok)m.push(x);else dropped.push("aircraft "+(x.make||"")+" "+(x.model||""))});
+  const a=idOk(o.a)?o.a:"";
+  if(!Object.keys(p).length&&!Object.keys(d).length&&!m.length)return {ok:false,error:"The profile is empty."};
+  return {ok:true,data:{v:XFER_VERSION,at:str(o.at,40)?o.at:"",p,a,d,m},dropped};
+}
+const maskTail=(v,n)=>{v=String(v||"");return v.length<=n?v:"•".repeat(Math.min(6,v.length-n))+v.slice(-n)};
 /* Authorization coverage: GO only when the number, approved altitude and window all cover the flight. */
 function authState(a,plan,now){
   if(!a||String(a.num||"").trim().length<6)return {state:"none"};
@@ -729,4 +819,4 @@ function aircraftWx(p,srcs,opts){
   return {items,checked,unknown,triggered:triggered.length,worst:items.length?items[0].status:"unknown",summary};
 }
 
-if(typeof module!=="undefined")module.exports={DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

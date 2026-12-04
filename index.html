@@ -341,6 +341,19 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .wvsteps{padding-top:0}.wvsteps h3,.wvlaanc h3{margin-top:4px}.wvsteps ol{margin:0 0 10px;padding-left:22px}.wvsteps li{margin:0 0 8px}.wvplan{padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:6px}
 .wvrules .tb{margin:6px 0 8px}.wvrules td:first-child{white-space:nowrap;font-family:var(--mono);font-size:13px}.wvrules summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 @media(max-width:620px){.wvrules .tb,.wvrules tbody,.wvrules tr,.wvrules td{display:block;width:100%}.wvrules thead{display:none}.wvrules tr{padding:8px 0;border-top:1px solid var(--line)}.wvrules td{border:0!important;padding:1px 0!important}.wvrules td:first-child{width:auto!important}}
+.savedbtns{display:flex;gap:6px;flex-wrap:wrap}
+.xferdlg{width:min(520px,calc(100% - 20px));max-height:calc(100% - 20px);overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:16px 18px}.xferdlg::backdrop{background:rgba(0,0,0,.6)}
+.xferdlg h2{margin:0 0 8px;font-family:var(--display);font-size:22px;letter-spacing:.04em;text-transform:uppercase}.xferdlg p{margin:0 0 10px}
+.xferqr{display:flex;justify-content:center;background:#fff;border-radius:8px;padding:6px;margin:0 auto 12px;width:fit-content}.xferqr svg{display:block;max-width:none}
+.xferwarn{padding:8px 10px;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:13.5px}.xfernote{color:var(--muted);font-size:13px}
+.xfertb{margin:0 0 10px}.xfertb th{width:42%}
+.xferbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.xferbtns button{min-height:42px;padding:8px 16px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600}.xferbtns button.pri{background:var(--accent);border-color:var(--accent);color:#04202f}
+.xferway{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:0 0 10px}.xferway h3{margin:0 0 6px;font-family:var(--display);font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+.xferway button{min-height:42px;padding:8px 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600}.xferway button.pri{background:var(--accent);border-color:var(--accent);color:#04202f}
+.xferpaste{display:flex;gap:6px}.xferpaste input{flex:1;min-width:0;min-height:42px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}.xferclip{margin-top:8px}
+.xfercam video{width:100%;max-height:50vh;border-radius:8px;background:#000;display:block;margin-top:8px;object-fit:cover}.xfercam[hidden]{display:none}
+.xferfilebtn{position:relative;display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600}
+.xferfilebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.xferfilebtn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 /* Flights list */
 .flightbar{padding:2px 0 0}.fbar{display:flex}
 .ftog{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;cursor:pointer;text-align:left}
@@ -360,8 +373,8 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .fviews{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:6px 0 6px}.fviews button{border:0!important;background:none!important;border-bottom:3px solid transparent!important;border-radius:0!important;color:var(--muted)}.fviews button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)!important}
 .flist{list-style:none;margin:0;padding:0}.frow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.frow:first-child{border-top:0}
 .frow.on{background:rgba(76,195,255,.07);border-radius:6px}
-.fopen{flex:1;min-width:0;display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 10px;text-align:left;border:0!important;background:none!important}
-.fopen .ft{font-family:var(--mono);font-size:12.5px}.fopen .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fopen .fn small{font-weight:400;color:var(--muted)}.fopen .fs{grid-column:2;font-size:12px;color:var(--muted)}
+.fopen{flex:1;min-width:0;display:grid;grid-template-columns:175px minmax(0,1fr);gap:0 10px;text-align:left;border:0!important;background:none!important}
+.fopen .ft{font-family:var(--mono);font-size:12.5px;white-space:nowrap}.fopen .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fopen .fn small{font-weight:400;color:var(--muted)}.fopen .fs{grid-column:2;font-size:12px;color:var(--muted)}
 .frow.arch{padding:8px 0}.frow.arch .ft{font-family:var(--mono);font-size:12.5px;width:150px}.frow.arch .fn{flex:1;font-weight:600}.frow.arch .fs{font-size:12px;color:var(--muted)}
 .facts{display:flex;gap:4px}.facts button{min-height:36px!important;padding:4px 9px!important;font-size:12.5px}
 .fday{margin:10px 0 2px;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.fempty{margin:6px 0;font-size:13px;color:var(--muted)}
@@ -413,6 +426,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
 </div>
+<dialog id="xferdlg" class="xferdlg" aria-labelledby="xfertitle"><div id="xferbody"></div></dialog>
 <dialog id="tacdlg" class="tacdlg" aria-labelledby="tactitle">
  <div class="tacbar"><b id="tactitle">Chart</b><span class="tacbtns">
   <button type="button" data-tacact="prev" aria-label="Previous panel">&lsaquo;</button><button type="button" data-tacact="next" aria-label="Next panel">&rsaquo;</button>
@@ -890,6 +904,96 @@ function parseDroneStore(raw){
 function droneDetails(src){const o={};DRONE_KEYS.forEach(k=>o[k]=String(src&&src[k]||""));return o}
 // Another drone's registration the pilot could reuse (recreational flyers use one number for all their recreational drones).
 function otherReg(drones,curId,names){for(const [id,d] of Object.entries(drones||{})){if(id!==curId&&d&&String(d.reg||"").trim())return {id,reg:d.reg,name:(names&&names(id))||id}}return null}
+/* ---- QR code encoder (ISO/IEC 18004, byte mode, versions 1-40). Written for SkyClear (no third-party code), Ky's
+   "QR code option" (2026-12-04). qrEncode(text, "L"|"M") -> {version, size, modules: boolean[size][size]} (true = dark). */
+const QR_ECC_PER_BLOCK={
+  L:[-1,7,10,15,20,26,18,20,24,30,18,20,24,26,30,22,24,28,30,28,28,28,28,30,30,26,28,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+  M:[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28]};
+const QR_BLOCKS={
+  L:[-1,1,1,1,1,1,2,2,2,2,4,4,4,4,4,6,6,6,6,7,8,8,9,9,10,12,12,12,13,14,15,16,17,18,19,19,20,21,22,24,25],
+  M:[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49]};
+const QR_FMT={L:1,M:0};
+function qrRawModules(v){let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36}return r}
+function qrDataCodewords(v,e){return Math.floor(qrRawModules(v)/8)-QR_ECC_PER_BLOCK[e][v]*QR_BLOCKS[e][v]}
+function qrMul(x,y){let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z&0xFF}
+function qrDivisor(deg){const r=new Array(deg).fill(0);r[deg-1]=1;let root=1;for(let i=0;i<deg;i++){for(let j=0;j<r.length;j++){r[j]=qrMul(r[j],root);if(j+1<r.length)r[j]^=r[j+1]}root=qrMul(root,2)}return r}
+function qrRemainder(data,div){const r=div.map(()=>0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>{r[i]^=qrMul(c,f)})}return r}
+function qrAlignPos(v){if(v===1)return [];const n=Math.floor(v/7)+2,step=v===32?26:Math.ceil((v*4+4)/(n*2-2))*2,r=[6];for(let p=v*4+17-7;r.length<n;p-=step)r.splice(1,0,p);return r}
+function qrEncode(text,ecl){
+  const e=ecl||"M",bytes=Array.from(new TextEncoder().encode(String(text)));
+  let v=1;for(;v<=40;v++){const cc=v<10?8:16;if(4+cc+8*bytes.length<=qrDataCodewords(v,e)*8)break}
+  if(v>40)throw new Error("Too much data for a QR code");
+  // data bits
+  const bits=[],put=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>>i)&1)};
+  put(4,4);put(bytes.length,v<10?8:16);bytes.forEach(b=>put(b,8));
+  const cap=qrDataCodewords(v,e)*8;put(0,Math.min(4,cap-bits.length));put(0,(8-bits.length%8)%8);
+  const data=[];for(let i=0;i<bits.length;i+=8)data.push(parseInt(bits.slice(i,i+8).join(""),2));
+  for(let pad=0xEC;data.length<cap/8;pad^=0xEC^0x11)data.push(pad);
+  // error correction + interleave
+  const nb=QR_BLOCKS[e][v],el=QR_ECC_PER_BLOCK[e][v],raw=Math.floor(qrRawModules(v)/8),nShort=nb-raw%nb,shortLen=Math.floor(raw/nb),div=qrDivisor(el),blocks=[];
+  for(let i=0,k=0;i<nb;i++){const d=data.slice(k,k+shortLen-el+(i<nShort?0:1));k+=d.length;const ecc=qrRemainder(d,div);if(i<nShort)d.push(0);blocks.push(d.concat(ecc))}
+  const cw=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==shortLen-el||j>=nShort)cw.push(b[i])});
+  // function patterns
+  const size=v*4+17,M=[...Array(size)].map(()=>new Array(size).fill(false)),F=[...Array(size)].map(()=>new Array(size).fill(false));
+  const set=(x,y,d)=>{M[y][x]=d;F[y][x]=true};
+  for(let i=0;i<size;i++){set(6,i,i%2===0);set(i,6,i%2===0)}
+  [[3,3],[size-4,3],[3,size-4]].forEach(([cx,cy])=>{for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy)),x=cx+dx,y=cy+dy;if(x>=0&&x<size&&y>=0&&y<size)set(x,y,d!==2&&d!==4)}});
+  const ap=qrAlignPos(v),na=ap.length;
+  for(let i=0;i<na;i++)for(let j=0;j<na;j++){if((i===0&&j===0)||(i===0&&j===na-1)||(i===na-1&&j===0))continue;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(ap[i]+dx,ap[j]+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}
+  const drawFormat=mask=>{const d=QR_FMT[e]<<3|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=(d<<10|r)^0x5412,g=i=>((b>>>i)&1)===1;
+    for(let i=0;i<=5;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+    for(let i=0;i<8;i++)set(size-1-i,8,g(i));for(let i=8;i<15;i++)set(8,size-15+i,g(i));set(8,size-8,true)};
+  drawFormat(0);
+  if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=v<<12|r;for(let i=0;i<18;i++){const bit=((b>>>i)&1)===1,a=size-11+i%3,c=Math.floor(i/3);set(a,c,bit);set(c,a,bit)}}
+  // data
+  let i=0;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?size-1-vert:vert;
+    if(!F[y][x]&&i<cw.length*8){M[y][x]=((cw[i>>>3]>>>(7-(i&7)))&1)===1;i++}}}
+  // mask: the lowest penalty (runs, 2x2 blocks, dark balance)
+  const inv=(m,x,y)=>[(x+y)%2===0,y%2===0,x%3===0,(x+y)%3===0,(Math.floor(x/3)+Math.floor(y/2))%2===0,x*y%2+x*y%3===0,(x*y%2+x*y%3)%2===0,((x+y)%2+x*y%3)%2===0][m];
+  const apply=m=>{for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&inv(m,x,y))M[y][x]=!M[y][x]};
+  const penalty=()=>{let p=0,dark=0;for(let a=0;a<size;a++){let rx=1,ry=1;for(let b=0;b<size;b++){if(M[a][b])dark++;if(b){if(M[a][b]===M[a][b-1]){rx++;if(rx===5)p+=3;else if(rx>5)p++}else rx=1;if(M[b][a]===M[b-1][a]){ry++;if(ry===5)p+=3;else if(ry>5)p++}else ry=1}}}
+    for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3}
+    return p+Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10};
+  let best=0,bp=Infinity;for(let m=0;m<8;m++){apply(m);drawFormat(m);const s=penalty();if(s<bp){bp=s;best=m}apply(m)}
+  apply(best);drawFormat(best);
+  return {version:v,size,modules:M};
+}
+function qrSVG(q,px){const b=4,n=q.size+b*2;let d="";q.modules.forEach((row,y)=>row.forEach((on,x)=>{if(on)d+="M"+(x+b)+" "+(y+b)+"h1v1h-1z"}));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${px||n*4}" height="${px||n*4}" shape-rendering="crispEdges" role="img"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`}
+/* ---- Profile transfer by QR code (Ky, 2026-12-04) ----
+   Payload {v:1, at, p:{pilot,cert,certDate,trnDate,phone,email,ftype}, a:<picked aircraft id>, d:{<aircraft id>:{reg,regExp,ridType,ridId}}, m:[hand-added aircraft]}.
+   It travels only after "#sc1=" in a link (the part after # is never sent to a server). The receiving device checks every
+   field against a whitelist, never runs anything from it, and shows a preview before saving. Flights are not included. */
+const XFER_VERSION=1,XFER_PREFIX="sc1=";
+const XFER_P=["pilot","cert","certDate","trnDate","phone","email","ftype"],XFER_M=["make","model","windValue","windUnit","gustValue","tempMin","tempMax","tempUnit","saved"];
+function b64urlFromBytes(u8){let s="";for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function bytesFromB64url(t){if(!/^[A-Za-z0-9_-]*$/.test(t))throw new Error("The link is damaged.");const s=atob(t.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((t.length+3)%4));const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
+function buildTransfer(src,now){
+  const p={};XFER_P.forEach(k=>{if(String(src.profile[k]||"").trim())p[k]=String(src.profile[k])});
+  const d={};Object.entries(src.drones||{}).forEach(([id,x])=>{const o={};DRONE_KEYS.forEach(k=>{if(String(x&&x[k]||"").trim())o[k]=String(x[k])});if(Object.keys(o).length)d[id]=o});
+  const m=(src.manual||[]).map(e=>{const o={id:e.id};XFER_M.forEach(k=>{if(e[k]!=null&&String(e[k])!=="")o[k]=String(e[k])});if(e.hasIP)o.hasIP=true;if(e.rainApproved)o.rainApproved=true;return o});
+  return {v:XFER_VERSION,at:(now||new Date()).toISOString(),p,a:src.acId||"",d,m};
+}
+// Check a received payload: only known fields, plain short strings, sensible formats. Returns {ok, data, dropped:[...], error}.
+function checkTransfer(o){
+  const str=(v,max)=>typeof v==="string"&&v.length<=max,date=v=>v===""||/^\d{4}-\d{2}-\d{2}$/.test(v),idOk=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(v);
+  if(!o||typeof o!=="object"||Array.isArray(o))return {ok:false,error:"This isn't a SkyClear profile."};
+  if(o.v!==XFER_VERSION)return {ok:false,error:"This profile came from a different SkyClear version."};
+  const p={},dropped=[],src=o.p&&typeof o.p==="object"?o.p:{};
+  for(const k of XFER_P){const v=src[k];if(v==null)continue;
+    if(!str(v,k==="email"?200:120)||((k==="certDate"||k==="trnDate")&&!date(v))||(k==="ftype"&&!["","recreational","commercial"].includes(v))){dropped.push(k);continue}p[k]=v}
+  const d={};if(o.d&&typeof o.d==="object"&&!Array.isArray(o.d)){Object.entries(o.d).slice(0,50).forEach(([id,x])=>{
+    if(!idOk(id)||!x||typeof x!=="object"){dropped.push("drone "+id);return}
+    const r={};for(const k of DRONE_KEYS){const v=x[k]==null?"":x[k];if(!str(v,80)||(k==="regExp"&&!date(v))||(k==="ridType"&&!["","std","mod","fria"].includes(v))){dropped.push("drone "+id+" "+k);r[k]="";continue}r[k]=v}d[id]=r})}
+  const m=[];if(Array.isArray(o.m))o.m.slice(0,30).forEach(e=>{
+    if(!e||typeof e!=="object"||!/^pilot-[a-z0-9]{1,20}$/.test(e.id||"")){dropped.push("a hand-added aircraft");return}
+    const x={id:e.id};XFER_M.forEach(k=>{if(str(e[k],80))x[k]=e[k]});x.hasIP=e.hasIP===true;x.rainApproved=e.rainApproved===true;
+    if(manualProfile(x).ok)m.push(x);else dropped.push("aircraft "+(x.make||"")+" "+(x.model||""))});
+  const a=idOk(o.a)?o.a:"";
+  if(!Object.keys(p).length&&!Object.keys(d).length&&!m.length)return {ok:false,error:"The profile is empty."};
+  return {ok:true,data:{v:XFER_VERSION,at:str(o.at,40)?o.at:"",p,a,d,m},dropped};
+}
+const maskTail=(v,n)=>{v=String(v||"");return v.length<=n?v:"•".repeat(Math.min(6,v.length-n))+v.slice(-n)};
 /* Authorization coverage: GO only when the number, approved altitude and window all cover the flight. */
 function authState(a,plan,now){
   if(!a||String(a.num||"").trim().length<6)return {state:"none"};
@@ -1157,7 +1261,7 @@ function aircraftWx(p,srcs,opts){
   return {items,checked,unknown,triggered:triggered.length,worst:items.length?items[0].status:"unknown",summary};
 }
 
-if(typeof module!=="undefined")module.exports={DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
 
 </script>
 <script>
@@ -2605,7 +2709,7 @@ function pilotHTML(D,controlled,CS){
   return `<div class="reqhead"><h1>Pilot &amp; LAANC</h1><p>Your details, your drone and your LAANC request. Pilot, aircraft and Remote ID are saved on this device; the LAANC request is for this flight only.</p></div>
    <nav class="psubnav" aria-label="Pilot and LAANC sections"><a href="#pilot:pilot" data-goto="pilot:pilot">Pilot</a> · <a href="#pilot:aircraft" data-goto="pilot:aircraft">Aircraft</a> · <a href="#pilot:rid" data-goto="pilot:rid">Remote ID</a> · <a href="#pilot:checklist" data-goto="pilot:checklist">Checklist</a> · <a href="#pilot:laanc" data-goto="pilot:laanc">LAANC</a> · <a href="#pilot:guides" data-goto="pilot:guides">Guides</a></nav>
    ${issues.length?`<div class="ptodo"><b>Still needed:</b> ${issues.map(i=>`<a href="${tabHash("pilot",i.section)}" data-goto="pilot:${i.section}">${esc(i.msg)}</a>`).join(" ")}</div>`:`<div class="ptodo ok"><b>✓ Everything on this tab is complete.</b></div>`}
-   <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><button id="profclear" type="button">Clear saved info</button>`:`<span>Fill this in once. SkyClear saves it on this device only.</span>`}</div>
+   <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><span class="savedbtns"><button id="xfershow" type="button">Copy to another device (QR)</button><button id="xfersave" type="button">Save to a file</button><button id="xferimport" type="button">Import from another device</button><button id="profclear" type="button">Clear saved info</button></span>`:`<span>Fill this in once. SkyClear saves it on this device only.</span><span class="savedbtns"><button id="xferimport" type="button">Import from another device</button></span>`}</div>
    ${sec("pilot","Pilot",esc(S.pilot)+" · Cert "+esc(last4(S.cert))+(S.phone?" · "+esc(S.phone):""),pilotBody)}
    ${sec("aircraft","Aircraft",(()=>{const p=acSelected();return esc(S.model)+(p?" ("+esc(p.source==="pilot"?"pilot-entered":p.configuration)+")":"")})()+" · "+esc(S.reg),acBody).replace(/(<button type="button" data-pedit="aircraft">Edit<\/button><\/div>)/,"$1"+acGoHTML())}
    ${sec("rid","Remote ID",esc(RIDNAMES[S.ridType]||"")+(S.ridId?" · "+esc(S.ridId):""),ridBody)}
@@ -3133,7 +3237,7 @@ function flListHTML(){
   const g=groupFlights(FL.flights,new Date()),ul=a=>`<ul class="flist">${a.map(flRow).join("")}</ul>`;
   const dayH=(d,i)=>(i===0?"Today, ":i===1?"Tomorrow, ":"")+d.d.toLocaleDateString([],{weekday:"long",month:"short",day:"numeric"});
   if(FL_VIEW==="archive")return g.archived.length?`<ul class="flist">${g.archived.map(f=>`<li class="frow arch"><span class="ft">${esc(flWhen(f))}</span><span class="fn">${esc(flName(f))}</span><span class="fs">Removed ${esc(new Date(f.archivedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</span><span class="facts"><button type="button" data-flrestore="${esc(f.id)}">Restore</button><button type="button" data-flpurge="${esc(f.id)}">Delete for good</button></span></li>`).join("")}</ul>`:`<p class="fempty">Nothing archived. Removed flights wait here until you restore or delete them.</p>`;
-  if(FL_VIEW==="week")return g.days.map((d,i)=>`<h4 class="fday">${esc(dayH(d,i))}</h4>${d.flights.length?ul(d.flights):`<p class="fempty">No flights.</p>`}`).join("")+
+  if(FL_VIEW==="week")return (g.days.some(d=>d.flights.length)?"":`<p class="fempty">No flights in the next 7 days.</p>`)+g.days.map((d,i)=>d.flights.length?`<h4 class="fday">${esc(dayH(d,i))}</h4>${ul(d.flights)}`:"").join("")+
     (g.later.length?`<h4 class="fday">Later</h4>${ul(g.later)}`:"")+(g.earlier.length?`<h4 class="fday">Earlier</h4>${ul(g.earlier.slice().reverse())}`:"");
   return (g.today.length?ul(g.today):`<p class="fempty">No flights today. Add one, or duplicate an earlier flight to today.</p>`)+(g.earlier.length&&!g.today.length?`<p class="fempty">Earlier flights are in Week.</p>`:"");
 }
@@ -3154,7 +3258,7 @@ function flHTML(){
     <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?ceilState(LAST.controlled):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
    <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
-   <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
+   <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week ("+g.days.reduce((n,d)=>n+d.flights.length,0)+")"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
    ${flListHTML()}</div>`;
 }
 function flRender(){const el=$("#flightbar");if(!el)return;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML()}
@@ -3185,6 +3289,137 @@ function flInit(){
   if(had){const f=flActive()||groupFlights(FL.flights,new Date()).today[0]||FL.flights.find(x=>!x.archived);FL.activeId=f.id;flApply(f);flSave();return f.loc.src==="preset"}
   const f=newFlight(Object.assign(flFromS(),{start:S.req.start||flNextStart(),loc:S.loc}),new Date());FL.flights.push(f);FL.activeId=f.id;S.req.start=f.start;flSave();return true;
 }
+/* ---- Copy the profile to another device by QR code (Ky, 2026-12-04) ----
+   Sender: Pilot section "Copy to another device (QR)" -> dialog with a QR of https://<this site>/#sc1=<data>.
+   Receiver: the link opens SkyClear, the #sc1= part is removed from the address bar at once, the data is checked
+   (checkTransfer) and shown as a preview; nothing is saved until the pilot taps Import, and Undo restores the old copy. */
+const XFER_BACKUP="skyclear.import-backup.v1";let XFER_IN=null;
+async function xferPack(){
+  if(S.acId)drSaveCur();
+  const bytes=new TextEncoder().encode(JSON.stringify(buildTransfer({profile:S,acId:S.acId,drones:DR.drones,manual:AC_MANUAL})));
+  if(typeof CompressionStream==="function"){const z=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());return "z"+b64urlFromBytes(z)}
+  return "j"+b64urlFromBytes(bytes);
+}
+async function xferUnpack(t){
+  const kind=t[0],body=bytesFromB64url(t.slice(1));let bytes;
+  if(kind==="z"){if(typeof DecompressionStream!=="function")throw new Error("This browser is too old to open the profile. Update it, then scan the code again.");
+    const rd=new Blob([body]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(),parts=[];let n=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;if(n>65536){rd.cancel();throw new Error("The profile is too large.")}parts.push(value)}
+    bytes=new Uint8Array(n);let o=0;parts.forEach(x=>{bytes.set(x,o);o+=x.length})}
+  else if(kind==="j")bytes=body;else throw new Error("The link is damaged.");
+  try{return JSON.parse(new TextDecoder().decode(bytes))}catch(e){throw new Error("The link is damaged.")}
+}
+// Whole screen pixels per QR square (uneven squares stopped the code from scanning), sized to the space the dialog really has.
+function xferFit(){const svg=document.querySelector("#xferdlg .xferqr svg");if(!svg)return;const n=svg.viewBox.baseVal.width,box=svg.parentElement,avail=Math.min(320,$("#xferbody").clientWidth-16)*(window.devicePixelRatio||1),dpr=window.devicePixelRatio||1;
+  const k=Math.max(2,Math.floor(avail/n)),px=n*k/dpr;svg.setAttribute("width",px);svg.setAttribute("height",px)}
+addEventListener("resize",()=>{if($("#xferdlg")&&$("#xferdlg").open)xferFit()});
+function xferDlg(html){const d=$("#xferdlg");$("#xferbody").innerHTML=html;if(!d.open)d.showModal();xferFit();const f=d.querySelector(".xferbtns button");if(f)f.focus()}
+async function xferShow(){
+  let html;
+  try{const t=await xferPack(),q=qrEncode(location.origin+"/#"+XFER_PREFIX+t,"M"),nd=Object.keys(DR.drones).length,nm=AC_MANUAL.length;
+    html=`<h2 id="xfertitle">Copy your profile to another device</h2>
+     <p><b>SkyClear installed as an app on the other device?</b> Open the app, go to <b>Pilot &amp; LAANC</b>, tap <b>Import from another device</b> and scan this code there. Otherwise point the phone camera at it and tap the SkyClear link. Check the preview, then tap <b>Import</b>.</p>
+     <div class="xferqr">${qrSVG(q)}</div>
+     <p class="xferwarn"><b>This code holds your personal details:</b> name, certificate number, phone, email, drone registration and Remote ID. Show it only to your own devices and close it when you're done.</p>
+     <p class="xfernote">Includes your pilot details, ${nd} drone${nd===1?"":"s"} with registration and Remote ID${nm?" and "+nm+" hand-added aircraft":""}. Flights are not included. Nothing is sent to a server: the details travel inside the code.</p>`}
+  catch(e){html=`<h2 id="xfertitle">Copy your profile</h2><p>${esc(e.message)}</p>`}
+  xferDlg(html+`<div class="xferbtns"><button type="button" id="xferclose">Close</button></div>`);
+}
+function xferDroneName(id,m){const p=acById(id);if(p)return p.aircraft;const e=(m||[]).find(x=>x.id===id),r=e&&manualProfile(e);return r&&r.ok?r.profile.aircraft:id}
+async function xferReceive(t){
+  let r;try{r=checkTransfer(typeof t==="string"?await xferUnpack(t):t)}catch(e){r={ok:false,error:e.message}}
+  if(!r.ok){xferDlg(`<h2 id="xfertitle">Couldn't read the profile</h2><p>${esc(r.error)}</p><p class="xfernote">Nothing on this device was changed.</p><div class="xferbtns"><button type="button" id="xferclose">Close</button></div>`);return}
+  XFER_IN=r.data;const X=r.data,P=X.p,row=(k,v)=>v?`<tr><th>${k}</th><td>${esc(v)}</td></tr>`:"";
+  const drones=Object.entries(X.d).map(([id,x])=>row(esc(xferDroneName(id,X.m)),["Reg "+(maskTail(x.reg,4)||"none"),x.ridType==="fria"?"Remote ID: FRIA":"Remote ID "+(maskTail(x.ridId,4)||"none")].join(" · "))).join("");
+  const extra=X.m.filter(e=>!X.d[e.id]).map(e=>row("Hand-added aircraft",xferDroneName(e.id,X.m))).join("");
+  xferDlg(`<h2 id="xfertitle">Import this profile?</h2>
+   <p>Made on another device${X.at&&!isNaN(new Date(X.at))?" on "+esc(new Date(X.at).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})):""}. Check that it's yours before you import it.</p>
+   <table class="tb kv xfertb"><tbody>${row("Pilot",P.pilot)}${row("Certificate",maskTail(P.cert,4))}${row("Certificate issued",P.certDate)}${row("Last recurrent training",P.trnDate)}${row("Phone",maskTail(P.phone,4))}${row("Email",P.email)}${row("Flight type",P.ftype==="recreational"?"Recreational":P.ftype==="commercial"?"Commercial (Part 107)":"")}${drones}${extra}</tbody></table>
+   ${hasProfile()?`<p class="xferwarn">This replaces the pilot details saved on this device. Drones in the profile are added or updated; your other drones and your flights stay. You can undo right after.</p>`:""}
+   ${r.dropped.length?`<p class="xfernote">Skipped because they didn't look right: ${esc(r.dropped.join(", "))}.</p>`:""}
+   <div class="xferbtns"><button type="button" id="xferok" class="pri">Import</button><button type="button" id="xferclose">Cancel</button></div>`);
+}
+function xferApply(){
+  const X=XFER_IN;if(!X)return;XFER_IN=null;
+  try{localStorage.setItem(XFER_BACKUP,JSON.stringify({at:new Date().toISOString(),profile:localStorage.getItem(PROFILE_STORE),aircraft:localStorage.getItem(AC_STORE),drones:localStorage.getItem(DR_STORE),flights:FL_RO?undefined:localStorage.getItem(FL_STORE)}))}catch(e){}
+  XFER_P.forEach(k=>S[k]=X.p[k]||"");
+  X.m.forEach(e=>{const i=AC_MANUAL.findIndex(x=>x.id===e.id);if(i>=0)AC_MANUAL[i]=e;else AC_MANUAL.push(e)});acSave();
+  Object.entries(X.d).forEach(([id,x])=>{DR.drones[id]=Object.assign(droneDetails(x),{updatedAt:new Date().toISOString()})});drSave();
+  if(!S.acId){const p=acById(X.a);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}}  // never swaps the drone of a flight that already has one
+  if(S.acId&&DR.drones[S.acId])Object.assign(S,droneDetails(DR.drones[S.acId]));DR_KEY=S.acId||"";
+  saveProfile();render();
+  xferDlg(`<h2 id="xfertitle">Profile imported</h2><p>Your pilot details and drones are saved on this device now.</p><div class="xferbtns"><button type="button" id="xferclose" class="pri">Done</button><button type="button" id="xferundo">Undo import</button></div>`);
+}
+function xferUndo(){let b=null;try{b=JSON.parse(localStorage.getItem(XFER_BACKUP)||"null")}catch(e){}if(!b)return;
+  [[PROFILE_STORE,b.profile],[AC_STORE,b.aircraft],[DR_STORE,b.drones],...(b.flights===undefined?[]:[[FL_STORE,b.flights]])].forEach(([k,v])=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}});
+  try{localStorage.removeItem(XFER_BACKUP)}catch(e){}location.reload()}
+document.addEventListener("click",e=>{
+  if(e.target.closest("#xfershow")){xferShow();return}
+  if(e.target.closest("#xferclose")){xferScanStop();$("#xferdlg").close();XFER_IN=null;return}
+  if(e.target.closest("#xferok")){xferApply();return}
+  if(e.target.closest("#xferundo")){xferUndo();return}
+});
+/* ---- Import from inside the app (Ky, 2026-12-04): the installed app keeps its own saved data, so a code scanned with the
+   phone camera (which opens the browser) may not reach it. Two ways in: the phone's built-in code reader (BarcodeDetector:
+   Android Chrome) and Paste link (any phone, including iPhone). Both feed the same preview -> Import -> Undo. */
+let XSCAN=null; // {stream, timer}
+function xferToken(txt){const m=String(txt||"").trim().match(/(?:^|#)sc1=([zj][A-Za-z0-9_-]{8,8000})\s*$/)||String(txt||"").trim().match(/^([zj][A-Za-z0-9_-]{8,8000})$/);return m?m[1]:null}
+function xferScanStop(){if(!XSCAN)return;clearTimeout(XSCAN.timer);XSCAN.stream.getTracks().forEach(t=>t.stop());XSCAN=null}
+function xferCanScan(){return typeof BarcodeDetector==="function"&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}
+function xferImportShow(msg){
+  xferScanStop();
+  xferDlg(`<h2 id="xfertitle">Import from another device</h2>
+   <p>On the device that has your details, open SkyClear, go to <b>Pilot &amp; LAANC</b> and tap <b>Copy to another device (QR)</b>. Then, on this device:</p>
+   ${xferCanScan()?`<div class="xferway"><h3>Scan the code</h3><button type="button" id="xferscan" class="pri">Scan with camera</button><div id="xfercam" class="xfercam" hidden><video id="xfervid" playsinline muted></video><p class="xfernote">Point the camera at the code.</p></div></div>`:""}
+   <div class="xferway"><h3>${xferCanScan()?"Or paste the link":"Paste the link"}</h3>
+    <p class="xfernote">Scan the code with your phone's camera, press and hold the link it shows and choose <b>Copy</b>${xferCanScan()?"":" (on iPhone: Copy Link)"}, then paste it here.</p>
+    <div class="xferpaste"><input id="xferlink" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the SkyClear link" aria-label="SkyClear link"><button type="button" id="xferopen" class="pri">Open</button></div>
+    ${navigator.clipboard&&navigator.clipboard.readText?`<button type="button" id="xferclip" class="xferclip">Paste from clipboard</button>`:""}</div>
+   <div class="xferway"><h3>Or open a saved file</h3><p class="xfernote">A profile file saved with <b>Save to a file</b> (skyclear-profile-….json).</p>
+    <label class="xferfilebtn"><input type="file" id="xferfile" accept=".json,application/json"><span>Open a saved file</span></label></div>
+   ${msg?`<p class="xferwarn" role="alert">${esc(msg)}</p>`:""}
+   <div class="xferbtns"><button type="button" id="xferclose">Cancel</button></div>`);
+}
+function xferFromText(txt){const t=xferToken(txt);if(!t){xferImportShow("That isn't a SkyClear profile link. Copy the whole link the camera shows and try again.");return}xferScanStop();xferReceive(t)}
+async function xferScanStart(){
+  const box=$("#xfercam"),v=$("#xfervid");if(!box||!v)return;
+  try{const det=new BarcodeDetector({formats:["qr_code"]}),stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+    XSCAN={stream,timer:0};v.srcObject=stream;box.hidden=false;$("#xferscan").hidden=true;await v.play().catch(()=>{});
+    const tick=async()=>{if(!XSCAN)return;try{const r=await det.detect(v);const hit=r.map(x=>x.rawValue).find(x=>xferToken(x));if(hit){xferFromText(hit);return}}catch(e){}if(XSCAN)XSCAN.timer=setTimeout(tick,250)};tick()}
+  catch(e){xferScanStop();xferImportShow(e&&e.name==="NotAllowedError"?"The camera wasn't allowed. Allow it in the browser settings, or paste the link instead.":"The camera couldn't start. Paste the link instead.")}
+}
+document.addEventListener("click",e=>{
+  if(e.target.closest("#xferimport")){xferImportShow();return}
+  if(e.target.closest("#xferscan")){xferScanStart();return}
+  if(e.target.closest("#xferopen")){const i=$("#xferlink");xferFromText(i&&i.value);return}
+  if(e.target.closest("#xferclip")){navigator.clipboard.readText().then(t=>{const i=$("#xferlink");if(i)i.value=t;xferFromText(t)}).catch(()=>{const i=$("#xferlink");if(i)i.focus()});return}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="xferlink"){e.preventDefault();xferFromText(e.target.value)}});
+/* ---- Profile file (Ky, 2026-12-04): the same information as the QR code, saved as a JSON file the pilot keeps on the
+   phone or computer (then Clear saved info if wanted) and opens later with Import from another device -> Open a saved file. */
+function xferFileName(){const d=new Date();return "skyclear-profile-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+".json"}
+function xferSaveFile(){
+  if(S.acId)drSaveCur();
+  const o=Object.assign({app:"SkyClear",kind:"profile",note:"Personal details: pilot name, certificate, phone, email, drone registration and Remote ID. Keep this file private."},buildTransfer({profile:S,acId:S.acId,drones:DR.drones,manual:AC_MANUAL}));
+  const url=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:"application/json"})),a=document.createElement("a");
+  a.href=url;a.download=xferFileName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  const nd=Object.keys(DR.drones).length;
+  xferDlg(`<h2 id="xfertitle">Profile saved to a file</h2><p>Look for <b>${esc(xferFileName())}</b> in your Downloads${/iPhone|iPad/.test(navigator.userAgent)?" or the Files app":""}. It holds your pilot details and ${nd} drone${nd===1?"":"s"} with registration and Remote ID${AC_MANUAL.length?", plus "+AC_MANUAL.length+" hand-added aircraft":""}. Flights are not included.</p>
+   <p class="xferwarn"><b>The file holds your personal details.</b> Keep it private: don't email or post it.</p>
+   <p class="xfernote">To bring it back later, or onto another device: Pilot &amp; LAANC → <b>Import from another device</b> → <b>Open a saved file</b>. If you're done on this device, you can now use <b>Clear saved info</b>.</p>
+   <div class="xferbtns"><button type="button" id="xferclose" class="pri">Done</button></div>`);
+}
+async function xferOpenFile(f){
+  if(!f)return;if(f.size>100000){xferImportShow("That file is too large to be a SkyClear profile.");return}
+  let o;try{o=JSON.parse(await f.text())}catch(e){xferImportShow("That file isn't a SkyClear profile (it couldn't be read as one).");return}
+  if(o&&o.app!=null&&(o.app!=="SkyClear"||o.kind!=="profile")){xferImportShow("That file isn't a SkyClear profile.");return}
+  xferScanStop();xferReceive(o);
+}
+document.addEventListener("click",e=>{if(e.target.closest("#xfersave"))xferSaveFile()});
+document.addEventListener("change",e=>{if(e.target.id==="xferfile"){const f=e.target.files&&e.target.files[0];e.target.value="";xferOpenFile(f)}});
+document.addEventListener("close",e=>{if(e.target&&e.target.id==="xferdlg")xferScanStop()},true);
+// Take the profile out of the address bar before anything else reads it (it must not stay in the URL or history entry).
+const XFER_T=(()=>{const h=location.hash;if(!h.startsWith("#"+XFER_PREFIX))return null;const t=h.slice(1+XFER_PREFIX.length);try{history.replaceState(null,"",location.pathname+location.search+"#pilot")}catch(e){location.hash="pilot"}return t})();
 $("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);
 loadProfile();acLoad();drLoad();
 const FL_AUTO_GPS=flInit();
@@ -3195,7 +3430,8 @@ loadSaved();
 preNavInit();mapInit();showTab();
 $("#gpsmsg").textContent=DEV_FIXED_LOCATION?"Showing "+PRESETS[0].name+". Press Use my GPS, tap the map, or type coordinates.":"";
 loadAll();
-if(!DEV_FIXED_LOCATION&&FL_AUTO_GPS)useGps(true); // a saved flight opens at its own place; GPS only on first use (or a flight still on the default preset)
+if(!DEV_FIXED_LOCATION&&FL_AUTO_GPS)useGps(true);
+if(XFER_T)xferReceive(XFER_T); // a profile scanned from another device: preview first, nothing saved yet // a saved flight opens at its own place; GPS only on first use (or a flight still on the default preset)
 // Installable app: register the service worker (it never caches /api weather).
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
 
