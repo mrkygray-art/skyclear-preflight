@@ -444,6 +444,7 @@ function wxPanel(D){
 /* ---- main render ---- */
 let LAST={};
 function render(){
+  drTrack();
   const D=derived();const {C,controlled}=buildChecks(D);const ov=overall(C);LAST={D,C,ov,controlled};
   const loading=S.wx.mode==="loading";
   const ge0=groundElev(),CS0=ceilState(controlled),gridOk=CS0.k==="ok"||CS0.k==="zero"||CS0.k==="saved",cap0=CS0.ft;
@@ -490,6 +491,7 @@ function render(){
   const pk=$("#pinok");if(pk)pk.hidden=!(S.loc.pin&&!S.loc.pinOk);
   preNavUpdate();
   renderCard();
+  flSync();flRender();
 }
 /* Pre-flight record summary for the AirHub Portal (airspacelink.com) description box (Ky, 2026-12-03). */
 function ahAutoNear(){const L=S.loc;if(L.src==="address"&&L.label){const n=nearFromLabel(L.label);if(n)return n}
@@ -522,7 +524,7 @@ function renderCard(){
   <div class="head"><h3>Pre-flight<br>record</h3><div class="id">${S.scanId}<br><span id="valid"></span></div></div>
   <div class="st ${cls}">${S.wx.mode==="loading"?"Scanning…":ov.t}</div>
   <dl class="meta">
-   <dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
+   ${(()=>{const f=typeof flActive==="function"&&flActive();return f?`<dt>Flight</dt><dd>${esc(flName(f))} · ${esc(flWhen(f))}</dd>`:""})()}<dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
    <dt>Position</dt><dd>${L.lat.toFixed(5)}, ${L.lon.toFixed(5)} (${posSrc(L)})</dd>
    <dt>Scanned</dt><dd>${local} local · ${utc}</dd>
    <dt>Ground / max</dt><dd>${ge.ft==null?"?":ge.ft} ft MSL / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}</dd>
@@ -1098,7 +1100,7 @@ const PROFILE_STORE="skyclear.profile.v1";
 function loadProfile(){try{const o=JSON.parse(localStorage.getItem(PROFILE_STORE)||"{}");PROFILE_KEYS.forEach(k=>{if(typeof o[k]==="string")S[k]=o[k]})}catch(e){}}
 function saveProfile(){try{const o={};PROFILE_KEYS.forEach(k=>o[k]=S[k]||"");if(PROFILE_KEYS.some(k=>o[k]))localStorage.setItem(PROFILE_STORE,JSON.stringify(o));else localStorage.removeItem(PROFILE_STORE)}catch(e){}}
 function hasProfile(){return PROFILE_KEYS.some(k=>S[k])}
-function clearProfile(){if(!confirm("Clear the saved pilot, drone and Remote ID details from this device? Aircraft you added manually are deleted too."))return;PROFILE_KEYS.forEach(k=>S[k]="");S.acMk=S.acMdl=S.acQ="";S.acForm=null;try{localStorage.removeItem(PROFILE_STORE)}catch(e){}AC_MANUAL=[];acSave();render()}
+function clearProfile(){if(!confirm("Clear the saved pilot, drone, registration and Remote ID details from this device? Aircraft you added manually are deleted too. Your flights stay."))return;PROFILE_KEYS.forEach(k=>S[k]="");S.acMk=S.acMdl=S.acQ="";S.acForm=null;try{localStorage.removeItem(PROFILE_STORE)}catch(e){}AC_MANUAL=[];acSave();if(!DR_RO){DR.drones={};drSave()}DR_KEY="";render()}
 
 /* ---- File LAANC (roadmap 6) ----
    Providers: the FAA table "Companies Providing Public LAANC Services" on faa.gov/uas/getting_started/laanc,
@@ -1364,7 +1366,7 @@ document.addEventListener("click",e=>{
     ["make","model","windValue","windUnit","gustValue","tempMin","tempMax","tempUnit"].forEach(k=>entry[k]=f[k]==null?"":String(f[k]).trim());entry.hasIP=!!f.hasIP;entry.rainApproved=!!f.rainApproved;
     AC_MANUAL.push(entry);acSave();S.acForm=null;acSelect(entry.id);return}
   const del=e.target.closest("[data-acdel]");if(del){const p=acById(del.dataset.acdel);if(!p||!confirm("Delete "+p.aircraft+" from this device?"))return;
-    AC_MANUAL=AC_MANUAL.filter(x=>x.id!==p.id);acSave();if(S.acId===p.id){S.acId="";S.model="";S.acMdl=""}saveProfile();render();return}
+    AC_MANUAL=AC_MANUAL.filter(x=>x.id!==p.id);acSave();if(DR.drones[p.id]){delete DR.drones[p.id];drSave()}if(S.acId===p.id){S.acId="";S.model="";S.acMdl=""}saveProfile();render();return}
 });
 
 /* ---- Pre-flight: Your aircraft vs the weather (aircraft brief, step 4). Shown only when an aircraft is picked.
@@ -1426,13 +1428,13 @@ function pilotHTML(D,controlled,CS){
   const last4=v=>{v=String(v||"");return v.length>4?"ending "+v.slice(-4):v};
   const pilotBody=`<div class="fields">
      <div><label for="pilot">Pilot name</label><input id="pilot" value="${esc(S.pilot)}" placeholder="First and last name" autocomplete="off"></div>
-     ${fld("cert","Remote Pilot Certificate number (Part 107)","Certificate no.",S.cert)}
+     ${fld("cert","Certificate number (Part 107 or TRUST)","Certificate no.",S.cert)}
      <div><label for="certDate">Certificate issued</label><input id="certDate" type="date" value="${esc(S.certDate)}"></div>
      <div><label for="trnDate">Last recurrent training</label><input id="trnDate" type="date" value="${esc(S.trnDate)}">${dstat(trnDue,"Current through")}</div>
      <div><label for="reqPhone">Contact phone</label><input id="reqPhone" type="tel" value="${esc(S.phone)}" autocomplete="tel"></div>
      <div><label for="reqEmail">Email (optional)</label><input id="reqEmail" type="email" value="${esc(S.email)}" autocomplete="email"></div></div>`;
   const acBody=acPickerHTML()+`<div class="fields">${fld("reg","FAA registration number","FA3xxxxxxx",S.reg)}
-     <div><label for="regExp">Registration expires</label><input id="regExp" type="date" value="${esc(S.regExp)}">${dstat(regEnd,"Valid until")}</div></div>`+acGoHTML();
+     <div><label for="regExp">Registration expires</label><input id="regExp" type="date" value="${esc(S.regExp)}">${dstat(regEnd,"Valid until")}</div></div>`+drReuseHTML()+(S.acId?`<p class="acnote">Registration and Remote ID are saved with this drone, so each flight that uses it gets the right numbers.</p>`:"")+acGoHTML();
   const ridBody=`<div class="fields"><div><label for="ridType">Compliance method</label><select id="ridType"><option value="">Choose…</option>${Object.entries(RIDNAMES).map(([k,v])=>`<option value="${k}" ${S.ridType===k?"selected":""}>${v}</option>`).join("")}</select></div>
      ${fld("ridId","Remote ID serial or session ID",S.ridType==="fria"?"Not needed inside an FRIA":"From the aircraft or module label",S.ridId)}</div>`;
   const laancSec=controlled?laancReqHTML(D,controlled,CS):`<section class="grp"><h2>LAANC request</h2><p class="pad muted">No LAANC is needed at this spot: the FAA shows no controlled airspace at the surface here. If you move the pin into controlled airspace, the request form appears here.</p></section>`;
@@ -1566,6 +1568,28 @@ const RES={
   metar:"https://aviationweather.gov/data/metar/?ids="+RES_METAR_IDS,
   parks:"https://www.parks.ca.gov/?page_id=29229"
 };
+/* FAA Part 107 operational waivers (Ky's brief, 2026-12-03): informational panel at the bottom of Resources, in the place of the
+   old Los Angeles TAC panel. Links checked 2026-12-03 (all 200); the filing steps match the FAA's ASHub waiver instructions PDF. */
+const WAIVER_RULES=[["§ 107.25","Fly from a moving vehicle or aircraft outside the rule’s allowances."],["§ 107.29(a)(2) and (b)","Fly at night or during civil twilight without the required anti-collision lighting."],
+ ["§ 107.31","Fly beyond visual line of sight (BVLOS)."],["§ 107.33","Deviate from visual observer requirements when using a visual observer."],["§ 107.35","Operate more than one drone at the same time as a single pilot."],
+ ["§ 107.37(a)","Deviate from the requirement to yield right of way to other aircraft."],["§ 107.39","Fly over people outside the conditions Part 107 allows."],["§ 107.51(a)","Fly faster than 87 knots (100 mph) groundspeed."],
+ ["§ 107.51(b)","Fly above 400 feet AGL outside the Part 107 structure exception."],["§ 107.51(c)","Fly with less than 3 statute miles of visibility from the control station."],
+ ["§ 107.51(d)","Fly closer to clouds than 500 feet below or 2,000 feet horizontally."],["§ 107.145","Fly over moving vehicles outside the conditions Part 107 allows."]];
+function waiverHTML(){
+  const card=(u,t,d)=>`<a class="tacthumb wvcard" href="${u}" target="_blank" rel="noopener"><b>${t} ↗</b><small>${d}</small><span class="sr"> (opens in a new tab)</span></a>`;
+  return `<section class="grp" id="res-waivers"><h2>FAA Part 107 operational waivers</h2>
+   <p class="wvintro">A Part 107 operational waiver lets you request FAA approval to fly outside a specific operating rule. Whether you need one depends on the planned flight. A routine solo flight within visual line of sight can be flown without a visual observer when the other Part 107 requirements are met.</p>
+   <div class="tacgrid wvgrid">${card("https://www.faa.gov/ais_services","Apply for a waiver","Start and track your application in Aviation Safety Hub.")}${card("https://www.faa.gov/uas/commercial_operators/part_107_waivers/ASHub_Waiver_Instructions.pdf","FAA filing guide (PDF)","See the FAA’s application steps and required fields.")}${card("https://faadronezone-access.faa.gov/","FAA DroneZone","Request separate airspace authorization when a waivered flight requires access to controlled airspace.")}</div>
+   <div class="req wvsteps"><h3>How to file</h3><ol>
+    <li><b>Start the application.</b> In Aviation Safety Hub, select <b>Request a Waiver → Part 107 Operational Waiver → Begin Application</b>.</li>
+    <li><b>Describe the flight.</b> Enter the responsible party, aircraft, dates, location, and operating details. Review which regulations the portal adds based on your answers.</li>
+    <li><b>Add supporting documents.</b> The FAA recommends a Concept of Operations (CONOPS) describing flight procedures, risks, and mitigations. Add relevant maps or procedures. Review your entries before continuing to Safety Evaluation because the earlier sections become locked.</li>
+    <li><b>Submit and track.</b> Open <b>Safety Evaluation</b> under <b>Action Items</b>, complete the safety questions, and select <b>Submit Waiver</b>. Track the case in <b>My Dashboard</b> and respond through <b>Action Items</b> if the FAA requests more information.</li></ol>
+    <p class="wvplan"><b>Plan ahead.</b> The FAA guide recommends setting the proposed start date at least <b>90 days after applying</b>.</p></div>
+   <details class="taclegend wvrules"><summary>See all 12 reasons to request a waiver</summary>
+    <table class="tb"><thead><tr><th scope="col">Rule</th><th scope="col">When you might need a waiver</th></tr></thead><tbody>${WAIVER_RULES.map(([r,d])=>`<tr><td>${r}</td><td>${d}</td></tr>`).join("")}</tbody></table></details>
+   <div class="req wvlaanc"><h3>Already have LAANC approval?</h3><p>Check the approved altitude, area, and flight window. If you only need to fly higher than the FAA grid allows, Part 107 pilots can request <a href="https://www.faa.gov/uas/getting_started/laanc" target="_blank" rel="noopener">LAANC Further Coordination<span class="sr"> (opens in a new tab)</span> ↗</a> for flights up to 400 feet AGL. If your operation requires both a waiver and controlled-airspace authorization, file the operational waiver through Aviation Safety Hub and the airspace authorization through FAA DroneZone.</p></div></section>`;
+}
 function resHTML(){
   const ext=(u,t)=>`<a href="${u}" target="_blank" rel="noopener">${t}<span class="sr"> (opens in a new tab)</span> ↗</a>`;
   const aloft=LAANC_APPS[0],airhub=LAANC_APPS[1];
@@ -1608,7 +1632,7 @@ function resHTML(){
    <p>Before flight, the remote pilot in command reviews, as applicable:</p>
    <ul><li>Local weather conditions</li><li>Local airspace and any flight restrictions</li><li>The location of persons and property on the surface, and other ground hazards</li><li>Crew roles, and emergency procedures briefed with everyone involved</li><li>Control links between the control station and the aircraft</li><li>Enough battery power for the planned flight</li><li>Any attached payload secured</li></ul>
    <p class="note">Informational summary. Read the regulation at the link for the exact wording. SkyClear's <a href="#pilot:checklist" data-goto="pilot:checklist">pre-flight checklist on the Pilot &amp; LAANC tab</a> covers these items.</p></div></section>
-  ${tacHTML()}`;
+  ${waiverHTML()}`; // replaces the Los Angeles TAC panel (removed at Ky's request 2026-12-03; tacHTML() and the viewer are kept unused)
 }
 /* ---- Resources: Los Angeles Terminal Area Chart legend and tables (Ky's copies of the FAA chart panels, 2026-11-27).
    Thumbnails open a viewer with zoom in / out / fit, previous / next and close (buttons, keys + - 0 arrows Esc,
@@ -1859,11 +1883,148 @@ document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="reqsec")S.req
 document.addEventListener("click",e=>{
   if(e.target.closest("#reqcopy")){reqCopy();return}
   if(e.target.closest("#ahcopy")){ahCopy();return}
+  {const u=e.target.closest("[data-drreuse]");if(u){const d=DR.drones[u.dataset.drreuse];if(d){S.reg=d.reg;S.regExp=d.regExp||"";saveProfile();drSaveCur();render()}return}}
   const j=e.target.closest("[data-jump]");if(j){e.preventDefault();const t=document.getElementById(j.dataset.jump);if(t)t.scrollIntoView({behavior:"smooth",block:"start"});return}
 });
-document.addEventListener("input",e=>{if(e.target.id==="laanc2"){S.laanc=e.target.value;render();return}if(e.target.id==="laanc"){const o=$("#laanc2");if(o)o.value=e.target.value}const id=e.target.id;if(PROFILE_KEYS.includes(id)){S[id]=e.target.value;saveProfile()}if(["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId"].includes(id)){S[id]=e.target.value;render()}});
+document.addEventListener("input",e=>{if(e.target.id==="laanc2"){S.laanc=e.target.value;render();return}if(e.target.id==="laanc"){const o=$("#laanc2");if(o)o.value=e.target.value}const id=e.target.id;if(PROFILE_KEYS.includes(id)){S[id]=e.target.value;saveProfile();if(DRONE_KEYS.includes(id))drSaveCur()}if(["laanc","pilot","cert","certDate","trnDate","model","reg","regExp","ridType","ridId"].includes(id)){S[id]=e.target.value;render()}});
+
+/* ---- Registration and Remote ID per drone (Ky, 2026-12-03) ----
+   S.reg/regExp/ridType/ridId stay the fields the app reads; they are saved under the picked drone (S.acId) and swapped in
+   whenever the drone changes (picker, manual add, opening another flight). A drone with nothing saved starts blank. */
+const DR_STORE="skyclear.drones.v1";let DR={version:DRONES_VERSION,drones:{}},DR_RO="",DR_KEY=null;
+function drLoad(){let raw=null;try{raw=localStorage.getItem(DR_STORE)}catch(e){}const r=parseDroneStore(raw);if(r.ok)DR=r.data;else DR_RO=r.reason}
+function drSave(){if(DR_RO)return;try{if(Object.keys(DR.drones).length)localStorage.setItem(DR_STORE,JSON.stringify(DR));else localStorage.removeItem(DR_STORE)}catch(e){}}
+function drSaveCur(){if(!S.acId)return;DR.drones[S.acId]=Object.assign(droneDetails(S),{updatedAt:new Date().toISOString()});drSave()}
+function drTrack(){
+  const k=S.acId||"";if(k===DR_KEY)return;const first=DR_KEY===null;DR_KEY=k;if(!k)return;
+  const d=DR.drones[k];
+  if(d)Object.assign(S,droneDetails(d));
+  else if(first){if(DRONE_KEYS.some(x=>String(S[x]||"").trim()))drSaveCur()} // first run: the details saved with the pilot belong to the drone picked now
+  else DRONE_KEYS.forEach(x=>S[x]="");
+  saveProfile();
+}
+function drReuseHTML(){
+  if(String(S.reg||"").trim()||!S.acId)return "";
+  const o=otherReg(DR.drones,S.acId,id=>{const p=acById(id);return p?p.aircraft:id});if(!o)return "";
+  return `<p class="drreuse">No registration saved for this drone yet. <button type="button" data-drreuse="${esc(o.id)}">Use ${esc(o.reg)} from ${esc(o.name)}</button><small>Recreational flyers use one FAA registration number for all their recreational drones. Part 107 drones are registered one by one.</small></p>`;
+}
+/* ---- Flights list (Ky's "multiple flights" brief, 2026-12-03) ----
+   The page always shows ONE open flight (FL.activeId). Its per-flight fields live in S as before (S.loc, S.req, S.manual,
+   S.laanc...), and after every render flSync() copies them into the flight and saves. Opening another flight copies its
+   fields back into S and re-checks (loadAll). Pilot profile and aircraft list keep their own keys. */
+const FL_STORE="skyclear.flights.v1";
+let FL={version:FLIGHTS_VERSION,activeId:null,flights:[]},FL_RO="",FL_OPEN=false,FL_VIEW="today",FL_UNDO=null,FL_DUP=null,FL_STALE=false;
+function flLoad(){let raw=null;try{raw=localStorage.getItem(FL_STORE)}catch(e){}
+  const r=parseFlightStore(raw);if(!r.ok){FL_RO=r.reason;return false}if(r.data){FL=r.data;return FL.flights.some(f=>!f.archived)}return false}
+function flSave(){if(FL_RO)return;try{localStorage.setItem(FL_STORE,JSON.stringify(FL))}catch(e){}}
+function flById(id){return FL.flights.find(f=>f.id===id)||null}
+function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
+function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
+  loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo}}
+function flApply(f){
+  S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});
+  if(f.ftype!=null)S.ftype=f.ftype;S.manual=Object.assign({},f.manual||{});S.laanc=f.laanc||"";S.laancAlt=f.laancAlt||"";S.laancFrom=f.laancFrom||"";S.laancTo=f.laancTo||"";S.reqOpen=null;
+  const p=acById(f.acId);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}else{S.acId="";S.acMk=S.acMdl="";S.model=f.model||""}saveProfile();
+  S.loc=Object.assign({acc:null,alt:null,presetElev:null},f.loc);$("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);S.wxSel=0;syncPreset();
+}
+// Copy the open flight's fields (and, once the scan has finished, its status and weather) into the saved list.
+function flSync(){
+  const f=flActive();if(!f)return;const before=JSON.stringify(f);Object.assign(f,flFromS());
+  if(S.wx.mode!=="loading"&&S.faa.state!=="none"&&LAST.ov&&LAST.D){const D=LAST.D,W=currentWx(D),CS=ceilState(LAST.controlled);
+    f.check={at:S.scanAt.toISOString(),ov:{k:LAST.ov.k,t:LAST.ov.t},controlled:!!LAST.controlled,ceilFt:CS.ft!=null?CS.ft:null,
+      classes:statusState(D,LAST.C||[],LAST.ov,LAST.controlled).classes,
+      wx:{mode:S.wx.mode,station:W&&W.st?W.st.icao:"",summary:wxSummary(D)||"",raw:W&&W.raw||""},
+      summary:LAST.ov.t+" · "+(LAST.controlled?"controlled airspace, "+(CS.ft!=null?"LAANC grid "+CS.ft+" ft":"grid not confirmed"):"no authorization needed")+(W&&W.m?" · "+W.st.icao+" "+W.m.cat+(S.wx.mode==="live"?"":" (sample)"):"")}}
+  if(JSON.stringify(f)!==before){f.updatedAt=new Date().toISOString();flSave()}
+}
+function flOpen(id){const f=flById(id);if(!f||f.archived)return;flSync();FL.activeId=id;flSave();flApply(f);FL_DUP=null;loadAll()}
+function flNextStart(){return dtLocal(defaultStart())}
+function flAdd(){flSync();const f=newFlight({start:flNextStart(),loc:S.loc,acId:S.acId,model:S.model,alt:S.req.alt,ftype:S.ftype},new Date());FL.flights.push(f);flOpen(f.id)}
+function flDuplicate(id,start){const s=flById(id);if(!s||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start||""))return;flSync();const f=duplicateFlight(s,start,new Date());FL.flights.push(f);flOpen(f.id)}
+function flRemove(id){const f=flById(id);if(!f)return;flSync();const wasActive=FL.activeId===id;f.archived=true;f.archivedAt=new Date().toISOString();f.updatedAt=f.archivedAt;
+  clearTimeout(FL_UNDO&&FL_UNDO.t);FL_UNDO={id,wasActive,t:setTimeout(()=>{FL_UNDO=null;flRender()},10000)};
+  if(wasActive){const g=groupFlights(FL.flights,new Date()),next=g.today[0]||g.days.flatMap(d=>d.flights)[0]||g.later[0]||g.earlier[g.earlier.length-1];
+    if(next)flOpen(next.id);else flAdd()}else{flSave();flRender()}}
+function flRestore(id,reopen){const f=flById(id);if(!f)return;f.archived=false;f.archivedAt=null;f.updatedAt=new Date().toISOString();flSave();if(reopen)flOpen(id);else flRender()}
+function flUndo(){if(!FL_UNDO)return;const u=FL_UNDO;clearTimeout(u.t);FL_UNDO=null;flRestore(u.id,u.wasActive)}
+function flPurge(id){const f=flById(id);if(!f||!f.archived)return;if(!confirm("Delete "+flName(f)+" for good? This can't be undone."))return;FL.flights=FL.flights.filter(x=>x.id!==id);flSave();flRender()}
+function flName(f){return f.name||(f.loc&&f.loc.label)||"Flight"}
+function flWhen(f,short){const d=parseDT(f.start);if(!d)return "time not set";return d.toLocaleDateString([],short?{weekday:"short"}:{weekday:"short",month:"short",day:"numeric"})+" "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}
+// Status badge: the open flight uses the live result; others use their last check. Old or never checked = STALE.
+function flBadge(f){
+  const act=f.id===FL.activeId,now=new Date();
+  const c=act&&LAST.ov&&S.wx.mode!=="loading"?{at:S.scanAt.toISOString(),ov:LAST.ov,wx:{mode:S.wx.mode}}:act&&S.wx.mode==="loading"?{loading:true}:f.check;
+  if(c&&c.loading)return `<span class="fbdg k-info">Checking…</span>`;
+  if(!c||!c.ov)return `<span class="fbdg k-none">Not checked</span>`;
+  const stale=flightStale(c,now),mins=Math.round((now-new Date(c.at))/60000);
+  return `<span class="fbdg k-${esc(c.ov.k)}${stale?" stale":""}" title="Checked ${esc(agoTxt(mins))}">${stale?"Stale · ":""}${esc(c.ov.t)}${c.wx&&c.wx.mode!=="live"?" (sample)":""}</span>`;
+}
+function flRow(f){
+  const act=f.id===FL.activeId,c=act?null:f.check,mins=c&&c.at?Math.round((Date.now()-new Date(c.at))/60000):null;
+  return `<li class="frow${act?" on":""}"><button type="button" class="fopen" data-flopen="${esc(f.id)}" ${act?'aria-current="true"':""}>
+    <span class="ft">${esc(flWhen(f))}</span><span class="fn">${esc(flName(f))}${f.name&&f.loc&&f.loc.label?` <small>${esc(f.loc.label)}</small>`:""}${(act?S.ftype:f.ftype)?` <small class="ftype">${(act?S.ftype:f.ftype)==="recreational"?"Recreational":"Commercial"}</small>`:""}</span>
+    <span class="fs">${act?"Open now":c&&c.summary?esc(c.summary)+" · checked "+esc(agoTxt(mins)):"Not checked yet: open it to check"}</span></button>
+    ${flBadge(f)}<span class="facts"><button type="button" data-fldup="${esc(f.id)}" aria-label="Duplicate ${esc(flName(f))}">Duplicate</button><button type="button" data-flrm="${esc(f.id)}" aria-label="Remove ${esc(flName(f))}">Remove</button></span></li>`;
+}
+function flListHTML(){
+  const g=groupFlights(FL.flights,new Date()),ul=a=>`<ul class="flist">${a.map(flRow).join("")}</ul>`;
+  const dayH=(d,i)=>(i===0?"Today, ":i===1?"Tomorrow, ":"")+d.d.toLocaleDateString([],{weekday:"long",month:"short",day:"numeric"});
+  if(FL_VIEW==="archive")return g.archived.length?`<ul class="flist">${g.archived.map(f=>`<li class="frow arch"><span class="ft">${esc(flWhen(f))}</span><span class="fn">${esc(flName(f))}</span><span class="fs">Removed ${esc(new Date(f.archivedAt).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}</span><span class="facts"><button type="button" data-flrestore="${esc(f.id)}">Restore</button><button type="button" data-flpurge="${esc(f.id)}">Delete for good</button></span></li>`).join("")}</ul>`:`<p class="fempty">Nothing archived. Removed flights wait here until you restore or delete them.</p>`;
+  if(FL_VIEW==="week")return g.days.map((d,i)=>`<h4 class="fday">${esc(dayH(d,i))}</h4>${d.flights.length?ul(d.flights):`<p class="fempty">No flights.</p>`}`).join("")+
+    (g.later.length?`<h4 class="fday">Later</h4>${ul(g.later)}`:"")+(g.earlier.length?`<h4 class="fday">Earlier</h4>${ul(g.earlier.slice().reverse())}`:"");
+  return (g.today.length?ul(g.today):`<p class="fempty">No flights today. Add one, or duplicate an earlier flight to today.</p>`)+(g.earlier.length&&!g.today.length?`<p class="fempty">Earlier flights are in Week.</p>`:"");
+}
+function flHTML(){
+  const f=flActive(),g=groupFlights(FL.flights,new Date()),n=FL.flights.filter(x=>!x.archived).length;
+  if(!f)return "";
+  const past=flightDay(f)<groupFlights([],new Date()).days[0].date;
+  const bar=`<div class="fbar"><button type="button" id="fltoggle" class="ftog" aria-expanded="${FL_OPEN}" aria-controls="fpanel"><span class="fico" aria-hidden="true">✈</span><span class="fcur"><b>${esc(flName(f))}</b><span>${esc(flWhen(f))}</span></span>${flBadge(f)}<span class="fcount">${n} flight${n===1?"":"s"} ${FL_OPEN?"▴":"▾"}</span></button></div>`;
+  const toast=FL_UNDO?`<div class="ftoast" role="status">${esc(flName(flById(FL_UNDO.id)||{}))} moved to the archive. <button type="button" id="flundo">Undo</button></div>`:"";
+  const warn=FL_RO?`<p class="fwarn">SkyClear couldn't use your saved flights (${esc(FL_RO)}). They are left untouched; changes here are not being saved.</p>`:"";
+  const pastNote=past?`<p class="fwarn">This flight was planned for ${esc(flWhen(f))}. <button type="button" data-fldupnow="${esc(f.id)}">Duplicate it for today</button></p>`:"";
+  if(!FL_OPEN)return bar+warn+pastNote+toast;
+  const dup=FL_DUP?`<div class="fdup"><label for="flDupStart">Copy “${esc(flName(flById(FL_DUP.id)||{}))}” to</label><input id="flDupStart" type="datetime-local" value="${esc(FL_DUP.start)}"><button type="button" id="fldupok" class="pri">Make the copy</button><button type="button" id="fldupx">Cancel</button><small>Same place, drone, altitude and purpose. Checklist, authorization and status start fresh.</small></div>`:"";
+  return bar+warn+pastNote+toast+`<div class="fpanel" id="fpanel">
+   <div class="fedit"><div><label for="flName">Job or site name (optional)</label><input id="flName" value="${esc(f.name)}" placeholder="${esc((f.loc&&f.loc.label)||"e.g. Roof inspection, Elm St")}" autocomplete="off"></div>
+    <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}"></div>
+    <div><label for="flType">Flight type</label><select id="flType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
+    <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?ceilState(LAST.controlled):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
+    <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
+   <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
+   <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
+   ${flListHTML()}</div>`;
+}
+function flRender(){const el=$("#flightbar");if(!el)return;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML()}
+document.addEventListener("focusout",e=>{if(FL_STALE&&$("#flightbar").contains(e.target))setTimeout(()=>{if(FL_STALE&&!$("#flightbar").contains(document.activeElement))flRender()},0)});
+document.addEventListener("click",e=>{
+  const T=s=>e.target.closest(s);let b;
+  if(T("#fltoggle")){FL_OPEN=!FL_OPEN;flRender();return}
+  if(T("#fladd")){flAdd();return}
+  if(T("#flundo")){flUndo();return}
+  if((b=T("[data-flopen]"))){flOpen(b.dataset.flopen);return}
+  if((b=T("[data-fldup]"))){const f=flById(b.dataset.fldup);if(!f)return;const d=parseDT(f.start)||new Date();const n=new Date(d.getTime()+86400000);FL_DUP={id:f.id,start:dtLocal(n)};FL_OPEN=true;flRender();const i=$("#flDupStart");if(i)i.focus();return}
+  if((b=T("[data-fldupnow]"))){const f=flById(b.dataset.fldupnow),d=parseDT(f&&f.start),n=defaultStart();if(d&&d.getHours()*60+d.getMinutes()>n.getHours()*60+n.getMinutes())n.setHours(d.getHours(),d.getMinutes(),0,0);flDuplicate(f.id,dtLocal(n));return}
+  if(T("#fldupok")){const i=$("#flDupStart");if(FL_DUP&&i)flDuplicate(FL_DUP.id,i.value);return}
+  if(T("#fldupx")){FL_DUP=null;flRender();return}
+  if((b=T("[data-flrm]"))){flRemove(b.dataset.flrm);return}
+  if((b=T("[data-flrestore]"))){flRestore(b.dataset.flrestore,false);return}
+  if((b=T("[data-flpurge]"))){flPurge(b.dataset.flpurge);return}
+  if((b=T("[data-flview]"))){FL_VIEW=b.dataset.flview;flRender();return}
+});
+document.addEventListener("input",e=>{const id=e.target.id;
+  if(id==="flName"){const f=flActive();if(f){f.name=e.target.value.slice(0,80);f.updatedAt=new Date().toISOString();flSave();renderCard()}return}
+  if(id==="flAlt"){S.req.alt=e.target.value;render();return}
+  if(id==="flDupStart"&&FL_DUP){FL_DUP.start=e.target.value;return}});
+document.addEventListener("change",e=>{if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
+// Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
+function flInit(){
+  const had=flLoad();
+  if(had){const f=flActive()||groupFlights(FL.flights,new Date()).today[0]||FL.flights.find(x=>!x.archived);FL.activeId=f.id;flApply(f);flSave();return f.loc.src==="preset"}
+  const f=newFlight(Object.assign(flFromS(),{start:S.req.start||flNextStart(),loc:S.loc}),new Date());FL.flights.push(f);FL.activeId=f.id;S.req.start=f.start;flSave();return true;
+}
 $("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);
-loadProfile();acLoad();
+loadProfile();acLoad();drLoad();
+const FL_AUTO_GPS=flInit();
 $("#view-req").innerHTML=reqHTML();
 $("#pilotinfo").innerHTML=laancHTML();
 $("#view-res").innerHTML=resHTML();
@@ -1871,6 +2032,6 @@ loadSaved();
 preNavInit();mapInit();showTab();
 $("#gpsmsg").textContent=DEV_FIXED_LOCATION?"Showing "+PRESETS[0].name+". Press Use my GPS, tap the map, or type coordinates.":"";
 loadAll();
-if(!DEV_FIXED_LOCATION)useGps(true);
+if(!DEV_FIXED_LOCATION&&FL_AUTO_GPS)useGps(true); // a saved flight opens at its own place; GPS only on first use (or a flight still on the default preset)
 // Installable app: register the service worker (it never caches /api weather).
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});

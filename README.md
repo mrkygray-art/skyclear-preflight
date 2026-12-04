@@ -33,6 +33,10 @@ Built while studying for the FAA Part 107 remote pilot exam, to answer one quest
 - **Flight type:** the LAANC request asks Recreational (49 U.S.C. 44809) or Commercial (Part 107), remembered on the device. Recreational asks for the TRUST certificate, and an altitude above the grid ceiling is stopped (Further Coordination is for Part 107 pilots only).
 - **Pre-flight record summary:** under the record card (where authorization is needed), one paragraph for the AirHub Portal description box: flight type, purpose, drone, registration, Remote ID, day or night, max altitude, location ("near" a street you type, the searched address, or the town), GPS and pilot certificate, with a Copy button. Anything missing shows in [BRACKETS].
 
+## Multiple flights
+
+The flight bar at the top of every tab shows the open flight (name, date and time, GO / HOLD badge). Its Flights panel adds, duplicates (to a new date and time) and removes flights; removed flights go to an Archive with Undo and Restore, never a silent delete. Today, Week (by day) and Archive views give each flight its own status badge, marked STALE when its last check is over an hour old. Each flight keeps its own location, date and time, altitude, purpose, flight type (recreational or commercial), drone, checklist, LAANC number, status and weather snapshot. Pilot details are shared by all flights; the FAA registration and Remote ID are saved with each drone, so picking another drone brings its numbers with it. Everything stays on the device (`skyclear.flights.v1`, `skyclear.drones.v1`, each with a version number); flights never store certificate, registration or Remote ID numbers.
+
 ## Your aircraft vs the weather
 
 - **Aircraft picker** (Pilot & LAANC, Aircraft section): search, or pick manufacturer, then model, then configuration (parachutes, docks and guards change the limits). 43 profiles from `docs/SkyClear_Drone_Weather_Specs.xlsx`, each tagged **Manufacturer spec** with its source links. Anything not listed can be **added manually** from the flight manual (wind with a unit, gust if known, temperature range, IP rating, approved for rain); it is saved on the device and tagged **Pilot-entered**.
@@ -55,7 +59,7 @@ Between Pre-flight and Pilot & LAANC (Pre-flight's Weather section starts with a
 
 ## Resources tab
 
-Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, and California State Parks drone rules, plus a directory of official sources (LAANC apps, FAA UAS Facility Maps, DroneZone, Remote ID, TRUST, Chart Supplement, NWS, Flight Service), phone numbers (911, the FAA UAS Support Center, 1-800-WX-BRIEF) a short 14 CFR 107.49 preflight reference, and the Los Angeles Terminal Area Chart legend and tables (chart legend, intensive flight training areas, approach control and special use airspace, control tower frequencies) as thumbnails that open in a zoomable viewer, with the legend also written out as text.
+Quick links to FAA TFRs, FAA NOTAM Search, METARs for the 3 nearest stations, and California State Parks drone rules, plus a directory of official sources (LAANC apps, FAA UAS Facility Maps, DroneZone, Remote ID, TRUST, Chart Supplement, NWS, Flight Service), phone numbers (911, the FAA UAS Support Center, 1-800-WX-BRIEF) a short 14 CFR 107.49 preflight reference, and a guide to FAA Part 107 operational waivers: links to Aviation Safety Hub, the FAA filing guide and DroneZone, the four filing steps (plan at least 90 days ahead), the 12 rules a waiver can cover, and when LAANC Further Coordination is enough instead.
 
 ## Rules the app follows
 

@@ -335,12 +335,48 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .acwxsum{margin:0;font-size:14px;border-bottom:1px solid var(--line)}.acwxsum.warn b{color:var(--warn)}#sec-acwx .acv{font-family:var(--body);font-weight:400;font-size:14.5px;line-height:1.45}
 .acwxsrc{padding:10px 16px;font-size:12.5px;color:var(--muted)}.acwxsrc p{margin:0 0 4px}
 .acbtns{display:flex;gap:8px;padding:0 12px 12px}.acbtns #acfsave{border-color:var(--accent);color:var(--accent)}
+.drreuse{margin:8px 0 0;padding:8px 10px;border:1px dashed var(--accent);border-radius:6px;font-size:13px}.drreuse button{margin:4px 8px 4px 0;min-height:38px;padding:6px 12px;border:1px solid var(--accent);background:var(--panel);color:var(--accent);border-radius:6px;cursor:pointer;font-weight:600}.drreuse small{display:block;color:var(--muted)}.fn .ftype{color:var(--accent)}
+.wvintro{margin:0;padding:12px 16px 0}.wvgrid{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.wvcard{cursor:pointer;text-decoration:none;padding:12px 14px}.wvcard b{font-size:15px;color:var(--accent)}.wvcard small{font-size:13px;line-height:1.4}
+.wvsteps{padding-top:0}.wvsteps h3,.wvlaanc h3{margin-top:4px}.wvsteps ol{margin:0 0 10px;padding-left:22px}.wvsteps li{margin:0 0 8px}.wvplan{padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:6px}
+.wvrules .tb{margin:6px 0 8px}.wvrules td:first-child{white-space:nowrap;font-family:var(--mono);font-size:13px}.wvrules summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+@media(max-width:620px){.wvrules .tb,.wvrules tbody,.wvrules tr,.wvrules td{display:block;width:100%}.wvrules thead{display:none}.wvrules tr{padding:8px 0;border-top:1px solid var(--line)}.wvrules td{border:0!important;padding:1px 0!important}.wvrules td:first-child{width:auto!important}}
+/* Flights list */
+.flightbar{padding:2px 0 0}.fbar{display:flex}
+.ftog{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;cursor:pointer;text-align:left}
+.ftog:hover{filter:brightness(1.1)}.fico{color:var(--accent);font-size:18px}.fcur{display:flex;flex-direction:column;min-width:0;flex:1}.fcur b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fcur span{font-size:12.5px;color:var(--muted)}
+.fcount{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.fbdg{flex:none;font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.03em;padding:3px 8px;border-radius:999px;border:1px solid;white-space:nowrap}
+.fbdg.k-go{color:var(--go)}.fbdg.k-warn{color:var(--warn)}.fbdg.k-stop{color:var(--stop)}.fbdg.k-hold{color:var(--hold)}.fbdg.k-info{color:var(--accent)}.fbdg.k-none{color:var(--muted)}
+.fbdg.stale{color:var(--muted);border-style:dashed}
+.fpanel{margin:8px 0 4px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0f1d2a}
+.fedit{display:grid;grid-template-columns:2fr 1.3fr 1fr;gap:8px 10px;align-items:end}.fedit label,.fdup label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.fedit input,.fdup input{width:100%;min-height:40px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+.fnote{grid-column:1/-1;margin:2px 0 0;font-size:12.5px;color:var(--muted)}.fnote a,.fwarn a{color:var(--accent)}
+.fbtns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px}
+.fpanel button,.ftoast button,.fwarn button{min-height:40px;padding:7px 12px;border:1px solid var(--line);background:var(--panel);border-radius:6px;cursor:pointer;font-weight:600}
+.fpanel button.pri{background:var(--accent);border-color:var(--accent);color:#04202f}
+.fdup{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:0 0 10px;padding:10px;border:1px dashed var(--accent);border-radius:6px}.fdup>label{flex-basis:100%;margin:0}.fdup input{width:auto;flex:1 1 200px}.fdup small{flex-basis:100%;color:var(--muted)}
+.fviews{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:6px 0 6px}.fviews button{border:0!important;background:none!important;border-bottom:3px solid transparent!important;border-radius:0!important;color:var(--muted)}.fviews button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)!important}
+.flist{list-style:none;margin:0;padding:0}.frow{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.frow:first-child{border-top:0}
+.frow.on{background:rgba(76,195,255,.07);border-radius:6px}
+.fopen{flex:1;min-width:0;display:grid;grid-template-columns:150px minmax(0,1fr);gap:0 10px;text-align:left;border:0!important;background:none!important}
+.fopen .ft{font-family:var(--mono);font-size:12.5px}.fopen .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fopen .fn small{font-weight:400;color:var(--muted)}.fopen .fs{grid-column:2;font-size:12px;color:var(--muted)}
+.frow.arch{padding:8px 0}.frow.arch .ft{font-family:var(--mono);font-size:12.5px;width:150px}.frow.arch .fn{flex:1;font-weight:600}.frow.arch .fs{font-size:12px;color:var(--muted)}
+.facts{display:flex;gap:4px}.facts button{min-height:36px!important;padding:4px 9px!important;font-size:12.5px}
+.fday{margin:10px 0 2px;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.fempty{margin:6px 0;font-size:13px;color:var(--muted)}
+.fwarn{margin:6px 0 0;padding:6px 10px;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:13px}.fwarn button{margin-left:6px;min-height:34px}
+.ftoast{margin:6px 0 0;padding:6px 10px;border:1px solid var(--accent);border-radius:6px;font-size:13.5px}.ftoast button{margin-left:8px;min-height:34px;color:var(--accent)}
+@media(max-width:620px){.fedit{grid-template-columns:1fr 1fr}.fedit>div:first-child{grid-column:1/-1}.fcount{display:none}
+ .frow{flex-wrap:wrap}.fopen{grid-template-columns:1fr;flex-basis:100%}.fopen .fs{grid-column:1}.frow .fbdg{margin-left:4px}.facts{margin-left:auto}
+ .frow.arch .ft{width:auto}}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
     <div class="top"><div class="brand">Sky<span>Clear</span> <span style="color:var(--muted);font-weight:600;font-size:18px">Pre-Flight · SoCal</span></div><span class="badge" id="badge">Loading</span></div>
+    <div id="flightbar" class="flightbar"></div>
     <div class="locbar">
       <button class="pri" id="gps">Use my GPS</button>
       <div class="addrf"><label for="addr">Address or place</label><input id="addr" type="search" autocomplete="street-address" placeholder="Street address, city, or a place name" enterkeyhint="search"></div>

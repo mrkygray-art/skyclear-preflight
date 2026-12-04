@@ -412,6 +412,56 @@ function lightTxt(start,end,sunrise,sunset){
   const s=start.getTime(),e=end.getTime(),r=sunrise.getTime(),t=sunset.getTime();
   if(s>=r&&e<=t)return "Daytime";if(e<=r||s>=t)return "Night";if(s<r)return e<=t?"Night into daytime":"Night and daytime";return "Daytime into night";
 }
+/* ---- Flights list (Ky's "multiple flights" brief, 2026-12-03) ----
+   Saved in localStorage "skyclear.flights.v1" as {version:1, activeId, flights:[...]}. The pilot profile and the aircraft
+   list stay in their own keys. A flight never holds certificate numbers or other pilot identifiers. */
+const FLIGHTS_VERSION=1,FLIGHT_STALE_MIN=60;
+function flightId(){return "f-"+Date.now().toString(36)+Math.floor(Math.random()*1679616).toString(36).padStart(4,"0")}
+const FL_LOC_KEYS=["lat","lon","acc","alt","src","label","presetElev","pin","pinOk","fixAt","geoSrc"];
+function flightLoc(L){const o={};FL_LOC_KEYS.forEach(k=>{const v=L&&L[k];if(v!=null&&(typeof v==="number"?Number.isFinite(v):typeof v==="string"||typeof v==="boolean"))o[k]=v});return o}
+// Read the saved text. Unreadable or unknown versions are NOT used and must not be overwritten.
+function parseFlightStore(raw){
+  if(raw==null||raw==="")return {ok:true,data:null};
+  let o;try{o=JSON.parse(raw)}catch(e){return {ok:false,reason:"the saved flights could not be read"}}
+  if(!o||typeof o!=="object"||!Array.isArray(o.flights))return {ok:false,reason:"the saved flights are not in a known format"};
+  if(o.version!==FLIGHTS_VERSION)return {ok:false,reason:"the saved flights are from a different SkyClear version ("+String(o.version)+")"};
+  const flights=o.flights.filter(f=>f&&typeof f.id==="string"&&f.loc&&Number.isFinite(f.loc.lat)&&Number.isFinite(f.loc.lon));
+  if(flights.length!==o.flights.length)return {ok:false,reason:"some saved flights are damaged"};
+  return {ok:true,data:{version:FLIGHTS_VERSION,activeId:typeof o.activeId==="string"?o.activeId:null,flights}};
+}
+function newFlight(o,now){
+  const t=(now||new Date()).toISOString();
+  return {id:flightId(),createdAt:t,updatedAt:t,name:o.name||"",start:o.start||"",durH:o.durH!=null?String(o.durH):"1",durM:o.durM!=null?String(o.durM):"0",alt:o.alt!=null?String(o.alt):"",
+    ftype:o.ftype||"",purpose:o.purpose||"",purposeOther:o.purposeOther||"",near:o.near||"",loc:flightLoc(o.loc),acId:o.acId||"",model:o.model||"",manual:Object.assign({},o.manual||{}),
+    laanc:o.laanc||"",laancAlt:o.laancAlt||"",laancFrom:o.laancFrom||"",laancTo:o.laancTo||"",check:null,archived:false,archivedAt:null};
+}
+// Copy to a new date/time: same place, drone, altitude, purpose and name; the checklist, authorization and last check start fresh.
+function duplicateFlight(f,start,now){
+  return newFlight({name:f.name,start,durH:f.durH,durM:f.durM,alt:f.alt,ftype:f.ftype,purpose:f.purpose,purposeOther:f.purposeOther,near:f.near,loc:f.loc,acId:f.acId,model:f.model},now);
+}
+const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function flightDay(f){if(/^\d{4}-\d{2}-\d{2}/.test(f.start||""))return f.start.slice(0,10);const d=new Date(f.createdAt);return isNaN(d)?"":ymd(d)}
+function flightStale(check,now,maxMin){if(!check||!check.at)return true;const t=new Date(check.at).getTime();return !Number.isFinite(t)||(now.getTime()-t)>(maxMin||FLIGHT_STALE_MIN)*60000}
+// Today, the next 7 days (today first), earlier, later and archived. Each list sorted by planned start.
+function groupFlights(flights,now){
+  const by=(a,b)=>(a.start||a.createdAt||"").localeCompare(b.start||b.createdAt||"");
+  const live=flights.filter(f=>!f.archived).sort(by),today=ymd(now),days=[];
+  for(let i=0;i<7;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i);days.push({date:ymd(d),d,flights:live.filter(f=>flightDay(f)===ymd(d))})}
+  const last=days[6].date;
+  return {today:live.filter(f=>flightDay(f)===today),days,earlier:live.filter(f=>flightDay(f)<today),later:live.filter(f=>flightDay(f)>last),
+    archived:flights.filter(f=>f.archived).sort((a,b)=>(b.archivedAt||"").localeCompare(a.archivedAt||""))};
+}
+/* Registration and Remote ID per drone (Ky, 2026-12-03): {version:1, drones:{<aircraft id>:{reg,regExp,ridType,ridId,updatedAt}}}. */
+const DRONES_VERSION=1,DRONE_KEYS=["reg","regExp","ridType","ridId"];
+function parseDroneStore(raw){
+  if(raw==null||raw==="")return {ok:true,data:{version:DRONES_VERSION,drones:{}}};
+  let o;try{o=JSON.parse(raw)}catch(e){return {ok:false,reason:"saved drone details could not be read"}}
+  if(!o||o.version!==DRONES_VERSION||!o.drones||typeof o.drones!=="object"||Array.isArray(o.drones))return {ok:false,reason:"saved drone details are not in a known format"};
+  return {ok:true,data:{version:DRONES_VERSION,drones:o.drones}};
+}
+function droneDetails(src){const o={};DRONE_KEYS.forEach(k=>o[k]=String(src&&src[k]||""));return o}
+// Another drone's registration the pilot could reuse (recreational flyers use one number for all their recreational drones).
+function otherReg(drones,curId,names){for(const [id,d] of Object.entries(drones||{})){if(id!==curId&&d&&String(d.reg||"").trim())return {id,reg:d.reg,name:(names&&names(id))||id}}return null}
 /* Authorization coverage: GO only when the number, approved altitude and window all cover the flight. */
 function authState(a,plan,now){
   if(!a||String(a.num||"").trim().length<6)return {state:"none"};
@@ -679,4 +729,4 @@ function aircraftWx(p,srcs,opts){
   return {items,checked,unknown,triggered:triggered.length,worst:items.length?items[0].status:"unknown",summary};
 }
 
-if(typeof module!=="undefined")module.exports={PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
