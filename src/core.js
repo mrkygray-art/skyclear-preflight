@@ -313,9 +313,9 @@ function explainStatus(st){
 /* Tabs and hash routing (Pilot tab brief). "#pilot:laanc" = Pilot tab scrolled to a section.
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
 const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources",help:"help"};
-const HELP_SECTIONS=["flights","location","profile","devices","reading"]; // "How to use SkyClear" (#help:flights)
+const HELP_SECTIONS=["flights","location","area","profile","devices","reading"]; // "How to use SkyClear" (#help:flights)
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","guides"];
-const PRE_SECTIONS=["map","where","around","towers","weather","aircraft","airspace","altitude","chart"]; // Pre-flight section links (#preflight:weather)
+const PRE_SECTIONS=["map","area","where","around","towers","weather","aircraft","airspace","altitude","chart"]; // Pre-flight section links (#preflight:weather)
 function parseHash(h){
   h=String(h||"").replace(/^#/,"").toLowerCase();
   const [a,b]=h.split(":");
@@ -404,7 +404,7 @@ function airhubSummary(f){
   const loc=v(f.near,"Location");
   const gps=Number.isFinite(f.lat)&&Number.isFinite(f.lon)?f.lat.toFixed(5)+", "+f.lon.toFixed(5):(missing.push("GPS"),"[GPS]");
   const text=head+purTxt+drone+rid+". FLIGHT: "+light+", visual line of sight, "+alt+
-    ". LOCATION: within the area shown near "+loc+". GPS: "+gps+". PILOT: "+v(f.pilot,"Pilot name")+", CERT NUMBER: "+v(f.cert,"Cert number")+".";
+    ". LOCATION: within the area shown near "+loc+". GPS: "+gps+(f.area?". "+faAirhubText(f.area):"")+". PILOT: "+v(f.pilot,"Pilot name")+", CERT NUMBER: "+v(f.cert,"Cert number")+".";
   return {text,missing};
 }
 /* Day or night for a planned window, from that day's sunrise and sunset. */
@@ -434,11 +434,11 @@ function newFlight(o,now){
   const t=(now||new Date()).toISOString();
   return {id:flightId(),createdAt:t,updatedAt:t,name:o.name||"",start:o.start||"",durH:o.durH!=null?String(o.durH):"1",durM:o.durM!=null?String(o.durM):"0",alt:o.alt!=null?String(o.alt):"",
     ftype:o.ftype||"",purpose:o.purpose||"",purposeOther:o.purposeOther||"",near:o.near||"",loc:flightLoc(o.loc),acId:o.acId||"",model:o.model||"",manual:Object.assign({},o.manual||{}),
-    laanc:o.laanc||"",laancAlt:o.laancAlt||"",laancFrom:o.laancFrom||"",laancTo:o.laancTo||"",check:null,archived:false,archivedAt:null};
+    laanc:o.laanc||"",laancAlt:o.laancAlt||"",laancFrom:o.laancFrom||"",laancTo:o.laancTo||"",check:null,archived:false,archivedAt:null,area:o.area?faParse(JSON.parse(JSON.stringify(o.area))):null};
 }
 // Copy to a new date/time: same place, drone, altitude, purpose and name; the checklist, authorization and last check start fresh.
 function duplicateFlight(f,start,now){
-  return newFlight({name:f.name,start,durH:f.durH,durM:f.durM,alt:f.alt,ftype:f.ftype,purpose:f.purpose,purposeOther:f.purposeOther,near:f.near,loc:f.loc,acId:f.acId,model:f.model},now);
+  return newFlight({name:f.name,start,durH:f.durH,durM:f.durM,alt:f.alt,ftype:f.ftype,purpose:f.purpose,purposeOther:f.purposeOther,near:f.near,loc:f.loc,acId:f.acId,model:f.model,area:f.area?Object.assign({},f.area,{id:faId()}):null},now);
 }
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 function flightDay(f){if(/^\d{4}-\d{2}-\d{2}/.test(f.start||""))return f.start.slice(0,10);const d=new Date(f.createdAt);return isNaN(d)?"":ymd(d)}
@@ -820,4 +820,126 @@ function aircraftWx(p,srcs,opts){
   return {items,checked,unknown,triggered:triggered.length,worst:items.length?items[0].status:"unknown",summary};
 }
 
-if(typeof module!=="undefined")module.exports={XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+/* ---- Flight area (Ky's brief "Draw flight area", 2026-12-05) ----
+   Saved on each flight as flight.area = {version, id, type, verts:[[lat,lon],...] | center:{lat,lon}+radiusM, createdAt, updatedAt}.
+   Geometry: distances use the haversine great-circle formula (Earth radius 6,371,008.8 m); areas, corners and overlap tests use a
+   local flat projection centered on the area (east and north in meters, x scaled by cos(latitude)). For areas a few miles
+   across the error is far below 0.1%. Area checks are advice only: they never change the go / no-go status. */
+const FA_VERSION=1,FA_TYPES=["circle","square","rectangle","octagon","polygon"],FA_R=6371008.8,FA_FT=0.3048,FA_ACRE_M2=4046.8564224,FA_SQFT_M2=0.09290304;
+const FA_WARN_ACRES=640,FA_WARN_MI=1,FA_CIRCLE_PTS=32;
+const faRad=d=>d*Math.PI/180;
+function faDistM(a,b){const dLat=faRad(b[0]-a[0]),dLon=faRad(b[1]-a[1]),s=Math.sin(dLat/2)**2+Math.cos(faRad(a[0]))*Math.cos(faRad(b[0]))*Math.sin(dLon/2)**2;return 2*FA_R*Math.asin(Math.min(1,Math.sqrt(s)))}
+function faProj(lat0,lon0){const k=Math.cos(faRad(lat0)),m=Math.PI/180*FA_R;return {fwd:(lat,lon)=>[(lon-lon0)*m*k,(lat-lat0)*m],inv:(x,y)=>[lat0+y/m,lon0+x/(m*k)]}}
+function faId(){return "a-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8)}
+function faMean(v){let a=0,b=0;v.forEach(p=>{a+=p[0];b+=p[1]});return [a/v.length,b/v.length]}
+// Destination point from a start, a distance (m) and a bearing (deg), on the sphere.
+function faDest(lat,lon,distM,brgDeg){const d=distM/FA_R,t=faRad(brgDeg),p1=faRad(lat),l1=faRad(lon);
+  const p2=Math.asin(Math.sin(p1)*Math.cos(d)+Math.cos(p1)*Math.sin(d)*Math.cos(t)),l2=l1+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(p1),Math.cos(d)-Math.sin(p1)*Math.sin(p2));
+  return [p2*180/Math.PI,((l2*180/Math.PI+540)%360)-180]}
+function faCirclePts(c,radiusM,n){n=n||FA_CIRCLE_PTS;const out=[];for(let i=0;i<n;i++)out.push(faDest(c.lat,c.lon,radiusM,i*360/n));return out}
+// Regular shapes from a center and a center-to-corner distance (m); rot = degrees clockwise from north.
+function faRegular(c,distM,sides,rot){const out=[],off=sides===4?45:180/sides;for(let i=0;i<sides;i++)out.push(faDest(c.lat,c.lon,distM,off+(rot||0)+i*360/sides));return out}
+// Rectangle from two opposite corners, sides north-south and east-west.
+function faRectangle(a,b){const P=faProj((a[0]+b[0])/2,(a[1]+b[1])/2),A=P.fwd(a[0],a[1]),B=P.fwd(b[0],b[1]);
+  return [P.inv(Math.min(A[0],B[0]),Math.max(A[1],B[1])),P.inv(Math.max(A[0],B[0]),Math.max(A[1],B[1])),P.inv(Math.max(A[0],B[0]),Math.min(A[1],B[1])),P.inv(Math.min(A[0],B[0]),Math.min(A[1],B[1]))]}
+function faRotate(verts,deg,center){const c=center||faMean(verts),P=faProj(c[0],c[1]),t=-faRad(deg),co=Math.cos(t),si=Math.sin(t);
+  return verts.map(v=>{const [x,y]=P.fwd(v[0],v[1]);return P.inv(x*co-y*si,x*si+y*co)})}
+function faMove(verts,dLat,dLon){return verts.map(v=>[v[0]+dLat,v[1]+dLon])}
+// The boundary as [lat,lon] points (circle -> 32-point polygon). Not closed.
+function faRing(area){if(!area)return [];if(area.type==="circle")return faCirclePts(area.center,area.radiusM);return (area.verts||[]).map(v=>[v[0],v[1]])}
+function faCenter(area){if(!area)return null;if(area.type==="circle")return [area.center.lat,area.center.lon];
+  const v=area.verts||[];if(v.length<3)return v.length?faMean(v):null;
+  const c0=faMean(v),P=faProj(c0[0],c0[1]),q=v.map(p=>P.fwd(p[0],p[1]));let A=0,cx=0,cy=0;
+  for(let i=0;i<q.length;i++){const [x1,y1]=q[i],[x2,y2]=q[(i+1)%q.length],f=x1*y2-x2*y1;A+=f;cx+=(x1+x2)*f;cy+=(y1+y2)*f}
+  if(Math.abs(A)<1e-9)return c0;return P.inv(cx/(3*A),cy/(3*A))}
+function faSegX(p1,p2,p3,p4){const d=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+  const d1=d(p3,p4,p1),d2=d(p3,p4,p2),d3=d(p1,p2,p3),d4=d(p1,p2,p4);
+  if(((d1>0&&d2<0)||(d1<0&&d2>0))&&((d3>0&&d4<0)||(d3<0&&d4>0)))return true;
+  const on=(a,b,c)=>Math.min(a[0],b[0])<=c[0]+1e-9&&c[0]<=Math.max(a[0],b[0])+1e-9&&Math.min(a[1],b[1])<=c[1]+1e-9&&c[1]<=Math.max(a[1],b[1])+1e-9;
+  return (Math.abs(d1)<1e-9&&on(p3,p4,p1))||(Math.abs(d2)<1e-9&&on(p3,p4,p2))||(Math.abs(d3)<1e-9&&on(p1,p2,p3))||(Math.abs(d4)<1e-9&&on(p1,p2,p4))}
+function faSelfIntersects(verts){const n=verts.length;if(n<4)return false;const c=faMean(verts),P=faProj(c[0],c[1]),q=verts.map(v=>P.fwd(v[0],v[1]));
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){if(j===i+1||(i===0&&j===n-1))continue;if(faSegX(q[i],q[(i+1)%n],q[j],q[(j+1)%n]))return true}return false}
+function faValidate(area){
+  if(!area)return {ok:false,errors:["No flight area drawn."]};const e=[];
+  if(!FA_TYPES.includes(area.type))e.push("Unknown shape.");
+  if(area.type==="circle"){const c=area.center;if(!c||!Number.isFinite(c.lat)||!Number.isFinite(c.lon))e.push("The circle has no center.");if(!(area.radiusM>0))e.push("The circle needs a radius above 0 ft.")}
+  else{const v=area.verts||[];if(v.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])))e.push("A corner has a bad coordinate.");
+    else if(v.length<3)e.push("The area needs at least 3 corners.");else if(faSelfIntersects(v))e.push("The edges cross each other. Move a corner so the outline doesn't cross itself.")}
+  return {ok:!e.length,errors:e}}
+function faMetrics(area){
+  if(!area)return null;const ring=faRing(area),c=faCenter(area);if(!c||ring.length<3)return {ring,center:c,areaM2:0,acres:0,sqft:0,perimM:0,perimFt:0,corners:ring.length,radiusFt:null};
+  let areaM2,perimM;
+  if(area.type==="circle"){areaM2=Math.PI*area.radiusM**2;perimM=2*Math.PI*area.radiusM}
+  else{const P=faProj(c[0],c[1]),q=ring.map(v=>P.fwd(v[0],v[1]));let A=0;for(let i=0;i<q.length;i++){const a=q[i],b=q[(i+1)%q.length];A+=a[0]*b[1]-b[0]*a[1]}areaM2=Math.abs(A)/2;
+    perimM=0;for(let i=0;i<ring.length;i++)perimM+=faDistM(ring[i],ring[(i+1)%ring.length])}
+  return {ring,center:c,areaM2,acres:areaM2/FA_ACRE_M2,sqft:areaM2/FA_SQFT_M2,perimM,perimFt:perimM/FA_FT,corners:area.type==="circle"?0:ring.length,radiusFt:area.type==="circle"?area.radiusM/FA_FT:null}}
+function faPtInRing(q,x,y){let ins=false;for(let i=0,j=q.length-1;i<q.length;j=i++){const [xi,yi]=q[i],[xj,yj]=q[j];if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))ins=!ins}return ins}
+function faContains(area,lat,lon){if(!area)return false;if(area.type==="circle")return faDistM([area.center.lat,area.center.lon],[lat,lon])<=area.radiusM;
+  const v=area.verts||[];if(v.length<3)return false;const P=faProj(lat,lon);return faPtInRing(v.map(p=>P.fwd(p[0],p[1])),0,0)}
+// Do two outlines ([lat,lon] rings) overlap? Projected around the first one's center.
+function faRingsOverlap(a,b){if(a.length<3||b.length<3)return false;const c=faMean(a),P=faProj(c[0],c[1]),A=a.map(v=>P.fwd(v[0],v[1])),B=b.map(v=>P.fwd(v[0],v[1]));
+  if(A.some(p=>faPtInRing(B,p[0],p[1]))||B.some(p=>faPtInRing(A,p[0],p[1])))return true;
+  for(let i=0;i<A.length;i++)for(let j=0;j<B.length;j++)if(faSegX(A[i],A[(i+1)%A.length],B[j],B[(j+1)%B.length]))return true;return false}
+// Grid squares (1/cell degree, keys "x,y" like the saved FAA data) that the area touches.
+function faCells(area,cell){cell=cell||120;const ring=faRing(area);if(ring.length<3)return [];
+  let s=90,n=-90,w=180,e=-180;ring.forEach(v=>{s=Math.min(s,v[0]);n=Math.max(n,v[0]);w=Math.min(w,v[1]);e=Math.max(e,v[1])});
+  const out=[];for(let x=Math.floor(w*cell);x<=Math.floor(e*cell);x++)for(let y=Math.floor(s*cell);y<=Math.floor(n*cell);y++){
+    if(out.length>=2500)return out;const sq=[[y/cell,x/cell],[(y+1)/cell,x/cell],[(y+1)/cell,(x+1)/cell],[y/cell,(x+1)/cell]];if(faRingsOverlap(ring,sq))out.push(x+","+y)}
+  return out}
+// The farthest point of the area from a spot, in meters.
+function faFarthestM(area,lat,lon){const r=faRing(area);return r.reduce((m,v)=>Math.max(m,faDistM([lat,lon],v)),0)}
+// Size warning: over 640 acres, or any part over 1 mile from the launch point.
+function faWarnings(area,launch){const m=faMetrics(area),w=[];if(!m||!m.areaM2)return w;
+  if(m.acres>FA_WARN_ACRES)w.push("This area is "+Math.round(m.acres).toLocaleString()+" acres, more than one square mile ("+FA_WARN_ACRES+" acres). That is unusually large for a small drone: you need to keep it in sight the whole time.");
+  if(launch){const far=faFarthestM(area,launch.lat,launch.lon)/1609.344;if(far>FA_WARN_MI)w.push("Part of the area is "+far.toFixed(1)+" mi from the launch point. Beyond about "+FA_WARN_MI+" mi it is hard to keep a small drone in sight.")}
+  return w}
+/* The three area checks (advice only). inp = {tfrs:[{name,ring:[[lat,lon]..],active}], tfrState, tfrRadiusMi, cellCeil:fn(key)->{k:"ok",ceil}|{k:"nogrid"}|{k:"outside"},
+   gridSource, controlled, obstacles:[{lat,lon,agl,type}], obsState, obsRadiusMi, launch:{lat,lon}}. Returns {list:[{id,k:"ok"|"note"|"unk",title,txt}], suggestFt}. */
+function faChecks(area,inp){
+  const out=[],v=faValidate(area);if(!v.ok)return {list:[],suggestFt:null};
+  const ring=faRing(area),L=inp.launch,far=L?faFarthestM(area,L.lat,L.lon)/1609.344:0;
+  // TFRs
+  if(inp.tfrState!=="live")out.push({id:"tfr",k:"unk",title:"TFRs",txt:"Not checked: the FAA TFR list isn't loaded."});
+  else{const hits=(inp.tfrs||[]).filter(t=>t.ring&&t.ring.length>2&&faRingsOverlap(ring,t.ring)),beyond=inp.tfrRadiusMi&&far>inp.tfrRadiusMi;
+    if(hits.length){const names=[...new Set(hits.map(t=>t.name+(t.active===false?" (not active during your flight)":"")))];out.push({id:"tfr",k:"note",title:"TFRs",txt:"The area overlaps "+(names.length===1?"a TFR: ":names.length+" TFRs: ")+names.join("; ")+"."})}
+    else out.push({id:"tfr",k:beyond?"unk":"ok",title:"TFRs",txt:"No TFR overlaps the area."+(beyond?" Only checked within "+inp.tfrRadiusMi+" mi of the launch point; part of the area is beyond that.":"")})}
+  // Ceiling grid
+  let suggestFt=null;const cells=faCells(area,120);
+  if(!inp.cellCeil)out.push({id:"ceil",k:"unk",title:"Lowest LAANC ceiling",txt:"Not checked: the saved FAA ceiling grid isn't loaded."});
+  else{const vals=[],none=[],outside=[];cells.forEach(k=>{const r=inp.cellCeil(k);if(!r||r.k==="outside")outside.push(k);else if(r.k==="ok")vals.push(r.ceil);else none.push(k)});
+    const src=inp.gridSource?" Source: "+inp.gridSource+".":"";
+    if(!vals.length&&!none.length)out.push({id:"ceil",k:"unk",title:"Lowest LAANC ceiling",txt:"Not checked: the area is outside SkyClear's saved FAA grid."});
+    else if(!vals.length){suggestFt=inp.controlled?null:400;out.push({id:"ceil",k:inp.controlled?"note":"ok",title:"Lowest LAANC ceiling",txt:inp.controlled?"No LAANC grid squares under the area, but the launch point is in controlled airspace: LAANC can't approve it automatically. Check the FAA UAS Facility Map.":"No LAANC grid under the area (outside the airport grids), so the Part 107 limit of 400 ft AGL applies."+src})}
+    else{const lo=Math.min(...vals),hi=Math.max(...vals);suggestFt=Math.max(0,Math.min(400,lo));
+      const parts=[cells.length+" grid square"+(cells.length===1?"":"s")+" touched"+(hi!==lo?", ceilings "+lo+" to "+hi+" ft":", all "+lo+" ft")];
+      if(none.length)parts.push(none.length+" with no grid");if(outside.length)parts.push(outside.length+" outside the saved data");
+      out.push({id:"ceil",k:lo<=0?"note":"ok",title:"Lowest LAANC ceiling",ft:lo,txt:(lo<=0?"0 ft: part of the area has no automatic LAANC (further coordination needed). ":"Up to "+lo+" ft AGL for the whole area. ")+parts.join(", ")+"."+src})}}
+  // Obstacles
+  if(inp.obsState!=="live")out.push({id:"obs",k:"unk",title:"Obstacles",txt:inp.obsState==="outside"?"Not checked: outside SkyClear's obstacle data.":"Not checked: the FAA obstacle file isn't loaded."});
+  else{const ins=(inp.obstacles||[]).filter(o=>faContains(area,o.lat,o.lon)),beyond=inp.obsRadiusMi&&far>inp.obsRadiusMi,lim=beyond?" Only checked within "+inp.obsRadiusMi+" mi of the launch point.":"";
+    if(!ins.length)out.push({id:"obs",k:beyond?"unk":"ok",title:"Obstacles",txt:"None in the FAA obstacle file inside the area."+lim});
+    else{const t=ins.reduce((a,o)=>o.agl>a.agl?o:a,ins[0]);out.push({id:"obs",k:"note",title:"Obstacles",count:ins.length,tallest:t.agl,txt:ins.length+" inside the area; the tallest is a "+t.agl+" ft AGL "+String(t.type||"obstacle").toLowerCase()+"."+lim})}}
+  return {list:out,suggestFt}}
+function faGeoJSON(area,props){const ring=faRing(area).map(v=>[+v[1].toFixed(7),+v[0].toFixed(7)]);if(ring.length)ring.push(ring[0].slice());
+  const c=faCenter(area);return {type:"Feature",properties:Object.assign({app:"SkyClear",shape:area.type,center:c?[+c[1].toFixed(7),+c[0].toFixed(7)]:null},area.type==="circle"?{radius_ft:Math.round(area.radiusM/FA_FT)}:{},props||{}),geometry:{type:"Polygon",coordinates:[ring]}}}
+function faShapeName(t){return {circle:"Circle",square:"Square",rectangle:"Rectangle",octagon:"Octagon",polygon:"Polygon"}[t]||"Area"}
+function faFmtArea(m){return m.acres>=10?Math.round(m.acres).toLocaleString()+" acres":m.acres.toFixed(2)+" acres"}
+function faFmtLen(ft){return ft>=5280?(ft/5280).toFixed(2)+" mi":Math.round(ft).toLocaleString()+" ft"}
+function faCoordsText(area){const m=faMetrics(area);if(!m||!m.center)return "";const c=m.center,L=[];
+  L.push("SkyClear flight area: "+faShapeName(area.type)+(area.type==="circle"?", radius "+Math.round(m.radiusFt).toLocaleString()+" ft":", "+m.corners+" corners"));
+  L.push("Center: "+c[0].toFixed(6)+", "+c[1].toFixed(6));L.push("Area: "+faFmtArea(m)+" ("+Math.round(m.sqft).toLocaleString()+" sq ft), perimeter "+faFmtLen(m.perimFt));
+  L.push(area.type==="circle"?"Boundary ("+m.ring.length+" points):":"Corners:");m.ring.forEach((v,i)=>L.push((i+1)+". "+v[0].toFixed(6)+", "+v[1].toFixed(6)));return L.join("\n")}
+// The flight area as one sentence for the Pre-flight record summary (no line breaks): circle = center + radius, other shapes = every corner.
+function faAirhubText(area){if(!area||!faValidate(area).ok)return "";const m=faMetrics(area);if(!m||!m.center)return "";const p=v=>v[0].toFixed(6)+", "+v[1].toFixed(6);
+  const size=faFmtArea(m)+", perimeter "+faFmtLen(m.perimFt);
+  return area.type==="circle"?"FLIGHT AREA: circle, radius "+Math.round(m.radiusFt).toLocaleString("en-US")+" ft ("+size+"), center "+p(m.center)
+   :"FLIGHT AREA: "+faShapeName(area.type).toLowerCase()+", "+m.corners+" corners ("+size+"), corners "+m.ring.map(p).join("; ")}
+function faSummary(area){const m=faMetrics(area);if(!m||!m.center)return "";return faShapeName(area.type)+(area.type==="circle"?", radius "+Math.round(m.radiusFt).toLocaleString()+" ft":", "+m.corners+" corners")+", "+faFmtArea(m)+", center "+m.center[0].toFixed(5)+", "+m.center[1].toFixed(5)}
+// Clean an area read from storage; anything malformed is dropped (null), never thrown.
+function faParse(a){if(!a||typeof a!=="object"||a.version!==FA_VERSION||!FA_TYPES.includes(a.type))return null;
+  const now=new Date().toISOString(),base={version:FA_VERSION,id:typeof a.id==="string"?a.id:faId(),type:a.type,createdAt:a.createdAt||now,updatedAt:a.updatedAt||a.createdAt||now};
+  if(a.type==="circle"){const c=a.center;if(!c||!Number.isFinite(c.lat)||!Number.isFinite(c.lon)||!(a.radiusM>0))return null;return Object.assign(base,{center:{lat:c.lat,lon:c.lon},radiusM:+a.radiusM})}
+  if(!Array.isArray(a.verts)||a.verts.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])))return null;
+  return Object.assign(base,{verts:a.verts.map(p=>[+p[0],+p[1]])})}
+function faNew(type,geo,now){const t=(now||new Date()).toISOString();return faParse(Object.assign({version:FA_VERSION,id:faId(),type,createdAt:t,updatedAt:t},geo))}
+if(typeof module!=="undefined")module.exports={FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

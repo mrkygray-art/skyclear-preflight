@@ -1,8 +1,8 @@
 /* ---- "How to use SkyClear" help page (Ky's Task 2, 2026-12-04) ----
-   Opened from the "?" button next to the status chip (every tab), route #help, sections #help:flights|location|profile|devices|reading.
+   Opened from the "?" button next to the status chip (every tab), route #help, sections #help:flights|location|area|profile|devices|reading.
    Static text + real screenshots in /help/*.webp with numbered callouts. Callout positions come from HELP_SPOTS
    (src/data/help_spots.json, written by the screenshot script tmp/skyclear-check/helpshots.js). Re-shoot when the screens change. */
-const HELP_NAV=[["flights","Add flights"],["location","GPS or manual entry"],["profile","Pilot & aircraft info"],["devices","Move or back up your details"],["reading","Read Pre-flight & Weather"]];
+const HELP_NAV=[["flights","Add flights"],["location","GPS or manual entry"],["area","Draw your flight area"],["profile","Pilot & aircraft info"],["devices","Move or back up your details"],["reading","Read Pre-flight & Weather"]];
 let HELP_FROM="#preflight";
 function helpFig(name,alt,items){
   const s=(typeof HELP_SPOTS!=="undefined"&&HELP_SPOTS[name])||{w:390,h:600,spots:[]};
@@ -13,7 +13,7 @@ const helpBox=(k,t,d)=>`<div class="hstat b-${k}"><b>${t}</b><span>${d}</span></
 function helpHTML(){
   return `<div class="help">
   <div class="hhead"><button type="button" class="hback" id="helpback">← Back</button><h1 id="helptitle">How to use SkyClear</h1>
-   <p class="hlead">Five short guides. Tap one to jump there.</p>
+   <p class="hlead">Six short guides. Tap one to jump there.</p>
    <nav class="hchips" aria-label="Help sections">${HELP_NAV.map(([k,l],i)=>`<a href="#help:${k}" data-help="${k}"><span class="hnum">${i+1}</span>${esc(l)}</a>`).join("")}</nav></div>
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
@@ -41,10 +41,30 @@ function helpHTML(){
     "<b>Drop pin.</b> Tap it, tap the map where you'll launch, then tap <b>Confirm pin</b>.",
     "<b>TFRs</b> switches the flight restriction areas on and off.",
     "<b>Obstacles</b> switches the towers and buildings on and off.",
-    "<b>The map.</b> Pinch or use + / − to zoom. Tap your pin or a TFR for details."])}
+    "<b>The map.</b> Pinch or use + / − to zoom. Tap your pin or a TFR for details. <b>Draw flight area</b> is explained in <a href=\"#help:area\" data-help=\"area\">guide 3</a>."])}
   </section>
 
-  <section class="hsec" id="help-profile" aria-labelledby="hh-profile"><h2 id="hh-profile"><span class="hnum">3</span>Add your pilot and aircraft info</h2>
+  <section class="hsec" id="help-area" aria-labelledby="hh-area"><h2 id="hh-area"><span class="hnum">3</span>Draw your flight area</h2>
+   <p class="hsum">Show <b>where the drone will fly</b>, not just where you launch. SkyClear measures the area, lists its corners, and checks it against TFRs, the LAANC ceiling grid and FAA obstacles. <b>Optional</b>: skip it and everything works as before.</p>
+   ${helpFig("areadraw","Drawing a flight area on the map",[
+    "<b>Draw flight area</b> above the map opens the drawing tools. Tap <b>Done drawing</b> when you're finished.",
+    "<b>Pick a shape.</b> Circle, Square, Rectangle or Octagon: press on the map and drag outward. Polygon: tap each corner, then tap the first corner (or <b>Finish shape</b>) to close it. <b>Undo</b> steps back; <b>Clear</b> removes the area.",
+    "<b>Corners.</b> Drag one to move it. Tap one to delete it (an area needs at least 3).",
+    "<b>+ dots</b> sit halfway along each side. Tap one to add a corner there.",
+    "<b>✥ Move</b> drags the whole area.",
+    "<b>↻ Turn</b> rotates it around its center."])}
+   <p class="htip">Have exact numbers? Open <b>Type coordinates instead</b> under the shape buttons: a circle's center and radius in feet, or one corner per line as latitude, longitude. A shape whose sides cross each other can't be used; SkyClear says so in red.</p>
+   ${helpFig("areainfo","The Flight area section on Pre-flight",[
+    "<b>The numbers.</b> Shape, center, corner count, size in acres and square feet, and the distance around it. An amber note appears if the area is over 640 acres or reaches more than a mile from your launch point: hard to keep a small drone in sight.",
+    "<b>Area checks.</b> Any TFR that overlaps the area, the lowest LAANC ceiling anywhere inside it, and FAA obstacles inside it.",
+    "<b>Suggested maximum altitude.</b> The lowest ceiling the area touches, so the whole flight stays under it.",
+    "<b>Buttons.</b> <b>Copy coordinates</b> as text; <b>Export GeoJSON</b> for other mapping apps; <b>Use in LAANC request</b> fills in the request on Pilot &amp; LAANC (it <b>never sends anything</b>: you still file it with your LAANC app).",
+    "<b>Corners.</b> Every corner to 6 decimal places. A circle also lists 32 points around its edge."])}
+   <div class="hpair"><div class="hcard"><h3>Advice only</h3><p>The area checks never change the go / no-go status. That still comes from your launch point.</p></div>
+    <div class="hcard"><h3>Saved with the flight</h3><p>Each flight keeps its own area, on this device only. It shows on the pre-flight record and is copied when you duplicate a flight.</p></div></div>
+  </section>
+
+  <section class="hsec" id="help-profile" aria-labelledby="hh-profile"><h2 id="hh-profile"><span class="hnum">4</span>Add your pilot and aircraft info</h2>
    <p class="hsum">Fill it in <b>once</b> on the <a href="#pilot" data-tab="pilot">Pilot &amp; LAANC</a> tab. It's saved <b>on this device only</b>: never sent to a server, no account.</p>
    ${helpFig("pilot","The Pilot & LAANC tab",[
     "<b>Pilot.</b> Name, certificate number (Part 107 or TRUST), certificate issued and last recurrent training dates, phone, email (optional). They go into your pre-flight record and LAANC request.",
@@ -54,7 +74,7 @@ function helpHTML(){
    <p class="htip">Using SkyClear on a phone <b>and</b> a computer? The buttons above the Pilot section copy your details across. See <a href="#help:devices" data-help="devices">Move or back up your details</a>.</p>
   </section>
 
-  <section class="hsec" id="help-devices" aria-labelledby="hh-devices"><h2 id="hh-devices"><span class="hnum">4</span>Move or back up your details</h2>
+  <section class="hsec" id="help-devices" aria-labelledby="hh-devices"><h2 id="hh-devices"><span class="hnum">5</span>Move or back up your details</h2>
    <p class="hsum">Each phone, computer and installed app keeps <b>its own copy</b> of your details. They don't sync. Use these buttons to copy your details from one to another, or to keep a backup.</p>
    <div class="hcard hwhat"><p><b>What moves:</b> pilot details, each drone's registration and Remote ID, and aircraft you added by hand.</p><p><b>What doesn't:</b> flights, checklists and LAANC requests. Plan those on the device you'll fly with.</p></div>
    ${helpFig("devices","The four buttons above the Pilot section",[
@@ -76,7 +96,7 @@ function helpHTML(){
     <div class="hcard"><h3>Keep it private</h3><p>The code and the file hold your name, certificate, phone, email and drone numbers. Don't post a screenshot of the code, and don't email or share the file. Your details never go to a SkyClear server.</p></div></div>
   </section>
 
-  <section class="hsec" id="help-reading" aria-labelledby="hh-reading"><h2 id="hh-reading"><span class="hnum">5</span>Read the Pre-flight and Weather tabs</h2>
+  <section class="hsec" id="help-reading" aria-labelledby="hh-reading"><h2 id="hh-reading"><span class="hnum">6</span>Read the Pre-flight and Weather tabs</h2>
    <h3 class="hsub">The status</h3>
    <div class="hstats">
     ${helpBox("go","Go","Every check passed and you confirmed every checklist item.")}

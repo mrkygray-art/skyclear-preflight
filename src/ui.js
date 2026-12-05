@@ -38,7 +38,7 @@ const tfmt=d=>d?d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):"n/a
 
 const S={
   loc:{lat:PRESETS[0].lat,lon:PRESETS[0].lon,acc:null,alt:null,src:"preset",label:PRESETS[0].name,presetElev:PRESETS[0].elev},
-  radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:"",near:""},ftype:"",pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
+  area:null,radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:"",near:""},ftype:"",pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
   scanAt:new Date(),scanId:newId(),
   gps:{state:"idle",msg:""},
   wx:{mode:"loading",at:null,stations:[],metar:{},taf:{},err:""},
@@ -458,7 +458,7 @@ function render(){
   $("#badge").textContent=S.wx.mode==="live"?"Live weather":S.wx.mode==="loading"?"Loading":"Preview · sample weather";
   $("#badge").className="badge "+(S.wx.mode==="live"?"ok":"");
   // Page order matches the section links (PRE_NAV): one Weather section (summary card + checks), then the aircraft section.
-  let html=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D);
+  let html=(typeof faSectionHTML==="function"?faSectionHTML():"")+wherePanel(D)+aroundPanel(D)+facilitiesPanel(D);
   const GID={Weather:"sec-weather",Airspace:"sec-airspace",Altitude:"sec-altitude",Location:"sec-chart"};
   ["Weather","Airspace","Altitude","Location"].forEach(g=>{
     const rows=C.filter(c=>c.group===g);if(!rows.length)return;
@@ -499,7 +499,7 @@ function ahAutoNear(){const L=S.loc;if(L.src==="address"&&L.label){const n=nearF
 function ahData(){
   const L=S.loc,CS=ceilState(LAST.controlled),pl=reqPlan(CS),end=new Date(pl.start.getTime()+pl.durMin*60000),sun=sunTimes(L.lat,L.lon,pl.start);
   return airhubSummary({ftype:S.ftype,purpose:pl.purpose,model:S.model,reg:S.reg,ridType:S.ridType,ridId:S.ridId,light:lightTxt(pl.start,end,sun.sunrise,sun.sunset),
-    alt:pl.alt,near:String(S.req.near||"").trim()||ahAutoNear(),lat:L.lat,lon:L.lon,pilot:S.pilot,cert:S.cert});
+    alt:pl.alt,near:String(S.req.near||"").trim()||ahAutoNear(),lat:L.lat,lon:L.lon,pilot:S.pilot,cert:S.cert,area:S.area});
 }
 function ahHTML(){
   if(!LAST.controlled)return "";const a=ahData();
@@ -533,12 +533,12 @@ function renderCard(){
    ${LAST.controlled?`<dt>LAANC request</dt><dd>${esc((()=>{const CS=ceilState(LAST.controlled),pl=reqPlan(CS);return (S.ftype?(S.ftype==="recreational"?"Recreational":"Commercial (Part 107)")+" · ":"")+fmtTimeLocal(pl.start)+" · "+Math.floor(pl.durMin/60)+" h "+pl.durMin%60+" min · "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?" · "+pl.purpose:"")})())}</dd>`:""}
    <dt>Weather</dt><dd>${W&&W.m?esc(W.st.icao)+" "+W.m.cat+(sample?" (sample)":""):"n/a"}</dd>
    <dt>Data times</dt><dd class="dtimes">${srcTimes(W).map(x=>esc(x[0])+": "+esc(x[1])).join("<br>")}</dd>
-   <dt>Pilot checks</dt><dd>${done} of ${MANUAL_IDS.length} confirmed</dd></dl>
+   ${S.area&&faValidate(S.area).ok?`<dt>Flight area</dt><dd>${esc(faSummary(S.area))} · perimeter ${esc(faFmtLen(faMetrics(S.area).perimFt))}</dd>`:""}<dt>Pilot checks</dt><dd>${done} of ${MANUAL_IDS.length} confirmed</dd></dl>
   <table aria-label="Check results">${rows}</table>
   <div class="foot"><div class="qr">QR to verify page in live build</div><div class="hash"><small>Record fingerprint (SHA-256)</small><span id="hash">…</span><small style="margin-top:4px">Any change to the record changes this code.</small></div></div>
   <div class="actions"><button id="copy">Copy record text</button></div><div class="copybox" id="copybox"></div>
   <div class="legal">Pilot self-certified record. It is not an FAA authorization or approval. The remote pilot in command stays responsible for compliance with 14 CFR Part 107 and for confirming every source before flight.</div>${ahHTML()}`;
-  const rec={id:S.scanId,scanned:t.toISOString(),status:ov.t,pilot:S.pilot||null,cert:S.cert||null,reg:S.reg||null,regExp:S.regExp||null,model:S.model||null,ridType:S.ridType||null,ridId:S.ridId||null,trnDate:S.trnDate||null,laanc:S.laanc||null,lat:L.lat,lon:L.lon,src:L.src,metar:W&&W.raw||null,checks:C.map(c=>[c.id,c.status,c.value]),manual:MANUAL_IDS.map(id=>[id,!!S.manual[id]])};
+  const rec={area:S.area&&faValidate(S.area).ok?faGeoJSON(S.area).geometry:undefined,id:S.scanId,scanned:t.toISOString(),status:ov.t,pilot:S.pilot||null,cert:S.cert||null,reg:S.reg||null,regExp:S.regExp||null,model:S.model||null,ridType:S.ridType||null,ridId:S.ridId||null,trnDate:S.trnDate||null,laanc:S.laanc||null,lat:L.lat,lon:L.lon,src:L.src,metar:W&&W.raw||null,checks:C.map(c=>[c.id,c.status,c.value]),manual:MANUAL_IDS.map(id=>[id,!!S.manual[id]])};
   sha(JSON.stringify(rec)).then(h=>{const e=$("#hash");if(e)e.textContent=h.slice(0,32).toUpperCase().replace(/(.{8})/g,"$1 ").trim()});
   $("#copy").onclick=()=>copyText(ov,local,utc,W,D);tick();
 }
@@ -564,6 +564,7 @@ function copyText(ov,local,utc,W,D){
   const lines=["PRE-FLIGHT RECORD "+(S.wx.mode==="live"?"":"(PREVIEW, SAMPLE WEATHER) ")+S.scanId,"Status: "+ov.t,"Pilot: "+(S.pilot||"-")+" | Remote Pilot Cert: "+(S.cert||"-"),"Aircraft: "+(S.model||"-")+" | Reg: "+(S.reg||"-")+(S.regExp?" (exp "+S.regExp+")":"")+" | Remote ID: "+(RIDNAME[S.ridType]||"-")+" "+(S.ridId||""),...(()=>{const a=acWxLine(D);return a?["Aircraft vs weather (advisory, not part of the status): "+a.txt+" ["+a.ac+"]"]:[]})(),"Position: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+" ("+posSrc(L)+") | Scanned "+local+" local ("+utc+")","Nearest Class B: "+(D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi":"n/a"),""].concat(LAST.C.map(c=>"["+c.status.toUpperCase()+"] "+c.label+": "+c.value));
   if(W&&W.raw){lines.push("","METAR: "+W.raw);if(W.tafRaw)lines.push("TAF: "+W.tafRaw.replace(/\n\s*/g," "))}
   if(LAST.controlled){const a=authNow(ceilState(LAST.controlled)),pl=reqPlan(ceilState(LAST.controlled));lines.push("","Authorization: "+(a.state==="ok"?"LAANC "+a.num+", up to "+a.alt+" ft AGL, until "+fmtTimeLocal(a.to):a.state==="none"?"required, not yet entered":"LAANC "+a.num+" ("+a.state+")"),"LAANC request: "+fmtTimeLocal(pl.start)+", "+pl.durMin+" min, "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?", "+pl.purpose:""))}
+  if(S.area&&faValidate(S.area).ok)lines.push("","Flight area: "+faSummary(S.area));
   lines.push("","Data times:");srcTimes(W).forEach(x=>lines.push("  "+x[0]+": "+x[1]));
   lines.push("","Pilot checks: "+MANUAL_IDS.filter(id=>S.manual[id]).length+"/"+MANUAL_IDS.length,"Fingerprint: "+($("#hash")?$("#hash").textContent:""));
   const txt=lines.join("\n"),box=$("#copybox");const show=()=>{box.style.display="block";box.textContent=txt};
@@ -690,6 +691,7 @@ function mapInit(){
   $("#chartvis").onchange=e=>{CHARTS.forEach(c=>{if(e.target.checked)c.addTo(MAP);else MAP.removeLayer(c)})};
   $("#recenter").onclick=()=>mapUpdate(true);
   $("#pinbtn").onclick=()=>setPin(!PIN);
+  faInit();
   setTimeout(()=>{MAP.invalidateSize();mapUpdate(true)},150);
   mapUpdate(true);
 }
@@ -1035,7 +1037,7 @@ function showTab(){
 }
 /* ---- Pre-flight section links (Ky, 2026-12-03): one row pinned under the tab bar, the current section highlighted as you
    scroll, short labels on phones, edge fades when there is more to swipe. Hash routes #preflight:<key> (PRE_SECTIONS). ---- */
-const PRE_NAV=[["map","banner","Status & map","Map"],["where","sec-where","Where you are standing","Here"],["around","sec-around","Around you","Around"],
+const PRE_NAV=[["map","banner","Status & map","Map"],["area","sec-area","Flight area","Area"],["where","sec-where","Where you are standing","Here"],["around","sec-around","Around you","Around"],
   ["towers","sec-towers","Nearby towers","Towers"],["weather","sec-weather","Weather","Weather"],["aircraft","sec-acwx","Your aircraft vs weather","Aircraft"],
   ["airspace","sec-airspace","Airspace","Airspace"],["altitude","sec-altitude","Altitude","Altitude"],["chart","sec-chart","Position and chart","Chart"]];
 function preTarget(k){const n=PRE_NAV.find(x=>x[0]===k);return n?document.getElementById(n[1]):null}
@@ -1183,6 +1185,7 @@ function reqText(D,CS,plan,v){
    "Maximum altitude: "+plan.alt+" ft AGL"+(ge!=null?" ("+(ge+plan.alt)+" ft MSL)":""),
    "LAANC grid ceiling here: "+(CS.ft!=null?CS.ft+" ft AGL":"not available")+" ("+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?", effective "+SAVED.effTxt:"")+")",
    "Further Coordination needed: "+(v.fc?"YES (above the grid ceiling; not instant, Part 107 only)":"No"),"Night operation: "+(v.night?"Yes":"No"),"Purpose: "+plan.purpose,"",
+   ...(S.area&&faValidate(S.area).ok?["FLIGHT AREA",...faCoordsText(S.area).split("\n").slice(1),""]:[]),
    "WEATHER (nearest station)",wxSummary(D)||"n/a","",
    "REMINDER: LAANC covers airspace only. Check TFRs, NOTAMs and weather separately before you fly."];
   return L1.filter(x=>x!=="").join("\n").replace(/\n(PILOT|AIRCRAFT|LOCATION|FLIGHT|WEATHER|REMINDER)/g,"\n\n$1");
@@ -1209,7 +1212,8 @@ function laancReqHTML(D,controlled,CS){
    auto("Facility",fac.join(" · "),"none listed"),
    auto("Nearest airports",D.list.slice(0,3).map(a=>a.id+" "+fmt1(a.dist)+" mi "+compass(a.brg)).join(" · ")),
    auto("LAANC grid ceiling",CS.ft!=null?CS.ft+" ft AGL · "+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?" · effective "+SAVED.effTxt:" · map effective "+([...new Set((S.faa.cells||[]).map(c=>c.eff))].join(", ")||"n/a")):CS.k==="nogrid"?"No LAANC grid here":"","not confirmed"),
-   auto("Weather",wxSummary(D),"not loaded")
+   auto("Weather",wxSummary(D),"not loaded"),
+   ...(S.area&&faValidate(S.area).ok?[`<tr id="rq-area"><th>Flight area</th><td>${esc(faSummary(S.area))} <a href="#preflight:area" data-pre="area" class="rq-edit">See boundary</a></td></tr>`]:[])
   ].join("");
   const msgs=[...v.missing.map(m=>`<li class="r-miss"><b>Missing: ${esc(m.field)}.</b> Fix it in ${esc(m.where)}.</li>`),...v.errors.map(e=>`<li class="r-err">${esc(e)}</li>`),...v.warnings.map(w=>`<li class="r-warn">${esc(w)}</li>`),
     `<li class="r-info">LAANC covers airspace only. TFRs, NOTAMs and weather still need their own checks.</li>`].join("");
@@ -1921,12 +1925,13 @@ function flSave(){if(FL_RO)return;Store.putJSON(FL_STORE,FL)}
 function flById(id){return FL.flights.find(f=>f.id===id)||null}
 function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
 function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
-  loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo}}
+  loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo,area:S.area?JSON.parse(JSON.stringify(S.area)):null}}
 function flApply(f){
   S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});
   if(f.ftype!=null)S.ftype=f.ftype;S.manual=Object.assign({},f.manual||{});S.laanc=f.laanc||"";S.laancAlt=f.laancAlt||"";S.laancFrom=f.laancFrom||"";S.laancTo=f.laancTo||"";S.reqOpen=null;
   const p=acById(f.acId);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}else{S.acId="";S.acMk=S.acMdl="";S.model=f.model||""}saveProfile();
   S.loc=Object.assign({acc:null,alt:null,presetElev:null},f.loc);$("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);S.wxSel=0;syncPreset();
+  S.area=f.area?faParse(f.area):null;if(typeof faReset==="function")faReset();
 }
 // Copy the open flight's fields (and, once the scan has finished, its status and weather) into the saved list.
 function flSync(){

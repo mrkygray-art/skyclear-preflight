@@ -392,6 +392,36 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 @media(max-width:900px){.hstats{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.hfig{grid-template-columns:1fr}.hshot{margin:0 auto;width:100%}.hpair{grid-template-columns:1fr}.hhead h1{font-size:28px}.hsec{padding:14px 12px}}
 @media(max-width:420px){.hstats{grid-template-columns:1fr}.hchips a{font-size:13px}}
+/* Draw flight area */
+#fabtn[aria-pressed="true"]{background:var(--accent);color:#04121c;border-color:var(--accent)}
+.fapanel{border:1px solid var(--accent);border-radius:8px;background:var(--panel);padding:10px 12px;margin:0 0 8px}
+.fa-tools{display:flex;flex-wrap:wrap;gap:6px}.fapanel button{background:var(--bg);color:var(--ink);border:1px solid var(--line);cursor:pointer}.fapanel button:disabled{opacity:.45;cursor:default}.fapanel button.pri{background:var(--accent);color:#04121c;border-color:var(--accent)}.fa-tools button{min-height:40px;padding:6px 14px;border-radius:999px;font-weight:600}.fa-typegrid button{border-radius:6px;padding:6px 12px}
+.fa-tools button[aria-pressed="true"]{background:var(--accent);color:#04121c;border-color:var(--accent)}
+.fa-hint{margin:8px 0 0;font-size:13.5px;color:var(--muted)}.fa-msg{margin:8px 0 0;padding:8px 10px;border:1px solid var(--stop);border-radius:6px;color:var(--stop);font-size:14px}
+.fa-warn{margin:0 0 10px;padding:8px 10px;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:14px}
+.fa-selrow{margin:8px 0 0;font-size:14px}.fa-selrow button{min-height:36px}
+.fa-type{margin-top:8px}.fa-type summary{cursor:pointer;color:var(--accent);font-size:14px;min-height:32px;display:flex;align-items:center}
+.fa-typegrid{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;margin-top:8px}.fa-typegrid h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.fa-typegrid label{display:block;font-size:12.5px;color:var(--muted);margin-bottom:6px}.fa-typegrid input,.fa-typegrid textarea{display:block;width:100%;margin-top:3px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:13px var(--mono)}
+.fa-typegrid button{margin-top:4px;min-height:38px}
+@media(max-width:620px){.fa-typegrid{grid-template-columns:1fr}}
+#map.fa-drawing{touch-action:none!important;cursor:crosshair}
+.fa-h{background:none!important;border:0!important;display:flex;align-items:center;justify-content:center}
+.fa-h i{display:flex;align-items:center;justify-content:center;font-style:normal;font:700 12px var(--body);color:#04121c;background:#fff;border:3px solid var(--accent);border-radius:50%;width:24px;height:24px;box-shadow:0 1px 4px rgba(0,0,0,.6)}
+.fa-h.fa-sel i{background:var(--warn);border-color:#fff}.fa-h.fa-first i{width:30px;height:30px;background:var(--go);border-color:#fff}
+.fa-h.fa-mid i{width:18px;height:18px;border-width:2px;font-size:12px;opacity:.9}
+.fa-h.fa-move i,.fa-h.fa-rot i{width:30px;height:30px;background:var(--accent);border-color:#fff;font-size:16px}
+.fa-del{margin-top:6px;min-height:36px;border:1px solid var(--stop);color:var(--stop);background:transparent;border-radius:6px;padding:4px 10px;cursor:pointer}
+.fa-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:0 0 12px}.fa-stats div{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+.fa-stats dt{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.fa-stats dd{margin:2px 0 0;font-weight:600}
+.fa-checks{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}.fa-checks li{display:flex;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px;line-height:1.4}
+.fa-ck{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#04121c}
+.fa-ok{border-color:var(--go)!important}.fa-ok .fa-ck{background:var(--go)}.fa-note{border-color:var(--warn)!important}.fa-note .fa-ck{background:var(--warn)}.fa-unk .fa-ck{background:var(--muted)}
+.fa-tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.fa-suggest{margin:0 0 8px}.fa-launch{margin:0 0 10px;color:var(--muted);font-size:14px}
+.fa-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.fa-actions button{min-height:42px;padding:6px 14px;border-radius:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);cursor:pointer;font-weight:600}.fa-actions button.pri{background:var(--accent);color:#04121c;border-color:var(--accent)}.fa-actions button:disabled{opacity:.45;cursor:default}
+.fa-bound summary{cursor:pointer;color:var(--accent);min-height:34px;display:flex;align-items:center}.fa-tb td,.fa-tb th{font:13px var(--mono)}
+#rq-area.flash td{animation:faflash 1.6s ease-out}@keyframes faflash{from{background:rgba(76,195,255,.35)}to{background:transparent}}
 /* Flights list */
 .flightbar{padding:2px 0 0}.fbar{display:flex}
 .ftog{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;cursor:pointer;text-align:left}
@@ -452,8 +482,9 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <div class="wrap">
 <main id="view-pre">
   <div id="flightcol"><nav id="prenav" class="prenav" aria-label="Pre-flight sections"><div class="prenav-in"></div></nav><div id="banner"></div>
-   <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button>
+   <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button><button id="fabtn" type="button" aria-pressed="false">Draw flight area</button>
     <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Obstacles <input type="checkbox" id="obsvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
+    <div id="fapanel" class="fapanel" hidden></div>
     <div id="map" role="application" aria-label="Map of your position on the sectional chart"></div>
     <div class="maplegend ceillegend" id="ceillegend" hidden></div>
     <div class="maplegend" id="obslegend" hidden></div>
