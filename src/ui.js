@@ -1022,12 +1022,13 @@ function ceilLegend(){
 function showTab(){
   const R=parseHash(location.hash),t=R.tab;
   $("#view-pre").hidden=!(t==="pre"||t==="pilot");$("#flightcol").hidden=t!=="pre";$("#pilotcol").hidden=t!=="pilot";
-  $("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";
+  $("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";$("#view-help").hidden=t!=="help";
+  {const hb=$("#helpbtn");if(hb)hb.setAttribute("aria-pressed",t==="help"?"true":"false");document.body.classList.toggle("tab-help",t==="help")}
   document.body.classList.toggle("tab-pilot",t==="pilot");
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.setAttribute("aria-current",on?"page":"false");b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1});
   $(".locbar").style.display=t==="pre"?"":"none";$("#gpsmsg").style.display=t==="pre"?"":"none";$("#addrlist").style.display=t==="pre"?"":"none";
   if(t==="pre")mapSize();
-  const target=R.section&&(t==="pre"?preTarget(R.section):document.getElementById("psec-"+R.section));
+  const target=R.section&&(t==="pre"?preTarget(R.section):document.getElementById((t==="help"?"help-":"psec-")+R.section));
   if(target){const bar=document.querySelector(".tabbar");requestAnimationFrame(()=>window.scrollTo(0,target.getBoundingClientRect().top+scrollY-(bar?bar.offsetHeight:0)-(t==="pre"?preNavH():0)-8))}
   else window.scrollTo(0,0);
   if(t==="pre")requestAnimationFrame(preSpy);
@@ -1096,11 +1097,11 @@ function reqHTML(){
 
 /* ---- saved pilot / drone profile (this device only) ---- */
 const PROFILE_KEYS=["pilot","cert","certDate","trnDate","model","acId","reg","regExp","ridType","ridId","phone","email","ftype"];
-const PROFILE_STORE="skyclear.profile.v1";
-function loadProfile(){try{const o=JSON.parse(localStorage.getItem(PROFILE_STORE)||"{}");PROFILE_KEYS.forEach(k=>{if(typeof o[k]==="string")S[k]=o[k]})}catch(e){}}
-function saveProfile(){try{const o={};PROFILE_KEYS.forEach(k=>o[k]=S[k]||"");if(PROFILE_KEYS.some(k=>o[k]))localStorage.setItem(PROFILE_STORE,JSON.stringify(o));else localStorage.removeItem(PROFILE_STORE)}catch(e){}}
+const PROFILE_STORE=Store.KEYS.profile;
+function loadProfile(){const o=Store.json(PROFILE_STORE,{})||{};PROFILE_KEYS.forEach(k=>{if(typeof o[k]==="string")S[k]=o[k]})}
+function saveProfile(){const o={};PROFILE_KEYS.forEach(k=>o[k]=S[k]||"");if(PROFILE_KEYS.some(k=>o[k]))Store.putJSON(PROFILE_STORE,o);else Store.remove(PROFILE_STORE)}
 function hasProfile(){return PROFILE_KEYS.some(k=>S[k])}
-function clearProfile(){if(!confirm("Clear the saved pilot, drone, registration and Remote ID details from this device? Aircraft you added manually are deleted too. Your flights stay."))return;PROFILE_KEYS.forEach(k=>S[k]="");S.acMk=S.acMdl=S.acQ="";S.acForm=null;try{localStorage.removeItem(PROFILE_STORE)}catch(e){}AC_MANUAL=[];acSave();if(!DR_RO){DR.drones={};drSave()}DR_KEY="";render()}
+function clearProfile(){if(!confirm("Clear the saved pilot, drone, registration and Remote ID details from this device? Aircraft you added manually are deleted too. Your flights stay."))return;PROFILE_KEYS.forEach(k=>S[k]="");S.acMk=S.acMdl=S.acQ="";S.acForm=null;Store.remove(PROFILE_STORE);AC_MANUAL=[];acSave();if(!DR_RO){DR.drones={};drSave()}DR_KEY="";render()}
 
 /* ---- File LAANC (roadmap 6) ----
    Providers: the FAA table "Companies Providing Public LAANC Services" on faa.gov/uas/getting_started/laanc,
@@ -1259,7 +1260,7 @@ function goTo(tab,section){const h=tabHash(tab,section);if(location.hash===h)sho
 function checklistHTML(){
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
   let m=`<section class="grp psec" id="psec-checklist"><h2>Pre-flight checklist<small>${done}/${MANUAL_IDS.length} confirmed</small></h2><div class="bar"><i style="width:${done/MANUAL_IDS.length*100}%"></i></div>
-  <div class="chkbar"><p class="muted pchk-note">Confirm these for every flight. They reset when you reload SkyClear.</p><div class="chkbtns"><button type="button" id="chkall" ${done===MANUAL_IDS.length?"disabled":""}>Select all</button><button type="button" id="chkclear" ${done?"":"disabled"}>Clear all</button></div></div>`;
+  <div class="chkbar"><p class="muted pchk-note">Confirm these for every flight. Each flight keeps its own ticks; a new or duplicated flight starts with an empty checklist.</p><div class="chkbtns"><button type="button" id="chkall" ${done===MANUAL_IDS.length?"disabled":""}>Select all</button><button type="button" id="chkclear" ${done?"":"disabled"}>Clear all</button></div></div>`;
   MANUAL.forEach(g=>{m+=`<div class="sub">${g.g}</div>`;g.items.forEach(([id,t,s2])=>{m+=`<label class="todo"><input type="checkbox" data-id="${id}" ${S.manual[id]?"checked":""}><span><b>${esc(t)}</b>${s2?`<small>${esc(s2)}</small>`:""}</span></label>`})});
   return m+"</section>";
 }
@@ -1267,10 +1268,10 @@ function checklistHTML(){
    Catalog = AIRCRAFT_DATA (src/data/aircraft.json, inlined by build.py); pilot-entered aircraft are saved on this device
    (AC_STORE) and turned into profiles by manualProfile() in core.js. S.acId (saved with the profile) is the chosen profile;
    S.model is set to its name so the LAANC request keeps working. No spec value is written here: everything comes from the data. */
-const AC_STORE="skyclear.aircraft.v1";
+const AC_STORE=Store.KEYS.aircraft;
 let AC_MANUAL=[];
-function acLoad(){try{const a=JSON.parse(localStorage.getItem(AC_STORE)||"[]");AC_MANUAL=Array.isArray(a)?a.filter(e=>e&&typeof e.id==="string"&&manualProfile(e).ok):[]}catch(e){AC_MANUAL=[]}}
-function acSave(){try{if(AC_MANUAL.length)localStorage.setItem(AC_STORE,JSON.stringify(AC_MANUAL));else localStorage.removeItem(AC_STORE)}catch(e){}}
+function acLoad(){const a=Store.json(AC_STORE,[]);AC_MANUAL=Array.isArray(a)?a.filter(e=>e&&typeof e.id==="string"&&manualProfile(e).ok):[]}
+function acSave(){if(AC_MANUAL.length)Store.putJSON(AC_STORE,AC_MANUAL);else Store.remove(AC_STORE)}
 function acAll(){return (typeof AIRCRAFT_DATA!=="undefined"?AIRCRAFT_DATA.profiles:[]).concat(AC_MANUAL.map(e=>Object.assign(manualProfile(e).profile,{configuration:"Pilot-entered"+(e.saved?", saved "+e.saved:"")})))}
 function acById(id){return id?acAll().find(p=>p.id===id)||null:null}
 function acSelected(){return acById(S.acId)}
@@ -1454,7 +1455,7 @@ function updateTabBar(ov,controlled,CS){
   const chip=$("#schip");if(chip){chip.textContent=S.wx.mode==="loading"?"…":ov.t;chip.className="schip s-"+ov.k;chip.setAttribute("aria-label","Status "+ov.t+". Go to the Pre-flight tab")}
   const dot=$("#pdot");if(!dot)return;
   // Count only the set-once items (pilot, aircraft, Remote ID) and an unfinished LAANC request. The per-flight
-  // checklist is left out: it has its own count, and it resets every visit. Nothing shows when the count is zero.
+  // checklist is left out: it has its own count, and each flight has its own. Nothing shows when the count is zero.
   const iss=pilotIssues(S,laancNeedState(controlled,CS));
   dot.hidden=!iss.length;
   if(iss.length){dot.innerHTML=iss.length+'<span class="tc-txt">&nbsp;to do</span>';dot.title=iss.map(i=>i.msg).join(" ");dot.setAttribute("aria-label",iss.length+" to do: "+dot.title)}
@@ -1891,9 +1892,9 @@ document.addEventListener("input",e=>{if(e.target.id==="laanc2"){S.laanc=e.targe
 /* ---- Registration and Remote ID per drone (Ky, 2026-12-03) ----
    S.reg/regExp/ridType/ridId stay the fields the app reads; they are saved under the picked drone (S.acId) and swapped in
    whenever the drone changes (picker, manual add, opening another flight). A drone with nothing saved starts blank. */
-const DR_STORE="skyclear.drones.v1";let DR={version:DRONES_VERSION,drones:{}},DR_RO="",DR_KEY=null;
-function drLoad(){let raw=null;try{raw=localStorage.getItem(DR_STORE)}catch(e){}const r=parseDroneStore(raw);if(r.ok)DR=r.data;else DR_RO=r.reason}
-function drSave(){if(DR_RO)return;try{if(Object.keys(DR.drones).length)localStorage.setItem(DR_STORE,JSON.stringify(DR));else localStorage.removeItem(DR_STORE)}catch(e){}}
+const DR_STORE=Store.KEYS.drones;let DR={version:DRONES_VERSION,drones:{}},DR_RO="",DR_KEY=null;
+function drLoad(){const raw=Store.raw(DR_STORE),r=parseDroneStore(raw);if(r.ok)DR=r.data;else DR_RO=r.reason}
+function drSave(){if(DR_RO)return;if(Object.keys(DR.drones).length)Store.putJSON(DR_STORE,DR);else Store.remove(DR_STORE)}
 function drSaveCur(){if(!S.acId)return;DR.drones[S.acId]=Object.assign(droneDetails(S),{updatedAt:new Date().toISOString()});drSave()}
 function drTrack(){
   const k=S.acId||"";if(k===DR_KEY)return;const first=DR_KEY===null;DR_KEY=k;if(!k)return;
@@ -1912,11 +1913,11 @@ function drReuseHTML(){
    The page always shows ONE open flight (FL.activeId). Its per-flight fields live in S as before (S.loc, S.req, S.manual,
    S.laanc...), and after every render flSync() copies them into the flight and saves. Opening another flight copies its
    fields back into S and re-checks (loadAll). Pilot profile and aircraft list keep their own keys. */
-const FL_STORE="skyclear.flights.v1";
+const FL_STORE=Store.KEYS.flights;
 let FL={version:FLIGHTS_VERSION,activeId:null,flights:[]},FL_RO="",FL_OPEN=false,FL_VIEW="today",FL_UNDO=null,FL_DUP=null,FL_STALE=false;
-function flLoad(){let raw=null;try{raw=localStorage.getItem(FL_STORE)}catch(e){}
-  const r=parseFlightStore(raw);if(!r.ok){FL_RO=r.reason;return false}if(r.data){FL=r.data;return FL.flights.some(f=>!f.archived)}return false}
-function flSave(){if(FL_RO)return;try{localStorage.setItem(FL_STORE,JSON.stringify(FL))}catch(e){}}
+function flLoad(){const raw=Store.raw(FL_STORE),
+  r=parseFlightStore(raw);if(!r.ok){FL_RO=r.reason;return false}if(r.data){FL=r.data;return FL.flights.some(f=>!f.archived)}return false}
+function flSave(){if(FL_RO)return;Store.putJSON(FL_STORE,FL)}
 function flById(id){return FL.flights.find(f=>f.id===id)||null}
 function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
 function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
@@ -1938,6 +1939,8 @@ function flSync(){
   if(JSON.stringify(f)!==before){f.updatedAt=new Date().toISOString();flSave()}
 }
 function flOpen(id){const f=flById(id);if(!f||f.archived)return;flSync();FL.activeId=id;flSave();flApply(f);FL_DUP=null;loadAll()}
+function flRecheck(id){if(!id||id===FL.activeId){if(S.wx.mode==="loading")return;flSync();loadAll()}else flOpen(id)}
+function flActiveStale(){return S.wx.mode!=="loading"&&!!S.scanAt&&flightStale({at:S.scanAt.toISOString()},new Date())}
 function flNextStart(){return dtLocal(defaultStart())}
 function flAdd(){flSync();const f=newFlight({start:flNextStart(),loc:S.loc,acId:S.acId,model:S.model,alt:S.req.alt,ftype:S.ftype},new Date());FL.flights.push(f);flOpen(f.id)}
 function flDuplicate(id,start){const s=flById(id);if(!s||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start||""))return;flSync();const f=duplicateFlight(s,start,new Date());FL.flights.push(f);flOpen(f.id)}
@@ -1964,7 +1967,7 @@ function flRow(f){
   return `<li class="frow${act?" on":""}"><button type="button" class="fopen" data-flopen="${esc(f.id)}" ${act?'aria-current="true"':""}>
     <span class="ft">${esc(flWhen(f))}</span><span class="fn">${esc(flName(f))}${f.name&&f.loc&&f.loc.label?` <small>${esc(f.loc.label)}</small>`:""}${(act?S.ftype:f.ftype)?` <small class="ftype">${(act?S.ftype:f.ftype)==="recreational"?"Recreational":"Commercial"}</small>`:""}</span>
     <span class="fs">${act?"Open now":c&&c.summary?esc(c.summary)+" · checked "+esc(agoTxt(mins)):"Not checked yet: open it to check"}</span></button>
-    ${flBadge(f)}<span class="facts"><button type="button" data-fldup="${esc(f.id)}" aria-label="Duplicate ${esc(flName(f))}">Duplicate</button><button type="button" data-flrm="${esc(f.id)}" aria-label="Remove ${esc(flName(f))}">Remove</button></span></li>`;
+    ${flBadge(f)}<span class="facts"><button type="button" data-flrecheck="${esc(f.id)}" aria-label="Re-check ${esc(flName(f))}"${act&&S.wx.mode==="loading"?" disabled":""}>Re-check</button><button type="button" data-fldup="${esc(f.id)}" aria-label="Duplicate ${esc(flName(f))}">Duplicate</button><button type="button" data-flrm="${esc(f.id)}" aria-label="Remove ${esc(flName(f))}">Remove</button></span></li>`;
 }
 function flListHTML(){
   const g=groupFlights(FL.flights,new Date()),ul=a=>`<ul class="flist">${a.map(flRow).join("")}</ul>`;
@@ -1978,7 +1981,7 @@ function flHTML(){
   const f=flActive(),g=groupFlights(FL.flights,new Date()),n=FL.flights.filter(x=>!x.archived).length;
   if(!f)return "";
   const past=flightDay(f)<groupFlights([],new Date()).days[0].date;
-  const bar=`<div class="fbar"><button type="button" id="fltoggle" class="ftog" aria-expanded="${FL_OPEN}" aria-controls="fpanel"><span class="fico" aria-hidden="true">✈</span><span class="fcur"><b>${esc(flName(f))}</b><span>${esc(flWhen(f))}</span></span>${flBadge(f)}<span class="fcount">${n} flight${n===1?"":"s"} ${FL_OPEN?"▴":"▾"}</span></button></div>`;
+  const bar=`<div class="fbar"><button type="button" id="fltoggle" class="ftog" aria-expanded="${FL_OPEN}" aria-controls="fpanel"><span class="fico" aria-hidden="true">✈</span><span class="fcur"><b>${esc(flName(f))}</b><span>${esc(flWhen(f))}</span></span>${flBadge(f)}<span class="fcount">${n} flight${n===1?"":"s"} ${FL_OPEN?"▴":"▾"}</span></button>${flActiveStale()?`<button type="button" class="frecheck" data-flrecheck="${esc(f.id)}">Re-check now</button>`:""}</div>`;
   const toast=FL_UNDO?`<div class="ftoast" role="status">${esc(flName(flById(FL_UNDO.id)||{}))} moved to the archive. <button type="button" id="flundo">Undo</button></div>`:"";
   const warn=FL_RO?`<p class="fwarn">SkyClear couldn't use your saved flights (${esc(FL_RO)}). They are left untouched; changes here are not being saved.</p>`:"";
   const pastNote=past?`<p class="fwarn">This flight was planned for ${esc(flWhen(f))}. <button type="button" data-fldupnow="${esc(f.id)}">Duplicate it for today</button></p>`:"";
@@ -1990,11 +1993,12 @@ function flHTML(){
     <div><label for="flType">Flight type</label><select id="flType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?ceilState(LAST.controlled):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
-   <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
+   <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-flrecheck="${esc(f.id)}"${S.wx.mode==="loading"?" disabled":""}>Re-check this flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
    <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week ("+g.days.reduce((n,d)=>n+d.flights.length,0)+")"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
    ${flListHTML()}</div>`;
 }
 function flRender(){const el=$("#flightbar");if(!el)return;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML()}
+setInterval(()=>{if(!document.hidden)flRender()},60000);
 document.addEventListener("focusout",e=>{if(FL_STALE&&$("#flightbar").contains(e.target))setTimeout(()=>{if(FL_STALE&&!$("#flightbar").contains(document.activeElement))flRender()},0)});
 document.addEventListener("click",e=>{
   const T=s=>e.target.closest(s);let b;
@@ -2002,6 +2006,7 @@ document.addEventListener("click",e=>{
   if(T("#fladd")){flAdd();return}
   if(T("#flundo")){flUndo();return}
   if((b=T("[data-flopen]"))){flOpen(b.dataset.flopen);return}
+  if((b=T("[data-flrecheck]"))){flRecheck(b.dataset.flrecheck);return}
   if((b=T("[data-fldup]"))){const f=flById(b.dataset.fldup);if(!f)return;const d=parseDT(f.start)||new Date();const n=new Date(d.getTime()+86400000);FL_DUP={id:f.id,start:dtLocal(n)};FL_OPEN=true;flRender();const i=$("#flDupStart");if(i)i.focus();return}
   if((b=T("[data-fldupnow]"))){const f=flById(b.dataset.fldupnow),d=parseDT(f&&f.start),n=defaultStart();if(d&&d.getHours()*60+d.getMinutes()>n.getHours()*60+n.getMinutes())n.setHours(d.getHours(),d.getMinutes(),0,0);flDuplicate(f.id,dtLocal(n));return}
   if(T("#fldupok")){const i=$("#flDupStart");if(FL_DUP&&i)flDuplicate(FL_DUP.id,i.value);return}
@@ -2026,7 +2031,7 @@ function flInit(){
    Sender: Pilot section "Copy to another device (QR)" -> dialog with a QR of https://<this site>/#sc1=<data>.
    Receiver: the link opens SkyClear, the #sc1= part is removed from the address bar at once, the data is checked
    (checkTransfer) and shown as a preview; nothing is saved until the pilot taps Import, and Undo restores the old copy. */
-const XFER_BACKUP="skyclear.import-backup.v1";let XFER_IN=null;
+const XFER_BACKUP=Store.KEYS.backup;let XFER_IN=null;
 async function xferPack(){
   if(S.acId)drSaveCur();
   const bytes=new TextEncoder().encode(JSON.stringify(buildTransfer({profile:S,acId:S.acId,drones:DR.drones,manual:AC_MANUAL})));
@@ -2074,7 +2079,7 @@ async function xferReceive(t){
 }
 function xferApply(){
   const X=XFER_IN;if(!X)return;XFER_IN=null;
-  try{localStorage.setItem(XFER_BACKUP,JSON.stringify({at:new Date().toISOString(),profile:localStorage.getItem(PROFILE_STORE),aircraft:localStorage.getItem(AC_STORE),drones:localStorage.getItem(DR_STORE),flights:FL_RO?undefined:localStorage.getItem(FL_STORE)}))}catch(e){}
+  Store.putJSON(XFER_BACKUP,{at:new Date().toISOString(),profile:Store.raw(PROFILE_STORE),aircraft:Store.raw(AC_STORE),drones:Store.raw(DR_STORE),flights:FL_RO?undefined:Store.raw(FL_STORE)});
   XFER_P.forEach(k=>S[k]=X.p[k]||"");
   X.m.forEach(e=>{const i=AC_MANUAL.findIndex(x=>x.id===e.id);if(i>=0)AC_MANUAL[i]=e;else AC_MANUAL.push(e)});acSave();
   Object.entries(X.d).forEach(([id,x])=>{DR.drones[id]=Object.assign(droneDetails(x),{updatedAt:new Date().toISOString()})});drSave();
@@ -2083,9 +2088,9 @@ function xferApply(){
   saveProfile();render();
   xferDlg(`<h2 id="xfertitle">Profile imported</h2><p>Your pilot details and drones are saved on this device now.</p><div class="xferbtns"><button type="button" id="xferclose" class="pri">Done</button><button type="button" id="xferundo">Undo import</button></div>`);
 }
-function xferUndo(){let b=null;try{b=JSON.parse(localStorage.getItem(XFER_BACKUP)||"null")}catch(e){}if(!b)return;
-  [[PROFILE_STORE,b.profile],[AC_STORE,b.aircraft],[DR_STORE,b.drones],...(b.flights===undefined?[]:[[FL_STORE,b.flights]])].forEach(([k,v])=>{try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}});
-  try{localStorage.removeItem(XFER_BACKUP)}catch(e){}location.reload()}
+function xferUndo(){const b=Store.json(XFER_BACKUP,null);if(!b)return;
+  [[PROFILE_STORE,b.profile],[AC_STORE,b.aircraft],[DR_STORE,b.drones],...(b.flights===undefined?[]:[[FL_STORE,b.flights]])].forEach(([k,v])=>Store.put(k,v));
+  Store.remove(XFER_BACKUP);location.reload()}
 document.addEventListener("click",e=>{
   if(e.target.closest("#xfershow")){xferShow();return}
   if(e.target.closest("#xferclose")){xferScanStop();$("#xferdlg").close();XFER_IN=null;return}
@@ -2160,7 +2165,7 @@ $("#view-req").innerHTML=reqHTML();
 $("#pilotinfo").innerHTML=laancHTML();
 $("#view-res").innerHTML=resHTML();
 loadSaved();
-preNavInit();mapInit();showTab();
+helpInit();preNavInit();mapInit();showTab();
 $("#gpsmsg").textContent=DEV_FIXED_LOCATION?"Showing "+PRESETS[0].name+". Press Use my GPS, tap the map, or type coordinates.":"";
 loadAll();
 if(!DEV_FIXED_LOCATION&&FL_AUTO_GPS)useGps(true);

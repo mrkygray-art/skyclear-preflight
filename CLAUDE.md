@@ -203,5 +203,14 @@ Los Angeles sectional (`l/`, 2026-11-25): cut from the FAA digital VFR chart Geo
 ## Known gaps (until the roadmap is done)
 Airport data now covers all four charts (FAA NASR); TFRs read from tfr.faa.gov (may be incomplete, per the FAA); NOTAMs are not read (FAA API needs a key; ask Ky before adding one).
 
-### Profile file save/open (LIVE 2026-12-04, not committed)
+### Profile file save/open (LIVE + committed 2026-12-04)
 Pilot & LAANC "Save to a file" (xferSaveFile) downloads skyclear-profile-YYYY-MM-DD.json = {app:"SkyClear",kind:"profile",note,...buildTransfer}; same data as the QR (no flights). Import box "Open a saved file" (#xferfile, xferOpenFile: max 100 KB, must be app SkyClear/kind profile) feeds xferReceive(obj) -> same checkTransfer, masked preview, Import, Undo. Test: tmp/skyclear-check/xfer-file.js (14), xfer-file-live.js for production.
+
+### Task 1 finish + Task 2 help page (LIVE + committed 2026-12-04)
+- Storage module: src/store.js (`Store.raw/put/remove/json/putJSON`, `Store.KEYS`). Nothing else may call localStorage. Keys and formats unchanged, no migration.
+- Re-check: `flRecheck(id)` (open flight -> flSync + loadAll; other flight -> flOpen). Buttons: each list row, "Re-check this flight" in the panel, and "Re-check now" in the flight bar when the open flight's check is over 60 min old. The flight bar re-renders every minute so STALE shows up by itself.
+- Checklist ticks are saved per flight (`manual`) and survive reloads (the old "reset on reload" text was wrong and is fixed).
+- Phone fix: the open Flights panel no longer overflows at 390 px (grid children min-width 0; Flight type gets its own row on phones).
+- Help page: src/help.js, route #help (#help:flights|location|profile|reading, HELP_SECTIONS in core.js), "?" button #helpbtn next to the status chip. Back returns to the tab you came from; Escape also closes it.
+  Screenshots in /help/*.webp with callout positions in src/data/help_spots.json (build injects HELP_SPOTS). Re-shoot with tmp/skyclear-check/helpshots.js (then convert png -> webp with PIL) whenever the flights panel, location bar, status banner, map tools, Pilot tab or Weather tab change.
+- Tests: tools/tests/help.test.js (10); tmp/skyclear-check/helppage.js (43, `live` arg), recheck.js (13).

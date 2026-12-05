@@ -312,7 +312,8 @@ function explainStatus(st){
 
 /* Tabs and hash routing (Pilot tab brief). "#pilot:laanc" = Pilot tab scrolled to a section.
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
-const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources"};
+const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources",help:"help"};
+const HELP_SECTIONS=["flights","location","profile","reading"]; // "How to use SkyClear" (#help:flights)
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","guides"];
 const PRE_SECTIONS=["map","where","around","towers","weather","aircraft","airspace","altitude","chart"]; // Pre-flight section links (#preflight:weather)
 function parseHash(h){
@@ -322,7 +323,7 @@ function parseHash(h){
   if(a==="flight"||a==="preflight"||a==="")return {tab:"pre",section:PRE_SECTIONS.includes(b)?b:null};
   const tab=Object.keys(TAB_HASH).find(k=>TAB_HASH[k]===a);
   if(!tab)return {tab:"pre",section:null};
-  return {tab,section:tab==="pilot"&&PILOT_SECTIONS.includes(b)?b:null};
+  return {tab,section:tab==="pilot"&&PILOT_SECTIONS.includes(b)||tab==="help"&&HELP_SECTIONS.includes(b)?b:null};
 }
 function tabHash(tab,section){return "#"+(TAB_HASH[tab]||"preflight")+(section?":"+section:"")}
 /* What the Pilot tab still needs. p = profile fields; laanc = {needed, done} (needed: LAANC applies here; done: request

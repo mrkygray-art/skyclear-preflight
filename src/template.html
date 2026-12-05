@@ -354,6 +354,43 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .xfercam video{width:100%;max-height:50vh;border-radius:8px;background:#000;display:block;margin-top:8px;object-fit:cover}.xfercam[hidden]{display:none}
 .xferfilebtn{position:relative;display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border:1px solid var(--line);background:var(--bg);border-radius:6px;cursor:pointer;font-weight:600}
 .xferfilebtn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.xferfilebtn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+/* How to use SkyClear (help page, #help) */
+.helpbtn{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--accent);background:transparent;color:var(--accent);font:700 18px var(--display);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.helpbtn:hover,.helpbtn[aria-pressed="true"]{background:var(--accent);color:#04121c}.helpbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:620px){.helpbtn{width:28px;height:28px;font-size:15px}}
+.help{max-width:980px;margin:0 auto;padding:6px 0 40px}
+.hhead h1{font-family:var(--display);font-size:34px;letter-spacing:.03em;text-transform:uppercase;margin:12px 0 4px}.hlead{color:var(--muted);margin:0 0 12px}
+.hback{min-height:40px;padding:6px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font-weight:600;cursor:pointer}.hback:hover{border-color:var(--accent)}
+.hchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.hchips a{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:4px 14px 4px 6px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);text-decoration:none;font:600 14px var(--body)}
+.hchips a:hover{border-color:var(--accent)}.hchips a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hnum{display:inline-flex;align-items:center;justify-content:center;flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#04121c;font:700 14px var(--display)}
+.hdisc{border:1px solid var(--warn);border-radius:8px;padding:10px 14px;color:var(--ink);background:#2c2410;margin:0 0 18px;font-size:14px}
+.hsec{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 18px;scroll-margin-top:calc(var(--tabh,48px) + 12px)}
+.hsec h2{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-family:var(--display);font-size:24px;letter-spacing:.04em;text-transform:uppercase}
+.hsec h3,.hsub{font-family:var(--display);font-size:18px;letter-spacing:.04em;text-transform:uppercase;margin:4px 0 8px;display:flex;align-items:center;gap:8px}.hsub{margin:18px 0 10px;color:var(--accent)}
+.hsum,.htip{margin:0 0 14px;line-height:1.5}.htip{color:var(--muted);font-size:14px;border-left:3px solid var(--accent);padding-left:10px}
+.hsec a{color:var(--accent)}
+.hfig{margin:0 0 16px;display:grid;grid-template-columns:minmax(0,390px) 1fr;gap:18px;align-items:start}
+.hshot{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg);max-width:390px}
+.hshot img{display:block;width:100%;height:auto}
+.hpin{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;background:#ffd23f;color:#111;font:700 15px var(--display);display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #111,0 2px 6px rgba(0,0,0,.6)}
+.hlist{margin:0;padding:0;list-style:none;counter-reset:h}
+.hlist li{counter-increment:h;position:relative;padding:0 0 12px 38px;line-height:1.45;font-size:15px}
+.hlist li::before{content:counter(h);position:absolute;left:0;top:0;width:26px;height:26px;border-radius:50%;background:#ffd23f;color:#111;font:700 15px var(--display);display:flex;align-items:center;justify-content:center}
+.hpair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 16px}
+.hcard{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0 0 12px}.hpair .hcard{margin:0}
+.hcard p{margin:0 0 6px;line-height:1.45}.hcard ul{margin:0;padding-left:18px;line-height:1.5}
+.hstats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 16px}
+.hstat{border:1px solid;border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.hstat b{font-family:var(--display);font-size:22px;letter-spacing:.03em;text-transform:uppercase;line-height:1.05}.hstat span{font-size:13.5px;line-height:1.4;color:var(--ink)}
+.hstat.b-go b{color:var(--go)}.hstat.b-warn b{color:var(--warn)}.hstat.b-info b{color:var(--accent)}.hstat.b-hold b{color:var(--hold)}.hstat.b-stop b{color:var(--stop)}
+.hico{display:inline-block;width:16px;height:16px;flex:none}.hico-tfr{border:2px solid var(--stop);border-radius:50%;background:rgba(255,97,97,.18)}
+.hico-obs{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid var(--warn)}
+.hend{text-align:center}
+@media(max-width:900px){.hstats{grid-template-columns:1fr 1fr}}
+@media(max-width:720px){.hfig{grid-template-columns:1fr}.hshot{margin:0 auto;width:100%}.hpair{grid-template-columns:1fr}.hhead h1{font-size:28px}.hsec{padding:14px 12px}}
+@media(max-width:420px){.hstats{grid-template-columns:1fr}.hchips a{font-size:13px}}
 /* Flights list */
 .flightbar{padding:2px 0 0}.fbar{display:flex}
 .ftog{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;cursor:pointer;text-align:left}
@@ -364,6 +401,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .fbdg.stale{color:var(--muted);border-style:dashed}
 .fpanel{margin:8px 0 4px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#0f1d2a}
 .fedit{display:grid;grid-template-columns:2fr 1.3fr 1fr;gap:8px 10px;align-items:end}.fedit label,.fdup label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.fedit>*{min-width:0}.fedit .fnote{grid-column:1/-1}.fedit select{width:100%;max-width:100%;min-height:40px}
 .fedit input,.fdup input{width:100%;min-height:40px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
 .fnote{grid-column:1/-1;margin:2px 0 0;font-size:12.5px;color:var(--muted)}.fnote a,.fwarn a{color:var(--accent)}
 .fbtns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px}
@@ -376,11 +414,13 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .fopen{flex:1;min-width:0;display:grid;grid-template-columns:175px minmax(0,1fr);gap:0 10px;text-align:left;border:0!important;background:none!important}
 .fopen .ft{font-family:var(--mono);font-size:12.5px;white-space:nowrap}.fopen .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fopen .fn small{font-weight:400;color:var(--muted)}.fopen .fs{grid-column:2;font-size:12px;color:var(--muted)}
 .frow.arch{padding:8px 0}.frow.arch .ft{font-family:var(--mono);font-size:12.5px;width:150px}.frow.arch .fn{flex:1;font-weight:600}.frow.arch .fs{font-size:12px;color:var(--muted)}
+.fbar{display:flex;gap:8px;align-items:stretch}.fbar .ftog{flex:1;min-width:0}.frecheck{flex:none;border:1px solid var(--warn)!important;color:var(--warn)!important;background:transparent;border-radius:8px;padding:6px 12px;font-weight:700;min-height:44px}
+@media (max-width:600px){.fbar{flex-wrap:wrap}.frecheck{flex-basis:100%;min-height:40px}}
 .facts{display:flex;gap:4px}.facts button{min-height:36px!important;padding:4px 9px!important;font-size:12.5px}
 .fday{margin:10px 0 2px;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.fempty{margin:6px 0;font-size:13px;color:var(--muted)}
 .fwarn{margin:6px 0 0;padding:6px 10px;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:13px}.fwarn button{margin-left:6px;min-height:34px}
 .ftoast{margin:6px 0 0;padding:6px 10px;border:1px solid var(--accent);border-radius:6px;font-size:13.5px}.ftoast button{margin-left:8px;min-height:34px;color:var(--accent)}
-@media(max-width:620px){.fedit{grid-template-columns:1fr 1fr}.fedit>div:first-child{grid-column:1/-1}.fcount{display:none}
+@media(max-width:620px){.fedit{grid-template-columns:1fr 1fr;grid-auto-flow:row dense}.fedit>div:first-child{grid-column:1/-1}.fedit>div:nth-child(3){grid-column:1/-1}.fcount{display:none}
  .frow{flex-wrap:wrap}.fopen{grid-template-columns:1fr;flex-basis:100%}.fopen .fs{grid-column:1}.frow .fbdg{margin-left:4px}.facts{margin-left:auto}
  .frow.arch .ft{width:auto}}
 </style>
@@ -406,6 +446,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 <div class="tabbar"><div class="wrap tabbar-in">
   <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
   <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
+  <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
 </div></div>
 <div class="wrap">
 <main id="view-pre">
@@ -425,6 +466,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 </div>
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
+<div id="view-help" hidden aria-labelledby="helptitle"></div>
 </div>
 <dialog id="xferdlg" class="xferdlg" aria-labelledby="xfertitle"><div id="xferbody"></div></dialog>
 <dialog id="tacdlg" class="tacdlg" aria-labelledby="tactitle">
