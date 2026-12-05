@@ -313,7 +313,7 @@ function explainStatus(st){
 /* Tabs and hash routing (Pilot tab brief). "#pilot:laanc" = Pilot tab scrolled to a section.
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
 const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources",help:"help"};
-const HELP_SECTIONS=["flights","location","profile","reading"]; // "How to use SkyClear" (#help:flights)
+const HELP_SECTIONS=["flights","location","profile","devices","reading"]; // "How to use SkyClear" (#help:flights)
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","guides"];
 const PRE_SECTIONS=["map","where","around","towers","weather","aircraft","airspace","altitude","chart"]; // Pre-flight section links (#preflight:weather)
 function parseHash(h){

@@ -387,7 +387,8 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .hstat.b-go b{color:var(--go)}.hstat.b-warn b{color:var(--warn)}.hstat.b-info b{color:var(--accent)}.hstat.b-hold b{color:var(--hold)}.hstat.b-stop b{color:var(--stop)}
 .hico{display:inline-block;width:16px;height:16px;flex:none}.hico-tfr{border:2px solid var(--stop);border-radius:50%;background:rgba(255,97,97,.18)}
 .hico-obs{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid var(--warn)}
-.hend{text-align:center}
+.hend{text-align:center}.hrecipes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 16px}.hrecipes .hcard{margin:0}.hcard ol{margin:0;padding-left:20px;line-height:1.5}.hcard ol li{margin-bottom:4px}.hwhat p{margin:0 0 4px}
+@media(max-width:900px){.hrecipes{grid-template-columns:1fr}}
 @media(max-width:900px){.hstats{grid-template-columns:1fr 1fr}}
 @media(max-width:720px){.hfig{grid-template-columns:1fr}.hshot{margin:0 auto;width:100%}.hpair{grid-template-columns:1fr}.hhead h1{font-size:28px}.hsec{padding:14px 12px}}
 @media(max-width:420px){.hstats{grid-template-columns:1fr}.hchips a{font-size:13px}}

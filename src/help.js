@@ -1,8 +1,8 @@
 /* ---- "How to use SkyClear" help page (Ky's Task 2, 2026-12-04) ----
-   Opened from the "?" button next to the status chip (every tab), route #help, sections #help:flights|location|profile|reading.
+   Opened from the "?" button next to the status chip (every tab), route #help, sections #help:flights|location|profile|devices|reading.
    Static text + real screenshots in /help/*.webp with numbered callouts. Callout positions come from HELP_SPOTS
    (src/data/help_spots.json, written by the screenshot script tmp/skyclear-check/helpshots.js). Re-shoot when the screens change. */
-const HELP_NAV=[["flights","Add flights"],["location","GPS or manual entry"],["profile","Pilot & aircraft info"],["reading","Read Pre-flight & Weather"]];
+const HELP_NAV=[["flights","Add flights"],["location","GPS or manual entry"],["profile","Pilot & aircraft info"],["devices","Move or back up your details"],["reading","Read Pre-flight & Weather"]];
 let HELP_FROM="#preflight";
 function helpFig(name,alt,items){
   const s=(typeof HELP_SPOTS!=="undefined"&&HELP_SPOTS[name])||{w:390,h:600,spots:[]};
@@ -13,7 +13,7 @@ const helpBox=(k,t,d)=>`<div class="hstat b-${k}"><b>${t}</b><span>${d}</span></
 function helpHTML(){
   return `<div class="help">
   <div class="hhead"><button type="button" class="hback" id="helpback">← Back</button><h1 id="helptitle">How to use SkyClear</h1>
-   <p class="hlead">Four short guides. Tap one to jump there.</p>
+   <p class="hlead">Five short guides. Tap one to jump there.</p>
    <nav class="hchips" aria-label="Help sections">${HELP_NAV.map(([k,l],i)=>`<a href="#help:${k}" data-help="${k}"><span class="hnum">${i+1}</span>${esc(l)}</a>`).join("")}</nav></div>
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
@@ -51,14 +51,32 @@ function helpHTML(){
     "<b>Aircraft.</b> Search or pick maker, model and configuration, or add one by hand from its manual. Add the FAA registration number and expiry. The drone's wind and temperature limits are checked against the weather.",
     "<b>Remote ID.</b> How the drone broadcasts (built in, module, or an FRIA site) and its serial or session ID. Saved with each drone.",
     "<b>Pre-flight checklist.</b> 18 items to confirm for every flight. Each flight keeps its own ticks."])}
-   <div class="hcard"><h3>Buttons above the Pilot section</h3><ul>
-    <li><b>Copy to another device (QR)</b>: scan it with your other phone or computer.</li>
-    <li><b>Save to a file</b>: keep a copy on your phone or computer. The file holds personal details; keep it private.</li>
-    <li><b>Import from another device</b>: scan, paste the link, or open a saved file.</li>
-    <li><b>Clear saved info</b>: remove your details from this device. Your flights stay.</li></ul></div>
+   <p class="htip">Using SkyClear on a phone <b>and</b> a computer? The buttons above the Pilot section copy your details across. See <a href="#help:devices" data-help="devices">Move or back up your details</a>.</p>
   </section>
 
-  <section class="hsec" id="help-reading" aria-labelledby="hh-reading"><h2 id="hh-reading"><span class="hnum">4</span>Read the Pre-flight and Weather tabs</h2>
+  <section class="hsec" id="help-devices" aria-labelledby="hh-devices"><h2 id="hh-devices"><span class="hnum">4</span>Move or back up your details</h2>
+   <p class="hsum">Each phone, computer and installed app keeps <b>its own copy</b> of your details. They don't sync. Use these buttons to copy your details from one to another, or to keep a backup.</p>
+   <div class="hcard hwhat"><p><b>What moves:</b> pilot details, each drone's registration and Remote ID, and aircraft you added by hand.</p><p><b>What doesn't:</b> flights, checklists and LAANC requests. Plan those on the device you'll fly with.</p></div>
+   ${helpFig("devices","The four buttons above the Pilot section",[
+    "<b>Copy to another device (QR).</b> Shows a code with your details. Scan it with the other phone or computer.",
+    "<b>Save to a file.</b> Downloads your details as a file (skyclear-profile-date.json) to keep on your phone or computer.",
+    "<b>Import from another device.</b> Brings details in: scan the code, paste the link, or open a saved file.",
+    "<b>Clear saved info.</b> Removes your pilot details, drone numbers and hand-added aircraft from this device. Your flights stay."])}
+   <h3 class="hsub">Which one to use</h3>
+   <div class="hrecipes">
+    <div class="hcard"><h3>Computer to phone</h3><ol><li>On the computer: <b>Copy to another device (QR)</b>.</li><li>Phone <b>browser</b>: scan the code with the camera and tap the link.</li><li>Phone <b>installed app</b>: open the app, tap <b>Import from another device</b>, then <b>Scan with camera</b> (Android) or paste the link (iPhone: scan with the Camera app, press and hold the link, Copy Link).</li><li>Check the preview and tap <b>Import</b>.</li></ol></div>
+    <div class="hcard"><h3>Back up, then clear</h3><ol><li><b>Save to a file</b>. Note where it goes (Downloads, or the Files app on iPhone).</li><li><b>Clear saved info</b> when you're done on this device, for example a shared or work computer.</li><li>Later: <b>Import from another device</b>, then <b>Open a saved file</b>.</li></ol></div>
+    <div class="hcard"><h3>Changed something?</h3><p>Copies don't update each other. After you change your details or add a drone, copy again (QR or a new file) to the other device.</p></div>
+   </div>
+   ${helpFig("import","The Import from another device box",[
+    "<b>Paste the link</b> from the code and tap <b>Open</b>. Works on every phone, including iPhone.",
+    "<b>Paste from clipboard</b> does the same in one tap.",
+    "<b>Open a saved file</b> made with Save to a file. (On Android, a <b>Scan with camera</b> button shows above these.)"])}
+   <div class="hpair"><div class="hcard"><h3>Safe to try</h3><p>Nothing is saved until you tap <b>Import</b>. The preview shows only the last digits of your numbers. Changed your mind? Tap <b>Undo</b> right after importing.</p></div>
+    <div class="hcard"><h3>Keep it private</h3><p>The code and the file hold your name, certificate, phone, email and drone numbers. Don't post a screenshot of the code, and don't email or share the file. Your details never go to a SkyClear server.</p></div></div>
+  </section>
+
+  <section class="hsec" id="help-reading" aria-labelledby="hh-reading"><h2 id="hh-reading"><span class="hnum">5</span>Read the Pre-flight and Weather tabs</h2>
    <h3 class="hsub">The status</h3>
    <div class="hstats">
     ${helpBox("go","Go","Every check passed and you confirmed every checklist item.")}
