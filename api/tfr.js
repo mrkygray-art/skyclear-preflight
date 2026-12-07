@@ -3,6 +3,10 @@
 //   lat, lon  continental US          r  search radius in statute miles, 1-10 (default 10)
 //   from, to  flight window, ISO 8601 UTC (default: now to now + 1 h)
 // Returns { matches, unknownArea, fetchedAt, stale, error, total, radiusMi, from, to, disclaimer, sources }.
+// GET /api/tfr?state=CA[&lat=&lon=]   every TFR the FAA list files under that state, plus nationwide ("USA") ones.
+//   List text only (no detail XML fetches), so it is cheap. Border TFRs are filed under one state only, so this
+//   can miss a TFR just over the line: the radius check above is the one that decides the call.
+// Returns { list: true, state, items[{notamId,type,facility,state,description,created,link,mi}], total, fetchedAt, stale, error, ... }.
 // Layout: _tfr/source.js (FAA adapter) -> _tfr/parse.js (zod + XML) -> _tfr/store.js (last good copy)
 //         -> _tfr/check.js (turf geometry, time windows). Files starting with "_" are not routes on Vercel.
 const source = require("./_tfr/source");
@@ -37,8 +41,30 @@ async function normalize(item, shape) {
     detailUrl: source.detailUrl(item.notam_id), link: source.pageUrl(item.notam_id) };
 }
 
+// State list mode. mi = distance from lat/lon to the FAA map shape (0 = inside), null when there is no shape or no lat/lon.
+async function stateList(q, res) {
+  const st = String(Array.isArray(q.state) ? q.state[0] : q.state).toUpperCase();
+  if (!/^[A-Z]{2}$/.test(st)) return res.status(400).json({ error: "state must be a 2-letter code" });
+  const lat = num(q.lat), lon = num(q.lon), here = lat >= 24 && lat <= 50 && lon >= -126 && lon <= -66;
+  const ds = await store.dataset();
+  const base = { list: true, state: st, fetchedAt: ds.fetchedAt ? new Date(ds.fetchedAt).toISOString() : null, stale: ds.stale, error: ds.error,
+    disclaimer: DISCLAIMER, sources: SOURCES };
+  if (!ds.list) { res.setHeader("Cache-Control", "no-store"); return res.status(502).json(Object.assign(base, { error: ds.error || "FAA TFR data unavailable", items: [], total: null })); }
+  const shapes = new Map();
+  for (const f of ds.shapes ? ds.shapes.features : []) { const id = notamFromKey(f.properties.NOTAM_KEY); if (f.geometry && !shapes.has(id)) shapes.set(id, f); }
+  const items = ds.list.filter((it) => { const s = String(it.state || "").toUpperCase(); return s === st || s === "USA"; }).map((it) => {
+    const sh = shapes.get(it.notam_id); let mi = null;
+    if (here && sh) { try { const d = distanceMi(lat, lon, sh.geometry); mi = isFinite(d) ? Math.round(d * 10) / 10 : null; } catch (e) { mi = null; } }
+    return { notamId: it.notam_id, type: it.type, facility: it.facility, state: it.state, description: it.description, created: it.creation_date,
+      link: source.pageUrl(it.notam_id), mapped: !!sh, mi };
+  });
+  res.setHeader("Cache-Control", ds.stale ? "no-store" : "s-maxage=120, stale-while-revalidate=300");
+  return res.status(200).json(Object.assign(base, { items, total: items.length }));
+}
+
 module.exports = async (req, res) => {
   const q = req.query || {};
+  if (q.state != null) return stateList(q, res);
   const lat = num(q.lat), lon = num(q.lon);
   if (!(lat >= 24 && lat <= 50 && lon >= -126 && lon <= -66)) return res.status(400).json({ error: "lat/lon missing or outside the continental US" });
   let r = 10;

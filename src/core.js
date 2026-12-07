@@ -315,7 +315,7 @@ function explainStatus(st){
 const TAB_HASH={pre:"preflight",wx:"weather",pilot:"pilot",req:"requirements",res:"resources",help:"help"};
 const HELP_SECTIONS=["flights","location","area","profile","devices","reading"]; // "How to use SkyClear" (#help:flights)
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","guides"];
-const PRE_SECTIONS=["map","area","where","around","towers","weather","aircraft","airspace","altitude","chart"]; // Pre-flight section links (#preflight:weather)
+const PRE_SECTIONS=["map","area","where","around","towers","weather","aircraft","airspace","catfr","altitude","chart"]; // Pre-flight section links (#preflight:weather)
 function parseHash(h){
   h=String(h||"").replace(/^#/,"").toLowerCase();
   const [a,b]=h.split(":");

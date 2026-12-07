@@ -227,6 +227,44 @@ async function loadTfr(){
   }catch(e){if(tok!==TFR_TOK)return;S.tfr={state:"error",at:new Date(),reason:e&&e.name==="AbortError"?"timed out":String(e&&e.message||e)}}
   render();mapUpdate(false);
 }
+/* All California TFRs (Ky, 2026-12-07): a small Pre-flight section listing every TFR the FAA files under CA, plus the
+   nationwide ("USA") ones, nearest first. Reference only: it never changes a check row or the status (tfrCheck does that).
+   Border TFRs are filed under one state only, so one just across the line can be missing here; the radius check still sees it.
+   Fails visibly: no data = "TFR data unavailable", never an empty list. */
+const TFR_LIST_STATE="CA",TFR_LIST_STATE_NAME="California",TFR_LIST_SHOW=5;
+let TFRL_TOK=0,TFRL_OPEN=false;
+async function loadStateTfrs(){
+  const L=S.loc,tok=++TFRL_TOK;
+  try{
+    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r,j;
+    try{r=await fetch("/api/tfr?state="+TFR_LIST_STATE+(L?"&lat="+L.lat.toFixed(3)+"&lon="+L.lon.toFixed(3):""),{signal:ac.signal});j=await r.json().catch(()=>null)}finally{clearTimeout(to)}
+    if(tok!==TFRL_TOK)return;
+    if(!r.ok||!j||!j.list||!Array.isArray(j.items))throw new Error(j&&j.error||"server HTTP "+r.status);
+    S.tfrList={state:"live",fetchedAt:j.fetchedAt?new Date(j.fetchedAt):null,stale:!!j.stale,error:j.error||null,items:j.items};
+  }catch(e){if(tok!==TFRL_TOK)return;S.tfrList={state:"error",reason:e&&e.name==="AbortError"?"timed out":String(e&&e.message||e)}}
+  render();
+}
+function stateTfrHTML(){
+  const T=S.tfrList,head=sub=>`<h2>${TFR_LIST_STATE_NAME} TFRs<small>${sub}</small></h2>`;
+  const links=`<a href="https://tfr.faa.gov/tfr3/?page=list" target="_blank" rel="noopener">FAA TFR list ↗</a> · <a href="https://www.faa.gov/uas/getting_started/b4ufly" target="_blank" rel="noopener">B4UFLY ↗</a>`;
+  if(!T)return `<section class="grp" id="sec-catfr">${head("loading")}<p class="pad muted">Loading ${TFR_LIST_STATE_NAME} TFRs from the FAA list…</p></section>`;
+  if(T.state==="error")return `<section class="grp" id="sec-catfr">${head("not loaded")}<p class="pad tfr-stale"><b>TFR data unavailable</b> (${esc(T.reason)}). This is not the same as "no TFRs". Check ${links} before flying.</p></section>`;
+  const stale=tfrIsStale(T),upd=tfrUpdated(T);
+  const rank=x=>x.state==="USA"?1e6:x.mi==null?1e5:x.mi;
+  const items=T.items.slice().sort((a,b)=>rank(a)-rank(b)||String(a.description).localeCompare(String(b.description)));
+  const dist=x=>x.state==="USA"?"Nationwide":x.mi==null?(x.mapped?"—":"No map shape"):x.mi===0?"You are inside":x.mi+" mi";
+  const typ=t=>{t=String(t||"TFR");return t.charAt(0)+t.slice(1).toLowerCase()};
+  const row=x=>`<tr><td class="n"><a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.notamId)} ↗</a></td><td>${esc(typ(x.type))}</td><td>${esc(String(x.description||"").trim()||"No description in the FAA list")}</td><td class="n">${esc(dist(x))}</td></tr>`;
+  const tbl=rows=>`<div class="scroll"><table class="tb"><thead><tr><th>NOTAM</th><th>Type</th><th>Where and when (FAA text)</th><th>From you</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table></div>`;
+  const first=items.slice(0,TFR_LIST_SHOW),rest=items.slice(TFR_LIST_SHOW);
+  const body=items.length?tbl(first)+(rest.length?`<details class="tfrmore" id="catfrmore"${TFRL_OPEN?" open":""}><summary>Show all ${items.length}</summary>${tbl(rest)}</details>`:"")
+    :`<p class="pad">The FAA list has no ${TFR_LIST_STATE_NAME} or nationwide TFRs right now. That is not a clearance to fly: check ${links}.</p>`;
+  return `<section class="grp" id="sec-catfr">${head(items.length+" in the FAA list · "+esc(upd||"time unknown")+(stale?" · STALE":""))}
+   <p class="pad muted">Every TFR the FAA files under ${TFR_LIST_STATE_NAME}, plus nationwide ones, nearest to your spot first. For reference: the TFR row under Airspace is what checks your flight. A TFR just across the state line is filed under the other state and won't show here.</p>
+   ${body}
+   <div class="tfrlinks"><p>${stale?`<b class="tfr-stale">WARNING: this list is ${T.error?"not current (the last FAA fetch failed: "+esc(T.error)+")":"more than "+TFR_STALE_MIN+" minutes old"}.</b> `:""}${esc(TFR_DISCLAIMER)} Verify with official FAA sources before flight: ${links} · <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a></p></div></section>`;
+}
+document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="catfrmore")TFRL_OPEN=e.target.open},true);
 let TFR_DEB=0;function tfrWindowChanged(){clearTimeout(TFR_DEB);TFR_DEB=setTimeout(()=>{loadTfr();loadNms()},700)}
 /* NOTAM check from the FAA NOTAM Management Service (NMS), Ky's NMS brief, step 3. BEHIND A SWITCH:
    shown only on preview and local copies, never on the live site (the server also refuses there), and only as
@@ -468,6 +506,7 @@ function render(){
     if(g==="Airspace")body+=tfrLinksHTML()+nmsHTML();
     html+=`<section class="grp" id="${GID[g]}"><h2>${g==="Location"?"Position and chart":g}<small>${rows.filter(c=>c.status==="pass").length}/${rows.length} clear</small></h2>${body}</section>`;
     if(g==="Weather")html+=acWxHTML(D); // aircraft vs weather: advisory, not in C, never changes the status
+    if(g==="Airspace")html+=stateTfrHTML(); // all California TFRs: reference list, never changes the status
   });
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
   const today=new Date();today.setHours(0,0,0,0);
@@ -637,7 +676,7 @@ async function loadAll(){
       }
     }catch(e){if(tok!==S.token)return;S.faa={state:"error",surface:[],grid:null,cells:[],reason:String(e&&e.message||e),at:new Date()};render()}
   })());
-  loadTfr();loadNms();loadObstacles();
+  loadTfr();loadNms();loadObstacles();loadStateTfrs();
   await Promise.all(jobs);
 }
 function syncPreset(){const sel=$("#preset");if(!sel)return;const x=S.loc.src==="preset"&&PRESETS.find(z=>z.name===S.loc.label);sel.value=x?x.k:"";}
@@ -1039,7 +1078,7 @@ function showTab(){
    scroll, short labels on phones, edge fades when there is more to swipe. Hash routes #preflight:<key> (PRE_SECTIONS). ---- */
 const PRE_NAV=[["map","banner","Status & map","Map"],["area","sec-area","Flight area","Area"],["where","sec-where","Where you are standing","Here"],["around","sec-around","Around you","Around"],
   ["towers","sec-towers","Nearby towers","Towers"],["weather","sec-weather","Weather","Weather"],["aircraft","sec-acwx","Your aircraft vs weather","Aircraft"],
-  ["airspace","sec-airspace","Airspace","Airspace"],["altitude","sec-altitude","Altitude","Altitude"],["chart","sec-chart","Position and chart","Chart"]];
+  ["airspace","sec-airspace","Airspace","Airspace"],["catfr","sec-catfr","California TFRs","CA TFRs"],["altitude","sec-altitude","Altitude","Altitude"],["chart","sec-chart","Position and chart","Chart"]];
 function preTarget(k){const n=PRE_NAV.find(x=>x[0]===k);return n?document.getElementById(n[1]):null}
 const preNavH=()=>{const n=$("#prenav");return n?n.offsetHeight:0};
 function preNavInit(){const n=$("#prenav .prenav-in");if(!n)return;

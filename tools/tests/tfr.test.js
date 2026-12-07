@@ -125,6 +125,35 @@ t("endpoint rejects bad input", async () => {
   assert.equal((await call({ lat: "33.9", lon: "-118.3", r: "50" }))[0], 400);
   assert.equal((await call({ lat: "33.9", lon: "-118.3", from: "yesterday" }))[0], 400);
 });
+// ---- state list mode (/api/tfr?state=CA): CA + nationwide only, distance from the map shape, visible failure ----
+t("state list: CA + USA only, distance from shape, bad state rejected, failure is 502 not an empty list", async () => {
+  const src = require("../../api/_tfr/source"), orig = { l: src.fetchList, s: src.fetchShapes };
+  const f = require("../../api/tfr.js");
+  const call = (q) => new Promise((r) => { const res = { status(c) { this.c = c; return this; }, json(o) { r([this.c, o]); }, setHeader() {} }; f({ query: q }, res); });
+  try {
+    assert.equal((await call({ state: "California" }))[0], 400);
+    resetForTests();
+    src.fetchList = async () => [
+      { notam_id: "6/1", type: "SECURITY", facility: "ZLA", state: "CA", description: "Anaheim, CA", creation_date: "" },
+      { notam_id: "6/2", type: "SECURITY", facility: "ZDC", state: "USA", description: "stadiums", creation_date: "" },
+      { notam_id: "6/3", type: "HAZARDS", facility: "ZLA", state: "NV", description: "Las Vegas, NV", creation_date: "" },
+      { notam_id: "6/4", type: "VIP", facility: "ZOA", state: "CA", description: "no shape", creation_date: "" }];
+    const sq = (x, y) => ({ type: "Polygon", coordinates: [[[x, y], [x + 0.02, y], [x + 0.02, y + 0.02], [x, y + 0.02], [x, y]]] });
+    src.fetchShapes = async () => ({ type: "FeatureCollection", features: [
+      { type: "Feature", geometry: sq(-117.93, 33.80), properties: { NOTAM_KEY: "6/1-1-FDC-F" } },
+      { type: "Feature", geometry: sq(-115.2, 36.1), properties: { NOTAM_KEY: "6/3-1-FDC-F" } }] });
+    const [c, o] = await call({ state: "ca", lat: "33.81", lon: "-117.92" });
+    assert.equal(c, 200); assert.equal(o.list, true); assert.equal(o.state, "CA");
+    assert.deepEqual(o.items.map((x) => x.notamId), ["6/1", "6/2", "6/4"]);
+    assert.equal(o.items[0].mi, 0); assert.equal(o.items[2].mi, null); assert.equal(o.items[2].mapped, false);
+    assert.ok(o.fetchedAt && o.disclaimer && /tfr3\/\?page=detail_6_1$/.test(o.items[0].link));
+    const [, o2] = await call({ state: "CA" }); assert.equal(o2.items[0].mi, null); // no position: no distance
+    resetForTests();
+    src.fetchList = async () => { throw new Error("FAA TFR server HTTP 503"); };
+    const [c3, o3] = await call({ state: "CA" });
+    assert.equal(c3, 502); assert.equal(o3.total, null); assert.ok(/503/.test(o3.error));
+  } finally { src.fetchList = orig.l; src.fetchShapes = orig.s; resetForTests(); }
+});
 if (process.env.RUN_LIVE) t("LIVE: tfr.faa.gov returns data and the Disneyland TFR is found", async () => {
   const f = require("../../api/tfr.js");
   const [c, o] = await new Promise((r) => { const res = { status(c) { this.c = c; return this; }, json(o) { r([this.c, o]); }, setHeader() {} }; f({ query: { lat: "33.8121", lon: "-117.919" } }, res); });
