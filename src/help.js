@@ -60,8 +60,24 @@ function helpHTML(){
     "<b>Suggested maximum altitude.</b> The lowest ceiling the area touches, so the whole flight stays under it.",
     "<b>Buttons.</b> <b>Copy coordinates</b> as text; <b>Export GeoJSON</b> for other mapping apps; <b>Use in LAANC request</b> fills in the request on Pilot &amp; LAANC (it <b>never sends anything</b>: you still file it with your LAANC app).",
     "<b>Corners.</b> Every corner to 6 decimal places. A circle also lists 32 points around its edge."])}
-   <div class="hpair"><div class="hcard"><h3>Advice only</h3><p>The area checks never change the go / no-go status. That still comes from your launch point.</p></div>
-    <div class="hcard"><h3>Saved with the flight</h3><p>Each flight keeps its own area, on this device only. It shows on the pre-flight record and is copied when you duplicate a flight.</p></div></div>
+   <p class="htip"><b>Advice only.</b> The area checks never change the go / no-go status. That still comes from your launch point.</p>
+   <h3 class="hsub" id="help-area-rec">Where your flight area is recorded</h3>
+   <p class="hsum">Draw it once. SkyClear saves it <b>right away</b>, with no Save button, and puts it everywhere the flight is written down:</p>
+   <div class="hcard hwhat"><ol class="hlist">
+    <li><b>With the flight, on this device.</b> Each flight keeps its own area. Open another flight in the flight bar and its area comes up instead. <b>Duplicate</b> copies the area to the new flight; <b>Remove</b> keeps it in the Archive.</li>
+    <li><b>Pre-flight, Flight area section</b> (the <b>Area</b> link in the section bar): the size, checks and every corner. Tap <b>Editing on the map</b> to change it.</li>
+    <li><b>Pilot &amp; LAANC, LAANC request:</b> a <b>Flight area</b> row with a <b>See boundary</b> link. <b>Copy request details</b> adds every corner.</li>
+    <li><b>Pre-flight record:</b> a <b>Flight area</b> line (picture below). <b>Copy record text</b> includes it.</li>
+    <li><b>Pre-flight record summary</b> for the AirHub Portal: a <b>FLIGHT AREA</b> part with the corners, or a circle's center and radius (picture below).</li>
+    <li><b>Your own copies:</b> <b>Copy coordinates</b> puts the corners on the clipboard; <b>Export GeoJSON</b> saves a <code>.geojson</code> file to your Downloads that Google Earth and most mapping apps can open.</li></ol></div>
+   ${helpFig("arearec","The Flight area line on the pre-flight record",[
+    "<b>Flight area</b> on the record: shape, corners, acres, center and perimeter."])}
+   ${helpFig("areasum","The Pre-flight record summary with the flight area",[
+    "<b>Pre-flight record summary.</b> Under the record, where LAANC is needed.",
+    "<b>FLIGHT AREA</b> sits after GPS: the shape, size and every corner to 6 decimals (a circle gives its center and radius).",
+    "<b>Copy summary</b>, then paste it into the AirHub Portal's description box."])}
+   <div class="hpair"><div class="hcard"><h3>Stays on this device</h3><p>The area is never sent to a SkyClear server or to the FAA. It leaves the device only when you copy it, export it or paste it into your LAANC app yourself.</p></div>
+    <div class="hcard"><h3>Not copied to other devices</h3><p><b>Copy to another device</b> and <b>Save to a file</b> move your pilot and drone details, not flights. Draw the area on the device you'll fly with, or use <b>Export GeoJSON</b>.</p></div></div>
   </section>
 
   <section class="hsec" id="help-profile" aria-labelledby="hh-profile"><h2 id="hh-profile"><span class="hnum">4</span>Add your pilot and aircraft info</h2>
