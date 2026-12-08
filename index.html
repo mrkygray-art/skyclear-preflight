@@ -3131,24 +3131,36 @@ async function refreshSaved(){
     const env=[bx[0]+ins,bx[1]+ins,bx[2]-ins,bx[3]-ins].map(v=>v.toFixed(6)).join("%2C");
     let fi=0;
     const urlFor=off=>FAA_ARC+"FAA_UAS_FacilityMap_Data/FeatureServer/0/query?where=1%3D1&geometry="+env+"&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields="+UASFM_FIELDS[fi]+"&returnGeometry=true&outSR=4326&geometryPrecision=6&orderByFields=OBJECTID&resultOffset="+off+"&resultRecordCount=2000&f=json";
+    const acc=uasfmNew();
+    // The FAA service has a shared limit (about 6,000 request units a minute for everyone). When it says so, wait the time it asks for
+    // (default 60 s), show a countdown, and carry on with the same page; squares already downloaded are kept.
+    const sleep=ms=>new Promise(z=>setTimeout(z,ms));
+    const limited=m=>/too many requests|quota exceeded|request units|HTTP 429/i.test(m);
     const getPage=async off=>{
-      let last;
+      let last,waits=0;
       for(let a=0;a<3;a++){
         try{
           const r=await fetchJson(urlFor(off),30000);
           if(r&&r.error){const m=String(r.error.message||r.error.code||"FAA error")+" "+JSON.stringify(r.error.details||"");
+            if(limited(m)){const w=+(/retry after (\d+) sec/i.exec(m)||[])[1]||60;const e=new Error("rate");e.wait=Math.min(Math.max(w,5),120);throw e}
             if(off===0&&fi<UASFM_FIELDS.length-1&&/field|invalid/i.test(m)){fi++;a--;continue}throw new Error(m.trim())}
           if(!r||!Array.isArray(r.features))throw new Error("unexpected FAA response");
           return r;
-        }catch(e){last=e;if(off===0&&fi<UASFM_FIELDS.length-1&&/HTTP 400/.test(String(e&&e.message)))fi++;await new Promise(z=>setTimeout(z,700*(a+1)))}
+        }catch(e){
+          const w=e&&e.wait||(limited(String(e&&e.message))?60:0);
+          if(w){if(++waits>6)throw new Error("the FAA kept limiting requests, so the refresh stopped. Try again in a few minutes");
+            for(let t=w;t>0;t--){REF.msg="The FAA is limiting requests. Waiting "+t+" s, then continuing ("+acc.total.toLocaleString("en-US")+" squares so far)…";refPaint();await sleep(1000)}
+            a--;continue}
+          last=e;if(off===0&&fi<UASFM_FIELDS.length-1&&/HTTP 400/.test(String(e&&e.message)))fi++;await sleep(700*(a+1))}
       }
       throw last;
     };
-    const acc=uasfmNew();let off=0,done=false;
+    let off=0,done=false;
     for(let page=0;page<80&&!done;page++){
       const r=await getPage(off);uasfmAdd(acc,r.features);off+=r.features.length;
       done=!r.exceededTransferLimit||!r.features.length;
       REF.msg="Downloading FAA squares… "+acc.total.toLocaleString("en-US");refPaint();
+      if(!done)await sleep(3000); // about 15 pages a minute, under the FAA limit
     }
     if(!done)throw new Error("the FAA kept sending pages (stopped at "+acc.total.toLocaleString("en-US")+" squares)");
     const doc=uasfmFinish(acc,"FAA UAS Facility Map service"),cur=SAVED&&!SAVED.err?{n:Object.keys(SAVED.c).length,eff:SAVED.eff}:null,chk=uasfmCheck(doc,acc,cur);
