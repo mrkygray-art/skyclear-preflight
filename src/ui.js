@@ -324,7 +324,7 @@ function buildChecks(D){
   const okc=now>=cf&&now<=cd;
   if(typeof NASR_EFF!=="undefined"){const ne=new Date(NASR_EFF+"T00:00:00"),nx=new Date(ne.getTime()+28*86400000),okn=now>=ne&&now<nx;
     add("Location","nasr","Airport data currency",okn?"pass":"caution","FAA NASR · effective "+NASR_EFF,okn?"Airport frequencies and classes come from this 28-day FAA cycle.":now<ne?"This FAA data cycle starts "+NASR_EFF+"; the frequencies shown are the upcoming ones.":"This FAA data cycle has ended. Regenerate src/airports_nasr.js from the current NASR edition.","FAA NASR")}
-  {const ad=savedAgeDays();if(SAVED&&!SAVED.err)add("Location","saved","Saved ceiling data",ad!=null&&ad<=SAVED_MAX_DAYS?"pass":"caution","FAA UAS Facility Map export · effective "+(SAVED.effTxt||"unknown")+(ad!=null?" ("+ad+" days ago)":""),ad!=null&&ad<=SAVED_MAX_DAYS?"Used only when the live FAA lookup fails, and as a cross-check (the lower ceiling wins).":"Older than "+SAVED_MAX_DAYS+" days. Refresh data/uasfm_ca_lv.json with tools/build_uasfm.py. The live FAA lookup still comes first.","data/uasfm_ca_lv.json");
+  {const ad=savedAgeDays();if(SAVED&&!SAVED.err){add("Location","saved","Saved ceiling data",ad!=null&&ad<=SAVED_MAX_DAYS?"pass":"caution","FAA UAS Facility Map export · effective "+(SAVED.effTxt||"unknown")+(ad!=null?" ("+ad+" days ago)":""),ad!=null&&ad<=SAVED_MAX_DAYS?"Used only when the live FAA lookup fails, and as a cross-check (the lower ceiling wins).":"Older than "+SAVED_MAX_DAYS+" days. Tap Refresh below to update this device, or rebuild data/uasfm_ca_lv.json with tools/build_uasfm.py for every device. The live FAA lookup still comes first.",SAVED.src==="device"?"Refreshed on this device":"data/uasfm_ca_lv.json");C[C.length-1].act="uasfm"}
     else if(SAVED&&SAVED.err)add("Location","saved","Saved ceiling data","caution","Not loaded","The saved FAA ceiling file could not be loaded ("+SAVED.err+"), so there is no fallback if the live lookup fails.","data/uasfm_ca_lv.json")}
   add("Location","chart","Chart currency",okc?"pass":"caution",CHART.name+" · valid "+CHART.from+" to "+CHART.to,okc?"Frequencies and airport data come from this chart cycle.":"The chart cycle has ended. Load the new Los Angeles Sectional.","Uploaded sectional");
   // airspace
@@ -436,7 +436,7 @@ function altViz(){
 }
 
 /* ---- render pieces ---- */
-function rowHTML(c){return `<div class="row"><div class="chip s-${c.status}" aria-label="${c.status}">${ICON[c.status]}</div><div><div class="l">${esc(c.label)}</div><div class="v">${esc(c.value)}</div>${c.detail?`<div class="d">${esc(c.detail)}</div>`:""}<div class="src">${esc(c.src)}</div></div></div>`}
+function rowHTML(c){return `<div class="row"><div class="chip s-${c.status}" aria-label="${c.status}">${ICON[c.status]}</div><div><div class="l">${esc(c.label)}</div><div class="v">${esc(c.value)}</div>${c.detail?`<div class="d">${esc(c.detail)}</div>`:""}<div class="src">${esc(c.src)}</div>${c.act==="uasfm"?savedRefreshHTML():""}</div></div>`}
 function pill(c){return `<span class="cat cat-${c}">${c}</span>`}
 function classPill(a){return a.cls?`<span class="cls cls-${a.cls}">Class ${a.cls}</span>`:`<span class="cls cls-0">No tower</span>`}
 function wherePanel(D){
@@ -1034,13 +1034,21 @@ function aptLabels(){if(MAP)$("#map").classList.toggle("apt-nolabel",MAP.getZoom
    Use: the LIVE FAA lookup comes first. Saved data is the fallback (amber) and a cross-check:
    if both exist and differ, the LOWER ceiling is used with a mismatch note. Never called live. */
 const SAVED_URL="data/uasfm_ca_lv.json",SAVED_MAX_DAYS=30;
-let SAVED=null; // {eff:Date, effTxt, fac, c, box:[w,s,e,n]} or {err}
+let SAVED=null; // {eff:Date, effTxt, fac, c, box:[w,s,e,n], src:"shipped"|"device", at} or {err}
+function savedFrom(j,src){
+  if(!j||j.cell!==120||!j.c||!j.fac)throw new Error("unexpected file");
+  let w=1e9,s=1e9,e=-1e9,n=-1e9;for(const k in j.c){const i=k.indexOf(","),x=+k.slice(0,i),y=+k.slice(i+1);if(x<w)w=x;if(y<s)s=y;if(x>e)e=x;if(y>n)n=y}
+  const effTxt=Array.isArray(j.mapEff)?j.mapEff.join(", "):String(j.mapEff||"");const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(effTxt);
+  return {eff:m?new Date(+m[3],+m[1]-1,+m[2]):null,effTxt,fac:j.fac,c:j.c,box:[w/120,s/120,(e+1)/120,(n+1)/120],src,at:j.refreshedAt?new Date(j.refreshedAt):null};
+}
+/* Two copies can exist: the file shipped with the app, and one the Refresh button built on this device (Store.KEYS.uasfm).
+   The device copy is used when its FAA map date is the same or newer; a newer shipped file wins after you redeploy. */
 async function loadSaved(){
-  try{const j=await fetchJson(SAVED_URL,15000);if(!j||j.cell!==120||!j.c||!j.fac)throw new Error("unexpected file");
-    let w=1e9,s=1e9,e=-1e9,n=-1e9;for(const k in j.c){const i=k.indexOf(","),x=+k.slice(0,i),y=+k.slice(i+1);if(x<w)w=x;if(y<s)s=y;if(x>e)e=x;if(y>n)n=y}
-    const effTxt=Array.isArray(j.mapEff)?j.mapEff.join(", "):String(j.mapEff||"");const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(effTxt);
-    SAVED={eff:m?new Date(+m[3],+m[1]-1,+m[2]):null,effTxt,fac:j.fac,c:j.c,box:[w/120,s/120,(e+1)/120,(n+1)/120]};
-  }catch(e){SAVED={err:String(e&&e.message||e)}}
+  let ship=null,err="";
+  try{ship=savedFrom(await fetchJson(SAVED_URL,15000),"shipped")}catch(e){err=String(e&&e.message||e)}
+  let dev=null;try{const d=Store.json(Store.KEYS.uasfm,null);if(d)dev=savedFrom(d,"device")}catch(e){dev=null}
+  const t=o=>o&&o.eff?o.eff.getTime():0;
+  SAVED=dev&&(!ship||t(dev)>=t(ship))?dev:ship||{err};
   render();if(CEILL&&MAP&&MAP.hasLayer(CEILL))CEILL.redraw();
 }
 function savedAt(lat,lon){
@@ -1052,6 +1060,65 @@ function savedAt(lat,lon){
 const savedAgeDays=()=>SAVED&&SAVED.eff?Math.floor((Date.now()-SAVED.eff.getTime())/86400000):null;
 const savedTag=()=>"saved FAA data effective "+(SAVED&&SAVED.effTxt||"unknown");
 const facTxt=f=>f.map(x=>x[0]+(x[1]?" "+x[1]:"")).join("; ");
+
+/* ---- Refresh the saved ceiling data on this device (Ky, 2026-12-08) ----
+   Pages through the FAA UAS Facility Map service for the saved data's rectangle (2,000 squares per call), rebuilds the grid with
+   the same rules as tools/build_uasfm.py (core.js uasfm*), checks it, then keeps it in Store.KEYS.uasfm. Only this device changes;
+   to update the file every device gets, run tools/build_uasfm.py and deploy. A failed or odd-looking refresh changes nothing. */
+const UASFM_BOX=[-124.367,32.517,-114.467,42.1];
+const UASFM_FIELDS=[["CEILING","MAP_EFF"].concat([1,2,3,4,5].flatMap(i=>["APT"+i+"_ICAO","APT"+i+"_FAAID","APT"+i+"_NAME"])).join(","),
+  ["CEILING","MAP_EFF"].concat([1,2,3,4,5].flatMap(i=>["APT"+i+"_FAAID","APT"+i+"_NAME"])).join(",")];
+let REF={state:"idle",msg:""};
+function savedRefreshHTML(){const run=REF.state==="running";
+  return `<span class="uasfmref"><button type="button" class="elevretry" data-uasfmrefresh="1" title="Downloads the FAA grid for California and Nevada (several MB). Use Wi-Fi if you can."${run?" disabled":""}>${run?"Refreshing…":"Refresh ceiling data"}</button><span class="uasfmmsg" role="status" data-uasfmmsg>${esc(REF.msg||"")}</span></span>`}
+function refPaint(){
+  document.querySelectorAll("[data-uasfmmsg]").forEach(el=>{el.textContent=REF.msg||""});
+  document.querySelectorAll("[data-uasfmrefresh]").forEach(b=>{const run=REF.state==="running";b.disabled=run;b.textContent=run?"Refreshing…":"Refresh ceiling data"});
+}
+async function refreshSaved(){
+  if(REF.state==="running")return;
+  if(typeof navigator!=="undefined"&&navigator.onLine===false){REF={state:"error",msg:"No connection. Try again when you are online."};refPaint();return}
+  REF={state:"running",msg:"Contacting the FAA…"};refPaint();
+  try{
+    const bx=SAVED&&!SAVED.err?SAVED.box:UASFM_BOX,ins=1/240; // inset half a square so only squares inside the rectangle come back
+    const env=[bx[0]+ins,bx[1]+ins,bx[2]-ins,bx[3]-ins].map(v=>v.toFixed(6)).join("%2C");
+    let fi=0;
+    const urlFor=off=>FAA_ARC+"FAA_UAS_FacilityMap_Data/FeatureServer/0/query?where=1%3D1&geometry="+env+"&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields="+UASFM_FIELDS[fi]+"&returnGeometry=true&outSR=4326&geometryPrecision=6&orderByFields=OBJECTID&resultOffset="+off+"&resultRecordCount=2000&f=json";
+    const getPage=async off=>{
+      let last;
+      for(let a=0;a<3;a++){
+        try{
+          const r=await fetchJson(urlFor(off),30000);
+          if(r&&r.error){const m=String(r.error.message||r.error.code||"FAA error")+" "+JSON.stringify(r.error.details||"");
+            if(off===0&&fi<UASFM_FIELDS.length-1&&/field|invalid/i.test(m)){fi++;a--;continue}throw new Error(m.trim())}
+          if(!r||!Array.isArray(r.features))throw new Error("unexpected FAA response");
+          return r;
+        }catch(e){last=e;if(off===0&&fi<UASFM_FIELDS.length-1&&/HTTP 400/.test(String(e&&e.message)))fi++;await new Promise(z=>setTimeout(z,700*(a+1)))}
+      }
+      throw last;
+    };
+    const acc=uasfmNew();let off=0,done=false;
+    for(let page=0;page<80&&!done;page++){
+      const r=await getPage(off);uasfmAdd(acc,r.features);off+=r.features.length;
+      done=!r.exceededTransferLimit||!r.features.length;
+      REF.msg="Downloading FAA squares… "+acc.total.toLocaleString("en-US");refPaint();
+    }
+    if(!done)throw new Error("the FAA kept sending pages (stopped at "+acc.total.toLocaleString("en-US")+" squares)");
+    const doc=uasfmFinish(acc,"FAA UAS Facility Map service"),cur=SAVED&&!SAVED.err?{n:Object.keys(SAVED.c).length,eff:SAVED.eff}:null,chk=uasfmCheck(doc,acc,cur);
+    if(!chk.ok)throw new Error(chk.reason);
+    doc.refreshedAt=new Date().toISOString();
+    const kept=Store.putJSON(Store.KEYS.uasfm,doc);
+    SAVED=savedFrom(doc,"device");
+    if(typeof FA_MEMO!=="undefined")FA_MEMO={k:"",v:null};
+    const effTxt=SAVED.effTxt;
+    REF={state:"ok",msg:"Updated: FAA map effective "+effTxt+", "+chk.n.toLocaleString("en-US")+" squares"+(kept?", saved on this device.":". This device could not store it, so it lasts until you close SkyClear.")};
+    render();howUpdate();ceilLegend();if(CEILL&&MAP&&MAP.hasLayer(CEILL))CEILL.redraw();
+  }catch(e){
+    REF={state:"error",msg:"Not updated: "+String(e&&e.name==="AbortError"?"the FAA took too long":e&&e.message||e)+". The data you had is unchanged."};
+    refPaint();
+  }
+}
+document.addEventListener("click",e=>{if(e.target.closest("[data-uasfmrefresh]"))refreshSaved()});
 
 /* ---- Ceiling grid map layer (off by default) ---- */
 let CEILL=null;const CEIL_MINZOOM=10;
@@ -1088,7 +1155,7 @@ function ceilLegend(){
   const el=$("#ceillegend");if(!el)return;const on=CEILL&&MAP&&MAP.hasLayer(CEILL);el.hidden=!on;if(!on)return;
   const age=savedAgeDays(),old=age!=null&&age>SAVED_MAX_DAYS;
   el.innerHTML=[[0,"0 ft"],[100,"50–100"],[250,"150–250"],[350,"300–350"],[400,"400"]].map(([c,t])=>`<span><i style="background:${ceilColor(c)}"></i>${t}</span>`).join("")+
-   `<span class="${old?"cl-old":""}">Ceiling grid from ${esc(savedTag())}${old?" · OLDER THAN "+SAVED_MAX_DAYS+" DAYS":""}. ${MAP.getZoom()<CEIL_MINZOOM?"<b>Zoom in to see the squares.</b> ":""}Tap a square for its ceiling.</span>`;
+   `<span class="${old?"cl-old":""}">Ceiling grid from ${esc(savedTag())}${old?" · OLDER THAN "+SAVED_MAX_DAYS+" DAYS":""}. ${MAP.getZoom()<CEIL_MINZOOM?"<b>Zoom in to see the squares.</b> ":""}Tap a square for its ceiling.</span>${savedRefreshHTML()}`;
 }
 
 /* ---- tabs ---- */
@@ -1641,8 +1708,8 @@ function howHTML(){
     F.state==="none"?st("wait","Loading"):F.state==="live"&&!F.gridErr?st("ok",F.viaRelay?"Working (backup route)":"Working · live FAA data"):savedOK?st("warn","FAA not reachable · using saved FAA data"):st("bad","Not reachable"),
     "Whether you're in controlled airspace, and how high LAANC allows you to fly there, come live from the FAA's own airspace and UAS Facility Map data. If the FAA website isn't working, SkyClear uses a saved copy of the FAA's UAS Facility Map ceilings as a backup, shown in amber with its date so you know to confirm it in your LAANC app."],
    ["Saved FAA ceiling backup",
-    savedOK?(savedOld?st("warn","Older than "+SAVED_MAX_DAYS+" days · "+SAVED.effTxt):st("ok","Ready · dated "+SAVED.effTxt)):SAVED&&SAVED.err?st("bad","Not loaded"):st("wait","Loading"),
-    "A copy of the FAA ceiling grid for California, western Nevada and the edges of Arizona and Oregon, kept inside SkyClear (and on your phone for offline use). It is also what the \"Ceiling grid\" map layer shows. When both are available, SkyClear compares them and uses the lower ceiling."],
+    savedOK?(savedOld?st("warn","Older than "+SAVED_MAX_DAYS+" days · "+SAVED.effTxt):st("ok","Ready · dated "+SAVED.effTxt))+(SAVED.src==="device"?" "+st("info","Refreshed on this device"):""):SAVED&&SAVED.err?st("bad","Not loaded"):st("wait","Loading"),
+    "A copy of the FAA ceiling grid for California, western Nevada and the edges of Arizona and Oregon, kept inside SkyClear (and on your phone for offline use). It is also what the \"Ceiling grid\" map layer shows. When both are available, SkyClear compares them and uses the lower ceiling. Refresh downloads the FAA grid again (several MB, so use Wi-Fi if you can) and keeps it on this device only.",savedRefreshHTML()],
    ["Temporary flight restrictions (TFRs)",
     T.state==="live"?(tfrIsStale(T)?st("warn","Stale · "+tfrUpdated(T)):st("ok","Working · "+T.total+" TFRs checked · "+tfrUpdated(T).toLowerCase())):T.state==="error"?st("bad","Not reachable"):st("wait","Loading"),
     "Checked against the FAA's TFR list (tfr.faa.gov) for your planned flight time: inside an active TFR is NO-GO, a TFR within 5 miles is a caution named in the status banner, and any TFR within 10 miles is listed. The FAA's TFR site may be incomplete, so SkyClear says how old the data is, warns when it is more than 15 minutes old, and points you to the official sources."],
@@ -1666,7 +1733,7 @@ function howHTML(){
     "Worked out on your device from your position and the date; nothing is looked up."],
   ];
   return `<section class="grp" id="res-how"><h2>Where SkyClear gets its information<small>status for this visit</small></h2>
-   <ul class="howlist">${items.map(([h,s,d])=>`<li><div class="howh"><b>${esc(h)}</b>${s}</div><p>${esc(d)}</p></li>`).join("")}</ul>
+   <ul class="howlist">${items.map(([h,s,d,x])=>`<li><div class="howh"><b>${esc(h)}</b>${s}</div><p>${esc(d)}</p>${x||""}</li>`).join("")}</ul>
    <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
 }
 function howUpdate(){const el=$("#res-how-wrap");if(el)el.innerHTML=howHTML()}

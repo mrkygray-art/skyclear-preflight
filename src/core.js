@@ -1046,4 +1046,46 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+/* ---- Saved FAA ceiling grid: rebuilt on this device from the FAA UAS Facility Map service (Ky, 2026-12-08) ----
+   Same rules as tools/build_uasfm.py: 1/120-degree squares, key = round(west*120)+","+round(south*120), value = [lowest ceiling ft, facility index...];
+   overlapping squares keep the LOWEST ceiling and every facility. Used by the Refresh button (ui.js refreshSaved); pure so tests can run it. */
+function uasfmEffTxt(v){
+  if(v==null||v==="")return "";
+  if(typeof v==="number"&&isFinite(v)){const d=new Date(v);return (d.getUTCMonth()+1)+"/"+d.getUTCDate()+"/"+d.getUTCFullYear()}
+  return String(v);
+}
+function uasfmEffDate(txt){const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(txt||""));return m?new Date(+m[3],+m[1]-1,+m[2]):null}
+function uasfmLatest(m){let best=null;for(const t of (Array.isArray(m)?m:[m])){const d=uasfmEffDate(t);if(d&&(!best||d>best))best=d}return best}
+function uasfmNew(){return {cells:{},names:{},eff:{},total:0,bad:0}}
+function uasfmAdd(acc,features){
+  for(const f of features||[]){
+    acc.total++;
+    const p=f&&f.attributes,r=f&&f.geometry&&f.geometry.rings&&f.geometry.rings[0],ft=p&&p.CEILING!=null&&p.CEILING!==""?Number(p.CEILING):NaN;
+    if(!p||!r||r.length<4||!Number.isFinite(ft)){acc.bad++;continue}
+    let w=Infinity,s=Infinity,e=-Infinity;
+    for(const q of r){if(q[0]<w)w=q[0];if(q[0]>e)e=q[0];if(q[1]<s)s=q[1]}
+    const x=Math.round(w*120),y=Math.round(s*120);
+    if(Math.abs(w*120-x)>0.02||Math.abs(s*120-y)>0.02||Math.abs((e-w)*120-1)>0.02){acc.bad++;continue} // every feature must be one grid square
+    const key=x+","+y,cell=acc.cells[key]||(acc.cells[key]={ft:Infinity,ids:new Set()});
+    if(ft<cell.ft)cell.ft=ft;
+    for(let i=1;i<=5;i++){const k=p["APT"+i+"_ICAO"]||p["APT"+i+"_FAAID"];if(k){cell.ids.add(String(k));acc.names[k]=p["APT"+i+"_NAME"]||""}}
+    const ef=uasfmEffTxt(p.MAP_EFF);if(ef)acc.eff[ef]=1;
+  }
+}
+function uasfmFinish(acc,builtFrom){
+  const fac=new Map(),c={};
+  for(const k in acc.cells){const v=acc.cells[k];c[k]=[v.ft].concat([...v.ids].sort().map(id=>{if(!fac.has(id))fac.set(id,fac.size);return fac.get(id)}))}
+  const eff=Object.keys(acc.eff).sort((a,b)=>(uasfmEffDate(a)||0)-(uasfmEffDate(b)||0));
+  return {v:1,cell:120,mapEff:eff.length===1?eff[0]:eff,builtFrom:builtFrom||"FAA UAS Facility Map service",fac:[...fac.keys()].map(id=>[id,acc.names[id]||""]),c};
+}
+// Refuse a refresh that looks wrong. old = {n: squares in the data now in use, eff: its effective Date} or null. Returns {ok, reason?, n, eff}.
+function uasfmCheck(doc,acc,old){
+  const n=Object.keys(doc.c).length,ne=uasfmLatest(doc.mapEff);
+  if(!acc.total||!n)return {ok:false,reason:"the FAA sent back no map squares"};
+  if(acc.bad>Math.max(5,acc.total*0.01))return {ok:false,reason:acc.bad+" of "+acc.total+" squares were not in the expected format"};
+  if(!ne)return {ok:false,reason:"the FAA data had no map effective date"};
+  if(old&&old.n&&n<old.n*0.9)return {ok:false,reason:"only "+n.toLocaleString("en-US")+" squares came back (you have "+old.n.toLocaleString("en-US")+")"};
+  if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
+  return {ok:true,n,eff:ne};
+}
+if(typeof module!=="undefined")module.exports={uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

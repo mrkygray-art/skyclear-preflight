@@ -3,9 +3,10 @@
      skyclear.profile.v1   pilot details (+ open drone, flight type)      skyclear.aircraft.v1  aircraft added by hand
      skyclear.drones.v1    registration + Remote ID per drone {version}   skyclear.flights.v1   flights {version, activeId}
      skyclear.import-backup.v1  copy kept for Undo after an import
+     skyclear.uasfm.v1     saved FAA ceiling grid refreshed on this device (same shape as data/uasfm_ca_lv.json + refreshedAt)
    Every call is wrapped: a blocked or full storage never breaks the app (read -> null, write -> false). */
 const Store={
-  KEYS:{profile:"skyclear.profile.v1",aircraft:"skyclear.aircraft.v1",drones:"skyclear.drones.v1",flights:"skyclear.flights.v1",backup:"skyclear.import-backup.v1"},
+  KEYS:{profile:"skyclear.profile.v1",aircraft:"skyclear.aircraft.v1",drones:"skyclear.drones.v1",flights:"skyclear.flights.v1",backup:"skyclear.import-backup.v1",uasfm:"skyclear.uasfm.v1"},
   raw(k){try{return localStorage.getItem(k)}catch(e){return null}},
   put(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true}catch(e){return false}},
   remove(k){return Store.put(k,null)},
