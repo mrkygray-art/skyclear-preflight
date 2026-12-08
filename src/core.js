@@ -985,6 +985,21 @@ function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s")
   if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
   return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
 }
+/* ---- Review fix 6: GPS accuracy ----
+   GPS_WARN_M = 30 m (Ky, 2026-12-08: also the Pre-flight GPS caution threshold). gpsAccWarn: the amber note next to the launch point.
+   nearCellEdges: the LAANC grid cells (1/120 degree, keys like the saved data) whose edge is within the accuracy radius:
+   [{key, dir:"N"|"S"|"E"|"W"|"NE"|..., distM}], nearest first. */
+const GPS_WARN_M=30;
+function gpsAccWarn(acc){if(!Number.isFinite(acc)||acc<=GPS_WARN_M)return null;const n=Math.round(acc);return {acc:n,txt:"Location accuracy is ±"+n+" m. Confirm or drag the pin."}}
+function nearCellEdges(lat,lon,acc){
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||!(acc>0))return [];
+  const x=Math.floor(lon*120),y=Math.floor(lat*120),mLat=111320,mLon=111320*Math.cos(lat*Math.PI/180);
+  const dW=(lon-x/120)*mLon,dE=((x+1)/120-lon)*mLon,dS=(lat-y/120)*mLat,dN=((y+1)/120-lat)*mLat,out=[];
+  const ns=dN<=acc?["N",1,dN]:dS<=acc?["S",-1,dS]:null,ew=dE<=acc?["E",1,dE]:dW<=acc?["W",-1,dW]:null;
+  if(ns)out.push({key:x+","+(y+ns[1]),dir:ns[0],distM:Math.round(ns[2])});
+  if(ew)out.push({key:(x+ew[1])+","+y,dir:ew[0],distM:Math.round(ew[2])});
+  if(ns&&ew&&Math.hypot(ns[2],ew[2])<=acc)out.push({key:(x+ew[1])+","+(y+ns[1]),dir:ns[0]+ew[0],distM:Math.round(Math.hypot(ns[2],ew[2]))});
+  return out.sort((a,b)=>a.distM-b.distM)}
 /* ---- Review fix 5: ground elevation is "Unknown", never 0 ----
    parseElev reads the USGS EPQS answer: a missing, empty, non-numeric or no-data (-1000000) value is null, never 0.
    elevView: {ft, at, err} -> {k:"ok"|"unk"|"loading", ft, txt}. mslTxt: AGL + ground, or "MSL unavailable". */
@@ -1031,4 +1046,4 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

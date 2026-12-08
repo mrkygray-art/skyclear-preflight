@@ -297,6 +297,8 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .altask{margin:6px 0 4px;padding:8px 10px;border:1px solid var(--warn);border-radius:6px;background:rgba(245,184,61,.1);color:var(--warn);font-size:13.5px;display:grid;gap:6px}.altask-b{display:flex;flex-wrap:wrap;gap:6px}.altask button{min-height:40px}
 .tzlbl{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
 .elev-unk,b .elev-unk,td .elev-unk,.kv b .elev-unk{color:var(--warn)!important;font-weight:600}.elevretry{min-height:32px;padding:2px 10px;margin-left:4px;font-size:12.5px}
+.gpsacc{display:grid;gap:4px;margin:8px 16px 4px;padding:10px 12px;border:1px solid var(--warn);border-radius:6px;background:rgba(245,184,61,.08);color:var(--warn);font-size:13.5px}.rq-auto .gpsacc{margin:6px 0 0}.gpsacc span{color:var(--ink,#e8f0f7)}.gpsacc button{justify-self:start;min-height:40px;margin-top:4px}
+.pindrag i{display:block;width:22px;height:22px;margin:11px;border-radius:50%;background:#12b76a;border:3px solid #fff;box-shadow:0 0 0 6px rgba(18,183,106,.35);cursor:grab}
 .altbox{margin:0 0 12px;padding:10px 12px;border-radius:6px;font-size:14px;line-height:1.45}.altbox b{display:block;font-size:15px;margin-bottom:2px}.altbox.bad{border:2px solid var(--stop);background:rgba(255,97,97,.12);color:#ffd2d2}.altbox.bad b{color:var(--stop)}.altbox.warn{border:1px solid var(--warn);background:rgba(245,184,61,.08);color:var(--warn)}
 .fldnote{display:block;margin-top:3px;font-size:12.5px;font-weight:600}.fldnote.bad{color:var(--stop)}.fldnote.warn{color:var(--warn)}.fldnote.ok{color:var(--muted);font-weight:400}
 .altwarn{margin:-8px 0 16px;padding:8px 14px;background:#2c2410;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:13px}
@@ -1510,6 +1512,21 @@ function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s")
   if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
   return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
 }
+/* ---- Review fix 6: GPS accuracy ----
+   GPS_WARN_M = 30 m (Ky, 2026-12-08: also the Pre-flight GPS caution threshold). gpsAccWarn: the amber note next to the launch point.
+   nearCellEdges: the LAANC grid cells (1/120 degree, keys like the saved data) whose edge is within the accuracy radius:
+   [{key, dir:"N"|"S"|"E"|"W"|"NE"|..., distM}], nearest first. */
+const GPS_WARN_M=30;
+function gpsAccWarn(acc){if(!Number.isFinite(acc)||acc<=GPS_WARN_M)return null;const n=Math.round(acc);return {acc:n,txt:"Location accuracy is ±"+n+" m. Confirm or drag the pin."}}
+function nearCellEdges(lat,lon,acc){
+  if(!Number.isFinite(lat)||!Number.isFinite(lon)||!(acc>0))return [];
+  const x=Math.floor(lon*120),y=Math.floor(lat*120),mLat=111320,mLon=111320*Math.cos(lat*Math.PI/180);
+  const dW=(lon-x/120)*mLon,dE=((x+1)/120-lon)*mLon,dS=(lat-y/120)*mLat,dN=((y+1)/120-lat)*mLat,out=[];
+  const ns=dN<=acc?["N",1,dN]:dS<=acc?["S",-1,dS]:null,ew=dE<=acc?["E",1,dE]:dW<=acc?["W",-1,dW]:null;
+  if(ns)out.push({key:x+","+(y+ns[1]),dir:ns[0],distM:Math.round(ns[2])});
+  if(ew)out.push({key:(x+ew[1])+","+y,dir:ew[0],distM:Math.round(ew[2])});
+  if(ns&&ew&&Math.hypot(ns[2],ew[2])<=acc)out.push({key:(x+ew[1])+","+(y+ns[1]),dir:ns[0]+ew[0],distM:Math.round(Math.hypot(ns[2],ew[2]))});
+  return out.sort((a,b)=>a.distM-b.distM)}
 /* ---- Review fix 5: ground elevation is "Unknown", never 0 ----
    parseElev reads the USGS EPQS answer: a missing, empty, non-numeric or no-data (-1000000) value is null, never 0.
    elevView: {ft, at, err} -> {k:"ok"|"unk"|"loading", ft, txt}. mslTxt: AGL + ground, or "MSL unavailable". */
@@ -1556,7 +1573,7 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
 
 </script>
 <script>
@@ -2086,7 +2103,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("[data-elevretry]
      crosses an approximate ring edge, an FAA airspace boundary or a LAANC grid cell edge,
      or the FAA boundary check could not run
    - pass: a close fix whose accuracy circle stays inside one airspace and one grid ceiling */
-const GPS_GOOD_M=50,GPS_MAX_AGE=5*60000;
+const GPS_GOOD_M=GPS_WARN_M,GPS_MAX_AGE=5*60000; // 30 m since review fix 6 (was 50)
 function ringEdges(D,acc){const out=[];D.list.forEach(a=>{const r=a.cls==="B"?6:a.cls==="C"?RING.C:a.cls==="D"?RING.D:null;if(r==null)return;const m=Math.abs(a.nm-r)*NM*1609.344;if(m<=acc)out.push(a.id+" ring edge "+Math.round(m)+" m away")});return out}
 function gpsCheck(D){
   const L=S.loc,acc=L.acc;
@@ -2430,7 +2447,7 @@ function wherePanel(D){
   const kv=(k,v)=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   const place=S.place.text||(n.id+" "+fmt1(n.dist)+" mi "+compass(bearing(n.lat,n.lon,L.lat,L.lon))+" of the airport");
   return `<section class="grp" id="sec-where"><h2>Where you are standing<small>${L.src==="gps"?"GPS fix":L.src==="preset"?"preset location":L.src==="address"?"address lookup":"manual position"}</small></h2>
-  <div class="kvs">
+  ${gpsAccHTML("where")}<div class="kvs">
    ${kv("Position",L.lat.toFixed(5)+", "+L.lon.toFixed(5))}
    ${kv("Degrees",dms(L.lat,"N","S")+"<br>"+dms(L.lon,"E","W"))}
    ${kv("Near",esc(place))}
@@ -2640,11 +2657,11 @@ async function loadAll(){
   jobs.push((async()=>{try{const j=await fetchJson("https://api.weather.gov/points/"+L.lat.toFixed(4)+","+L.lon.toFixed(4));if(tok!==S.token)return;const r=j.properties.relativeLocation.properties;S.place={text:r.city+", "+r.state,src:"NWS"};render()}catch(e){}})());
   jobs.push((async()=>{
     try{
-      const q=(svc,fields,r)=>"https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"+svc+"/FeatureServer/0/query?where=1%3D1&geometry="+L.lon+"%2C"+L.lat+"&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects"+(r?"&distance="+r+"&units=esriSRUnit_Meter":"")+"&outFields="+fields+"&returnGeometry=false&f=json";
+      const q=(svc,fields,r,geom)=>"https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/"+svc+"/FeatureServer/0/query?where=1%3D1&geometry="+L.lon+"%2C"+L.lat+"&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects"+(r?"&distance="+r+"&units=esriSRUnit_Meter":"")+"&outFields="+fields+(geom?"&returnGeometry=true&outSR=4326&geometryPrecision=6":"&returnGeometry=false")+"&f=json";
       // Direct to the FAA (CORS allowed), one retry, then the backup relay /api/laanc. Errors keep their reason.
       const why=e=>e&&e.name==="AbortError"?"timed out":e&&/^HTTP /.test(e.message)?"FAA server "+e.message:e instanceof SyntaxError?"bad response":"network error";
-      const faa=async(layer,svc,fields,r)=>{let e1;
-        for(const ms of [9000,13000]){try{const j=await fetchJson(q(svc,fields,r),ms);if(!Array.isArray(j.features))throw new Error("no features");return j}catch(e){e1=e}}
+      const faa=async(layer,svc,fields,r,geom)=>{let e1;
+        for(const ms of [9000,13000]){try{const j=await fetchJson(q(svc,fields,r,geom),ms);if(!Array.isArray(j.features))throw new Error("no features");return j}catch(e){e1=e}}
         try{const j=await fetchJson("/api/laanc?layer="+layer+"&lat="+L.lat.toFixed(6)+"&lon="+L.lon.toFixed(6)+(r?"&r="+r:""),15000);if(!Array.isArray(j.features))throw new Error("no features");j.viaRelay=true;return j}
         catch(e2){const err=new Error(why(e1));err.reason=why(e1)+(e2&&/^HTTP/.test(e2.message)?"; backup relay "+e2.message:"; backup relay "+why(e2));throw err}};
       let a;try{a=await faa("airspace","Class_Airspace","CLASS,NAME,LOWER_VAL,ICAO_ID")}catch(e){if(tok!==S.token)return;S.faa={state:"error",surface:[],grid:null,cells:[],reason:e.reason||String(e.message||e),at:new Date()};render();return}
@@ -2663,7 +2680,7 @@ async function loadAll(){
       if(L.src==="gps"&&L.acc>0){
         try{
           const r=Math.min(Math.round(L.acc),2000);
-          const [an,gn]=await Promise.all([faa("airspace","Class_Airspace","CLASS,NAME,LOWER_VAL",r),faa("grid","FAA_UAS_FacilityMap_Data","CEILING",r)]);
+          const [an,gn]=await Promise.all([faa("airspace","Class_Airspace","CLASS,NAME,LOWER_VAL",r),faa("grid","FAA_UAS_FacilityMap_Data","CEILING",r,true)]);
           if(tok!==S.token)return;
           if(!an.features||!gn.features)throw new Error("bad layer");
           const key=x=>x.cls+"|"+x.name;
@@ -2671,7 +2688,8 @@ async function loadAll(){
           const here=new Set(surface.map(key)),diff=near.filter(x=>!here.has(key(x)));
           const ceil=[...new Set(gn.features.map(f=>Number(f.attributes.CEILING)).filter(n=>isFinite(n)))].sort((a,b)=>a-b);
           const gridX=ceil.length>1||(ceil.length===1&&grid!==ceil[0])||(grid!=null&&!ceil.length);
-          S.faa.edge={checked:true,air:diff.length?[...new Set(diff.map(x=>"Class "+x.cls+(x.name?" "+x.name:"")))].join(", "):"",grid:gridX,ceilings:ceil,gridMin:ceil.length?ceil[0]:null};
+          const cells={};gn.features.forEach(f=>{const rg=f.geometry&&f.geometry.rings&&f.geometry.rings[0],ft=Number(f.attributes.CEILING);if(!rg||rg.length<4||!Number.isFinite(ft))return;const pts=rg.slice(0,-1),k=Math.floor(pts.reduce((t,p)=>t+p[0],0)/pts.length*120)+","+Math.floor(pts.reduce((t,p)=>t+p[1],0)/pts.length*120);cells[k]=cells[k]==null?ft:Math.min(cells[k],ft)});
+          S.faa.edge={checked:true,air:diff.length?[...new Set(diff.map(x=>"Class "+x.cls+(x.name?" "+x.name:"")))].join(", "):"",grid:gridX,ceilings:ceil,gridMin:ceil.length?ceil[0]:null,cells};
         }catch(e){if(tok!==S.token)return;S.faa.edge={checked:false}}
         render();
       }
@@ -2686,7 +2704,7 @@ function useGps(auto){
   const st=$("#gpsmsg");
   if(!navigator.geolocation){st.textContent="This browser has no GPS access. Pick a preset or type coordinates.";return}
   st.textContent="Waiting for GPS…";
-  try{navigator.geolocation.getCurrentPosition(pos=>{const c=pos.coords;st.textContent="GPS fix ±"+Math.round(c.accuracy)+" m"+(c.accuracy>GPS_GOOD_M?". Approximate location. Drop a pin on your launch spot.":"");setLoc(c.latitude,c.longitude,"gps","My position",{acc:c.accuracy,alt:c.altitude,fixAt:pos.timestamp||Date.now()})},err=>{st.textContent=(auto?"Showing "+S.loc.label+" (default). ":"")+(err.code===1?"GPS is blocked or was refused here.":"No GPS fix.")+" Pick a preset, tap the map, or type coordinates."},{enableHighAccuracy:true,timeout:12000,maximumAge:0})}
+  try{navigator.geolocation.getCurrentPosition(pos=>{const c=pos.coords;st.textContent="GPS fix ±"+Math.round(c.accuracy)+" m"+(c.accuracy>GPS_GOOD_M?". "+gpsAccWarn(c.accuracy).txt:"");setLoc(c.latitude,c.longitude,"gps","My position",{acc:c.accuracy,alt:c.altitude,fixAt:pos.timestamp||Date.now()})},err=>{st.textContent=(auto?"Showing "+S.loc.label+" (default). ":"")+(err.code===1?"GPS is blocked or was refused here.":"No GPS fix.")+" Pick a preset, tap the map, or type coordinates."},{enableHighAccuracy:true,timeout:12000,maximumAge:0})}
   catch(e){st.textContent="GPS is not available here. Pick a preset or type coordinates."}
 }
 
@@ -2735,7 +2753,21 @@ function mapInit(){
   setTimeout(()=>{MAP.invalidateSize();mapUpdate(true)},150);
   mapUpdate(true);
 }
-function setPin(on){PIN=on;const b=$("#pinbtn");b.setAttribute("aria-pressed",on);b.textContent=on?"Tap the map to set position…":"Drop pin";$("#map").classList.toggle("pinning",on)}
+function setPin(on){PIN=on;const b=$("#pinbtn");b.setAttribute("aria-pressed",on);b.textContent=on?"Tap the map or drag the pin…":"Drop pin";$("#map").classList.toggle("pinning",on);if(MAP)mapUpdate(false)}
+/* Review fix 6: GPS accuracy worse than 30 m -> amber note next to the launch point, the neighbouring LAANC cell(s) within the accuracy
+   radius with their ceilings (live FAA cell shapes from the accuracy-circle query, else the saved grid), and a button to adjust the pin. */
+function nbrCeilFt(key){const E=S.faa.edge;if(E&&E.checked&&E.cells&&E.cells[key]!=null)return {ft:E.cells[key],src:"live"};
+  if(SAVED&&!SAVED.err){const i=key.indexOf(","),x=+key.slice(0,i)/120,y=+key.slice(i+1)/120,[w,s,e,n]=SAVED.box;if(x>=w&&x<e&&y>=s&&y<n){const v=SAVED.c[key];return v?{ft:v[0],src:"saved"}:{ft:null,src:"saved",nogrid:true}}}
+  return {ft:null,src:null}}
+function gpsAccHTML(where){const L=S.loc;if(L.src!=="gps")return "";const w=gpsAccWarn(L.acc);if(!w)return "";
+  const dirs={N:"north",S:"south",E:"east",W:"west",NE:"northeast",NW:"northwest",SE:"southeast",SW:"southwest"};
+  // compare with the cell the pin itself is in (the status already flies by the lowest cell inside the accuracy circle)
+  const ownFt=S.faa.state==="live"&&!S.faa.gridErr&&S.faa.grid!=null?S.faa.grid:nbrCeilFt(Math.floor(L.lon*120)+","+Math.floor(L.lat*120)).ft;
+  const nb=nearCellEdges(L.lat,L.lon,L.acc).map(c=>{const v=nbrCeilFt(c.key);
+    return "The LAANC grid cell to the "+dirs[c.dir]+" is "+c.distM+" m away (inside your ±"+w.acc+" m): "+(v.ft!=null?v.ft+" ft AGL"+(ownFt!=null?(v.ft===ownFt?", the same as your pin's cell":v.ft<ownFt?", LOWER than the "+ownFt+" ft at your pin. SkyClear uses the lower value until you confirm the pin":", higher than the "+ownFt+" ft at your pin"):""):v.nogrid?"no grid":"not checked")+(v.src==="saved"?" (saved FAA data)":"")+"."});
+  return `<div class="gpsacc" id="${where}GpsAcc" role="status"><b>${esc(w.txt)}</b>${nb.map(t=>`<span>${esc(t)}</span>`).join("")}<button type="button" data-pinadjust="1">Adjust pin on map</button></div>`}
+function pinAdjust(){goTo("pre","map");setTimeout(()=>{setPin(true);const m=$(".mapbox");if(m)m.scrollIntoView({behavior:"smooth",block:"start"});const g=$("#gpsmsg");if(g)g.textContent="Drag the pin to your launch spot, or tap the map where you are. Then press Confirm pin."},50)}
+document.addEventListener("click",e=>{if(e.target.closest("[data-pinadjust]"))pinAdjust()});
 function mapUpdate(fit){
   if(!MAP)return;
   const Lc=S.loc,D=derived(),MI=1609.344,ll=[Lc.lat,Lc.lon];
@@ -2786,7 +2818,9 @@ function mapUpdate(fit){
   L.circle(ll,{radius:S.radius*MI,color:"#0a7d4d",weight:2,dashArray:"2 6",fill:false,interactive:false}).addTo(MAPL);
   if(S.loc.acc)L.circle(ll,{radius:S.loc.acc,color:"#1f6fe5",weight:1,fillColor:"#1f6fe5",fillOpacity:.15,interactive:false}).addTo(MAPL);
   L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#12b76a",fillOpacity:1,interactive:false}).addTo(MAPL);
-  L.circleMarker(ll,{radius:22,stroke:false,fillColor:"#12b76a",fillOpacity:.001,className:"pintap"}).bindTooltip("You · tap for details").bindPopup(pinPopup,{maxWidth:280}).addTo(MAPL);
+  if(PIN)L.marker(ll,{draggable:true,keyboard:false,title:"Drag to your launch spot",icon:L.divIcon({className:"pindrag",html:"<i></i>",iconSize:[44,44],iconAnchor:[22,22]})})
+    .on("dragend",e=>{const p=e.target.getLatLng();setPin(false);setLoc(p.lat,p.lng,"manual","Dropped pin",{pin:true,pinOk:false});$("#gpsmsg").textContent="Pin moved. If it sits exactly on your launch spot, press Confirm pin under the map."}).addTo(MAPL);
+  else L.circleMarker(ll,{radius:22,stroke:false,fillColor:"#12b76a",fillOpacity:.001,className:"pintap"}).bindTooltip("You · tap for details").bindPopup(pinPopup,{maxWidth:280}).addTo(MAPL);
   if(fit){const dy=S.radius*1.15/69.0,dx=dy/Math.cos(toRad(Lc.lat));MAP.fitBounds([[Lc.lat-dy,Lc.lon-dx],[Lc.lat+dy,Lc.lon+dx]],{animate:false,maxZoom:15})}
 }
 /* ---- Phase 1 map details (Ky's Phase 1 design, 2026-12-01): tap your pin or a TFR for what applies there.
@@ -3247,7 +3281,7 @@ function laancReqHTML(D,controlled,CS){
    auto("Contact phone",S.phone,"Add it in the Pilot section above","pilot"),
    auto("Aircraft",S.model,"Add it in the Aircraft section above","aircraft"),auto("Registration",S.reg,"Add it in the Aircraft section above","aircraft"),
    auto("Remote ID",rid+(S.ridId?" "+S.ridId:""),"Pick it in the Remote ID section above","rid"),
-   auto("Launch point",L.lat.toFixed(5)+", "+L.lon.toFixed(5)+(L.src==="gps"?" · GPS ±"+Math.round(L.acc)+" m":" · "+posSrc(L))),
+   auto("Launch point",L.lat.toFixed(5)+", "+L.lon.toFixed(5)+(L.src==="gps"?" · GPS ±"+Math.round(L.acc)+" m":" · "+posSrc(L))).replace(/<\/td><\/tr>$/,gpsAccHTML("rq")+"</td></tr>"),
    ge!=null?auto("Ground elevation",ge+" ft MSL"):`<tr><th>Ground elevation</th><td>${elevHTML()}</td></tr>`,
    auto("Airspace",statusState(D,LAST.C||[],LAST.ov||{k:"info"},controlled).classes.map(c=>"Class "+c).join(", "),"FAA lookup not loaded"),
    auto("Facility",fac.join(" · "),"none listed"),

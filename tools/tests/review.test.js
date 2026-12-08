@@ -163,4 +163,24 @@ t("MSL conversions say 'unavailable' when the ground is unknown", () => {
   assert.match(g.why, /150 ft AGL \(MSL unavailable: ground elevation unknown\)/);
 });
 
+// ---- Fix 6: GPS accuracy ----
+t("acceptance 6: GPS accuracy 71 m -> accuracy warning", () => {
+  const w = C.gpsAccWarn(71);
+  assert.ok(w); assert.equal(w.txt, "Location accuracy is ±71 m. Confirm or drag the pin.");
+  assert.equal(C.gpsAccWarn(30), null, "30 m is the limit (not worse than 30)");
+  assert.equal(C.gpsAccWarn(12), null);
+  assert.equal(C.gpsAccWarn(null), null);
+  assert.equal(C.GPS_WARN_M, 30);
+});
+t("neighbouring LAANC cell within the accuracy radius is found (with direction and distance)", () => {
+  const y = Math.floor(33.902 * 120), x = Math.floor(-118.367 * 120);
+  const lat = (y + 1) / 120 - 20 / 111320, lon = (x + 0.5) / 120; // 20 m south of the north edge, mid cell east-west
+  const nb = C.nearCellEdges(lat, lon, 71);
+  assert.equal(nb.length, 1); assert.equal(nb[0].dir, "N"); assert.equal(nb[0].key, x + "," + (y + 1)); assert.ok(Math.abs(nb[0].distM - 20) <= 1);
+  assert.deepEqual(C.nearCellEdges(lat, lon, 10), [], "10 m accuracy: the edge is outside the circle");
+  // a corner: north + east + the diagonal cell
+  const nc = C.nearCellEdges((y + 1) / 120 - 15 / 111320, (x + 1) / 120 - 15 / (111320 * Math.cos(lat * Math.PI / 180)), 71);
+  assert.deepEqual(nc.map(c => c.dir).sort(), ["E", "N", "NE"]);
+});
+
 console.log(n + " tests passed");
