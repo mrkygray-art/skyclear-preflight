@@ -18,9 +18,9 @@ function helpHTML(){
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
   <div class="hcard hmap"><h3>The seven tabs</h3><ul>
-   <li><b>Pre-flight:</b> the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
+   <li><b>Pre-flight:</b> Use my GPS or an address, the flight date and time (with a <b>Now</b> button), the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
    <li><b>Pilot &amp; LAANC:</b> your pilot and aircraft details, the checklist, your LAANC request and links to Aloft Air Control and AirHub Portal.</li>
-   <li><b>Flights:</b> add, copy, remove and re-check flights, and switch between them. The date and time of the open flight is also on Pre-flight, next to Use my GPS.</li>
+   <li><b>Flights:</b> add, copy, remove and re-check flights, and switch between them. It also holds the <b>Pre-flight record</b> and the AirHub <b>record summary</b> of the selected flight, with <b>Save as PDF</b> for your records.</li>
    <li><b>Weather:</b> the weather reports and forecast for your spot.</li>
    <li><b>Near You:</b> where you are standing, what is around you, nearby towers and the California TFR list. For reference: these never change your status.</li>
    <li><b>Requirements:</b> what you need to fly legally.</li>
@@ -35,6 +35,11 @@ function helpHTML(){
     "<b>Remove this flight.</b> It moves to the Archive. Tap <b>Undo</b> within 10 seconds, or <b>Restore</b> it from the Archive later. Nothing is deleted unless you tap <b>Delete for good</b>.",
     "<b>Today · Week · Archive.</b> Week lists only the days that have flights. The number is how many flights are in each list.",
     "<b>Re-check.</b> Each flight shows when it was last checked. After an hour it turns <b>STALE</b> because weather, TFRs and LAANC change. Re-check runs every check again for that flight."])}
+   <h3 class="hsub">The Pre-flight record and PDF</h3>
+   <p class="hsum">Every check of a flight saves a record: status, pilot, aircraft, position, every check result, weather, data times and a fingerprint. Under the flight list on the <b>Flights</b> tab:</p>
+   <ul class="hlist2"><li>The <b>open flight</b> shows its live record. Tap <b>Record</b> on any other flight, even one in the Archive, to see the record from its last check. A flight that was never checked has no record yet.</li>
+   <li><b>Save as PDF</b> opens your print window: pick <b>Save as PDF</b> as the printer. The PDF has the record only. <b>Copy record text</b> and <b>Copy summary</b> (for the AirHub Portal) copy it as text.</li>
+   <li>An old record shows the weather and TFRs <b>as they were at that check</b>. After an hour it is marked STALE: re-check before you fly.</li></ul>
    <p class="htip">Tap a flight in the list to open it. The whole app (map, status, checklist, LAANC) switches to that flight.</p>
   </section>
 
@@ -76,7 +81,7 @@ function helpHTML(){
     <li><b>With the flight, on this device.</b> Each flight keeps its own area. Open another flight in the flight bar and its area comes up instead. <b>Duplicate</b> copies the area to the new flight; <b>Remove</b> keeps it in the Archive.</li>
     <li><b>Pre-flight, Flight area section</b> (the <b>Area</b> link in the section bar): the size, checks and every corner. Tap <b>Editing on the map</b> to change it.</li>
     <li><b>Pilot &amp; LAANC, LAANC request:</b> a <b>Flight area</b> row with a <b>See boundary</b> link. <b>Copy request details</b> adds every corner.</li>
-    <li><b>Pre-flight record:</b> a <b>Flight area</b> line (picture below). <b>Copy record text</b> includes it.</li>
+    <li><b>Pre-flight record</b> (Flights tab): a <b>Flight area</b> line (picture below). <b>Copy record text</b> and <b>Save as PDF</b> include it.</li>
     <li><b>Pre-flight record summary</b> for the AirHub Portal: a <b>FLIGHT AREA</b> part with the corners, or a circle's center and radius (picture below).</li>
     <li><b>Your own copies:</b> <b>Copy coordinates</b> puts the corners on the clipboard; <b>Export GeoJSON</b> saves a <code>.geojson</code> file to your Downloads that Google Earth and most mapping apps can open.</li></ol></div>
    ${helpFig("arearec","The Flight area line on the pre-flight record",[
