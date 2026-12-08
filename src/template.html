@@ -478,6 +478,9 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
  .pfwhen{flex:1 1 100%}.pfwhen input{flex:1;width:auto;min-width:0;font-size:15px}
 }
 
+/* The Pre-flight record lives on the Flights tab only (Ky, 2026-12-08). The card stays in the page as the data source but is not shown. */
+#card{display:none!important}main{grid-template-columns:minmax(0,1fr)}
+#flrecord .ahsum{margin-top:14px}#flrecord .ahsum h4{margin:0 0 4px;font-family:var(--display);letter-spacing:.05em;text-transform:uppercase;font-size:18px}#flrecord .ahtext{background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:6px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Flights tab: pre-flight record of the selected flight (+ print = PDF) */
 #flrecord{margin:18px 0 30px;max-width:760px}#flrecord .rhead h2{margin:0;font-family:var(--display);letter-spacing:.05em;text-transform:uppercase}#flrecord .rsub{margin:2px 0 10px;color:var(--muted)}
 #flrecord .rcard{background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:8px;overflow:hidden}

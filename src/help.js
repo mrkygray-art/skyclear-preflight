@@ -82,7 +82,7 @@ function helpHTML(){
    ${helpFig("arearec","The Flight area line on the pre-flight record",[
     "<b>Flight area</b> on the record: shape, corners, acres, center and perimeter."])}
    ${helpFig("areasum","The Pre-flight record summary with the flight area",[
-    "<b>Pre-flight record summary.</b> Under the record, where LAANC is needed.",
+    "<b>Pre-flight record summary.</b> On the Flights tab, under the record, where LAANC is needed.",
     "<b>FLIGHT AREA</b> sits after GPS: the shape, size and every corner to 6 decimals (a circle gives its center and radius).",
     "<b>Copy summary</b>, then paste it into the AirHub Portal's description box."])}
    <div class="hpair"><div class="hcard"><h3>Stays on this device</h3><p>The area is never sent to a SkyClear server or to the FAA. It leaves the device only when you copy it, export it or paste it into your LAANC app yourself.</p></div>
