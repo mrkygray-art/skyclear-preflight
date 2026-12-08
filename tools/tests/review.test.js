@@ -139,4 +139,28 @@ t("within a minute is not 'past'; over 90 days is flagged; no start = nothing", 
 });
 t("time zone label names the zone", () => { assert.match(C.tzLabel(new Date("2026-12-08T10:00:00")), /^[A-Z][A-Za-z0-9+:\-]+/); });
 
+// ---- Fix 5: ground elevation unknown, not zero ----
+t("acceptance 5: a failed elevation lookup = 'Unknown', never 0", () => {
+  for (const err of ["timed out", "not reachable", "no value returned"]) {
+    const v = C.elevView({ ft: null, src: "", err });
+    assert.equal(v.txt, "Unknown"); assert.equal(v.k, "unk"); assert.equal(v.ft, null);
+  }
+  assert.equal(C.elevView({ ft: null, src: "" }).txt, "Loading…", "still loading is not Unknown and not 0");
+  assert.equal(C.elevView({ ft: 77, at: new Date() }).txt, "77 ft MSL");
+  assert.equal(C.elevView({ ft: 0, at: new Date() }).txt, "0 ft MSL", "a real sea-level reading stays 0");
+});
+t("an empty or no-data USGS answer is null, not 0", () => {
+  for (const j of [{ value: null }, { value: "" }, {}, null, { value: -1000000 }, { value: "abc" }, { value: false }]) assert.strictEqual(C.parseElev(j), null, JSON.stringify(j));
+  assert.strictEqual(C.parseElev({ value: "123.4" }), 123.4);
+  assert.strictEqual(C.parseElev({ value: 0 }), 0);
+});
+t("MSL conversions say 'unavailable' when the ground is unknown", () => {
+  assert.equal(C.mslTxt(200, null), "MSL unavailable");
+  assert.equal(C.mslTxt(200, 77), "277 ft MSL");
+  const r = C.explainStatus({ controlled: true, classes: ["D"], airports: [], ceil: { k: "ok", ft: 200, src: "live" }, groundFt: null, now: new Date(), left: 0, fails: [], cautions: [], ov: { k: "hold", t: "Hold", d: "x" }, auth: { state: "none" } });
+  assert.match(r.why, /MSL unavailable/); assert.doesNotMatch(r.why, /\b0 ft MSL|\b200 ft above sea level/);
+  const g = C.explainStatus({ controlled: true, classes: ["D"], airports: [], ceil: { k: "ok", ft: 200 }, groundFt: null, now: new Date(), left: 0, fails: [], cautions: [], ov: { k: "go", t: "GO", d: "x" }, auth: { state: "ok", num: "A1", alt: 150, to: new Date() } });
+  assert.match(g.why, /150 ft AGL \(MSL unavailable: ground elevation unknown\)/);
+});
+
 console.log(n + " tests passed");

@@ -82,12 +82,16 @@ function currentWx(D){
   const raw=S.wx.metar[st.icao];if(!raw)return {st,m:null};
   return {st,m:decodeMetar(raw),raw,tafRaw:S.wx.taf[st.icao]};
 }
-function groundElev(){
-  if(S.elev.ft!=null)return {ft:S.elev.ft,src:S.elev.src};
-  if(S.loc.presetElev!=null)return {ft:S.loc.presetElev,src:"approximate, from the location preset"};
-  if(S.loc.alt!=null)return {ft:Math.round(S.loc.alt*3.281),src:"device GPS altitude"};
-  return {ft:null,src:"unavailable"};
-}
+/* Review fix 5: ground elevation comes from the USGS lookup only. If it fails or returns nothing it is Unknown (amber, Retry),
+   never 0 and never a stand-in (the preset's airport elevation or the phone's GPS height are not the ground at the launch point). */
+function groundElev(){const v=elevView(S.elev);return {ft:v.ft,src:v.k==="ok"?S.elev.src:v.k==="unk"?"unknown: "+S.elev.err:"loading",k:v.k,txt:v.txt}}
+function elevHTML(){const v=elevView(S.elev);return v.k==="ok"?esc(v.txt):v.k==="unk"?`<span class="elev-unk">Unknown</span> <button type="button" class="elevretry" data-elevretry="1">Retry</button>`:`<span class="muted">Loading…</span>`}
+async function loadElev(){const tok=S.token,L=S.loc;S.elev={ft:null,src:""};
+  try{const j=await fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false");if(tok!==S.token)return;
+    const v=parseElev(j);if(v==null)throw new Error("no value");S.elev={ft:Math.round(v),src:"USGS elevation service",at:new Date()}}
+  catch(e){if(tok!==S.token)return;S.elev={ft:null,src:"",err:e&&e.name==="AbortError"?"timed out":e&&e.message==="no value"?"no value returned":"not reachable"}}
+  render()}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-elevretry]");if(b){b.disabled=true;b.textContent="Retrying…";loadElev()}});
 
 /* ---- checks ---- */
 /* GPS rule (roadmap 1). Weak accuracy alone never blocks:
@@ -355,8 +359,8 @@ function buildChecks(D){
   add("Airspace","apt","Airports within 3 mi",near.length&&!controlled?"caution":"pass",near.length?near.map(a=>a.id+" "+fmt1(a.dist)+" mi").join(" · "):"None",near.length?"Manned aircraft may be low and close. "+(controlled?"Your authorization covers the controlled airspace, not the traffic.":"Consider calling the airport operator."):"No charted airports inside the 3 mi ring.","Chart airport list");
   // altitude
   const ge=groundElev();const gridUse=effGrid();const CS=ceilState(controlled),cap=CS.ft;
-  add("Altitude","elev","Ground elevation (MSL)",ge.ft==null?"caution":"pass",ge.ft==null?"Not available":ge.ft+" ft MSL",
-    (S.loc.alt!=null&&ge.ft!=null?"Device GPS reports "+Math.round(S.loc.alt*3.281)+" ft. ":"")+"AGL is height above the ground at your feet. MSL is height above sea level.",ge.src);
+  add("Altitude","elev","Ground elevation (MSL)",ge.ft==null?"caution":"pass",ge.txt,
+    (ge.k==="unk"?"The USGS lookup failed ("+S.elev.err+"), so heights above sea level (MSL) are unavailable. Press Retry in Where you are, or Refresh. ":"")+(S.loc.alt!=null&&ge.ft!=null?"Device GPS reports "+Math.round(S.loc.alt*3.281)+" ft. ":"")+"AGL is height above the ground at your feet. MSL is height above sea level.",ge.src);
   const haveAuth=authNow(CS).state==="ok";
   if(CS.k==="checking")add("Altitude","ceil","Maximum legal altitude","caution","Checking the FAA UAS Facility Map…","","FAA UAS Facility Map");
   else if(CS.k==="nogrid")add("Altitude","ceil","Maximum legal altitude","caution","No UAS Facility Map grid here","The FAA lookup worked but has no LAANC grid cell at this point inside controlled airspace, so LAANC can't approve it automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.","FAA UAS Facility Map");
@@ -424,7 +428,7 @@ function altViz(){
   const ge=groundElev(),CS=ceilState(LAST.controlled),cap=CS.ft==null?0:CS.ft,k=70/400,gy=104,top=gy-400*k,cy=gy-cap*k;
   const capTxt=CS.k==="ok"?cap+" ft AGL max":CS.k==="saved"?cap+" ft AGL (saved data)":CS.k==="zero"?"0 ft: no automatic LAANC":CS.k==="nogrid"?"no grid here":"ceiling not confirmed",capCol=CS.k==="ok"?"#3fcf8e":CS.k==="saved"?"#f5b83d":CS.k==="zero"?"#ff6161":"#f5b83d";
   return `<svg viewBox="0 0 300 130" role="img" aria-label="Altitude diagram"><rect x="0" y="${gy}" width="300" height="26" fill="#27405a"/>
-  <text x="8" y="${gy+17}" font-size="11" fill="#e8f0f7" font-family="IBM Plex Mono,monospace">Ground ${ge.ft==null?"?":ge.ft} ft MSL</text>
+  <text x="8" y="${gy+17}" font-size="11" fill="${ge.ft==null?"#f5b83d":"#e8f0f7"}" font-family="IBM Plex Mono,monospace">Ground ${ge.ft==null?ge.txt.toLowerCase()+" (MSL unavailable)":ge.ft+" ft MSL"}</text>
   <line x1="0" y1="${top}" x2="300" y2="${top}" stroke="#8fa6ba" stroke-dasharray="4 4"/><text x="8" y="${top-4}" font-size="10" fill="#8fa6ba" font-family="IBM Plex Mono,monospace">400 ft AGL standard limit</text>
   ${CS.k==="ok"||CS.k==="saved"?`<rect x="190" y="${cy}" width="40" height="${gy-cy}" fill="#3fcf8e" fill-opacity=".25" stroke="#3fcf8e"/>`:""}<line x1="150" y1="${cy}" x2="300" y2="${cy}" stroke="${capCol}" stroke-width="2"${CS.k==="ok"?"":' stroke-dasharray="3 3"'}/>
   <text x="152" y="${cy+(cap<150?-5:14)}" font-size="11" fill="${capCol}" font-family="IBM Plex Mono,monospace">${capTxt}</text>
@@ -444,7 +448,7 @@ function wherePanel(D){
    ${kv("Position",L.lat.toFixed(5)+", "+L.lon.toFixed(5))}
    ${kv("Degrees",dms(L.lat,"N","S")+"<br>"+dms(L.lon,"E","W"))}
    ${kv("Near",esc(place))}
-   ${kv("Ground elevation",ge.ft==null?"n/a":ge.ft+" ft MSL<small>"+esc(ge.src)+"</small>")}
+   ${kv("Ground elevation",ge.ft==null?elevHTML():ge.ft+" ft MSL<small>"+esc(ge.src)+"</small>")}
    ${kv("GPS accuracy",L.acc==null?"n/a":"±"+Math.round(L.acc)+" m"+(L.alt!=null?"<small>device altitude "+Math.round(L.alt*3.281)+" ft</small>":""))}
    ${kv("Chart",CHART.name+"<small>"+CHART.from+" to "+CHART.to+"</small>")}
    ${kv("Sunrise / sunset",tfmt(s.sunrise)+" / "+tfmt(s.sunset)+"<small>civil twilight ends "+tfmt(s.civilEnd)+"</small>")}
@@ -500,7 +504,7 @@ function render(){
   const flyTxt=CS0.k==="ok"||CS0.k==="saved"?cap0+" ft AGL":CS0.k==="zero"?"0 ft AGL":CS0.k==="checking"?"Checking…":CS0.k==="nogrid"?"No grid here":"Not confirmed",flyCls=CS0.k==="ok"&&!CS0.mm?"":CS0.k==="zero"?" ceil-zero":" ceil-unk",flySrc=ceilSrcTxt(CS0);
   const savedNote=ceilNotes(CS0).length&&CS0.k!=="unk"?`<p class="altwarn">${esc(ceilNotes(CS0).join(" "))}</p>`:"";
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
-  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}</div><div><span>Equals</span><b>${ge0.ft==null||cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?"?":ge0.ft} ft MSL</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
+  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}</div><div><span>Equals</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
@@ -577,7 +581,7 @@ function renderCard(){
    ${(()=>{const f=typeof flActive==="function"&&flActive();return f?`<dt>Flight</dt><dd>${esc(flName(f))} · ${esc(flWhen(f))}</dd>`:""})()}<dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
    <dt>Position</dt><dd>${L.lat.toFixed(5)}, ${L.lon.toFixed(5)} (${posSrc(L)})</dd>
    <dt>Scanned</dt><dd>${local} local · ${utc}</dd>
-   <dt>Ground / max</dt><dd>${ge.ft==null?"?":ge.ft} ft MSL / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}${(()=>{const RC=reqCeil(ceilState(LAST.controlled));return RC.basis==="area"?" · flight area: "+esc(areaCeilTxt(RC)):""})()}</dd>
+   <dt>Ground / max</dt><dd>${ge.ft==null?ge.txt+" (MSL unavailable)":ge.ft+" ft MSL"} / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}${(()=>{const RC=reqCeil(ceilState(LAST.controlled));return RC.basis==="area"?" · flight area: "+esc(areaCeilTxt(RC)):""})()}</dd>
    <dt>Nearest Class B</dt><dd>${D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi "+compass(D.nearB.brg):"n/a"}</dd>
    <dt>Authorization</dt><dd>${LAST.controlled?esc((()=>{const a=authNow(ceilState(LAST.controlled));return a.state==="ok"?"LAANC "+a.num+" · up to "+a.alt+" ft AGL · until "+fmtTimeLocal(a.to):a.state==="none"?"required, not yet entered":a.state==="expired"?"LAANC "+a.num+" EXPIRED at "+fmtTimeLocal(a.to):"LAANC "+a.num+" (does not cover this flight yet)"})()):"not required"}</dd>
    ${LAST.controlled?`<dt>LAANC request</dt><dd>${esc((()=>{const CS=ceilState(LAST.controlled),pl=reqPlan(CS);return (S.ftype?(S.ftype==="recreational"?"Recreational":"Commercial (Part 107)")+" · ":"")+fmtTimeLocal(pl.start)+" · "+Math.floor(pl.durMin/60)+" h "+pl.durMin%60+" min · "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?" · "+pl.purpose:"")})())}</dd>`:""}
@@ -603,7 +607,7 @@ function srcTimes(W){
   const gridTxt=S.faa.state==="none"?"loading":S.faa.state==="error"||S.faa.gridErr?"not confirmed"+faaWhy():c.length?Math.min(...c.map(x=>x.ceil))+" ft"+(c.length>1?" (lowest of "+c.length+" cells)":"")+" · "+[...new Set(c.flatMap(x=>x.apts.map(a=>a.id)))].join(", ")+" · FAA UAS Facility Map, map effective "+eff+", fetched "+stamp(S.faa.at)+(S.faa.viaRelay?" via SkyClear relay":""):"no UAS Facility Map grid here · checked "+stamp(S.faa.at);
   return [["LAANC grid used",CSr.ft!=null?CSr.ft+" ft AGL · "+(ceilSrcTxt(CSr)||"FAA"):CSr.k==="nogrid"?"no grid here":"not confirmed"],["LAANC grid (live)",gridTxt],["LAANC grid (saved)",savedLine],["METAR",S.wx.mode==="live"?(oi?"observed "+stamp(oi.at)+" ("+agoTxt(oi.min)+")":"time not reported")+", fetched "+stamp(S.wx.at):S.wx.mode==="loading"?"loading":"SAMPLE, not live"],
     ["Airspace",S.faa.state==="live"?"FAA Class Airspace layer, fetched "+stamp(S.faa.at)+(S.faa.viaRelay?" via SkyClear relay":""):S.faa.state==="error"?"FAA, could not load at "+stamp(S.faa.at)+faaWhy():"loading"],
-    ["Ground elevation",S.elev.at?"USGS, fetched "+stamp(S.elev.at):(S.elev.err?"USGS "+S.elev.err+(groundElev().ft!=null?", using "+groundElev().src:"; no ground elevation"):S.loc.presetElev!=null&&S.loc.src==="preset"?"preset value":"not loaded")],
+    ["Ground elevation",S.elev.at?"USGS, fetched "+stamp(S.elev.at):S.elev.err?"Unknown: USGS "+S.elev.err+" (MSL heights unavailable)":"not loaded"],
     ["Obstacles",S.obs&&S.obs.state==="live"?"FAA Digital Obstacle File, current "+S.obs.currency+", "+obsSummaryLine():S.obs&&S.obs.state==="outside"?"outside SkyClear's obstacle data":S.obs&&S.obs.state==="error"?"not loaded":"loading"],
     ["TFR",S.tfr&&S.tfr.state==="live"?"FAA tfr.faa.gov (may be incomplete), "+S.tfr.total+" TFR"+(S.tfr.total===1?"":"s")+" checked, "+(S.tfr.matches.length?S.tfr.matches.length+" within "+TFR_AWARE_MI+" mi":"none found within "+TFR_AWARE_MI+" mi")+", "+tfrUpdated(S.tfr).toLowerCase()+(tfrIsStale(S.tfr)?" (STALE)":""):S.tfr&&S.tfr.state==="error"?"not checked ("+S.tfr.reason+")":"loading"],
     ["NOTAMs","not checked by SkyClear (NOTAM check in testing)"]];
@@ -646,7 +650,7 @@ async function loadAll(){
     }
     render();
   })());
-  jobs.push((async()=>{try{const j=await fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false");if(tok!==S.token)return;const v=Number(j.value);if(isFinite(v)&&v>-500){S.elev={ft:Math.round(v),src:"USGS elevation service",at:new Date()};render()}else throw new Error("no value")}catch(e){if(tok!==S.token)return;S.elev={ft:null,src:"",err:e&&e.name==="AbortError"?"timed out":"not reachable"};render()}})());
+  jobs.push(loadElev());
   jobs.push((async()=>{try{const j=await fetchJson("https://api.weather.gov/points/"+L.lat.toFixed(4)+","+L.lon.toFixed(4));if(tok!==S.token)return;const r=j.properties.relativeLocation.properties;S.place={text:r.city+", "+r.state,src:"NWS"};render()}catch(e){}})());
   jobs.push((async()=>{
     try{
@@ -1230,10 +1234,10 @@ function reqText(D,CS,plan,v){
    "PILOT","Given name: "+given,"Family name: "+family,"Phone: "+S.phone,S.email?"Email: "+S.email:"",(S.ftype==="recreational"?"Certificate (TRUST or Part 107): ":"Remote Pilot Certificate (Part 107): ")+S.cert,S.certDate?"Certificate issued: "+S.certDate:"","",
    "AIRCRAFT","Make and model: "+S.model,"FAA registration: "+S.reg,"Remote ID: "+rid+(S.ridId?" "+S.ridId:""),"",
    "LOCATION","Launch point: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+(L.src==="gps"?" (GPS ±"+Math.round(L.acc)+" m)":" ("+posSrc(L)+")"),
-   "Ground elevation: "+(ge!=null?ge+" ft MSL":"n/a"),"Airspace: "+statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes.map(c=>"Class "+c).join(", "),
+   "Ground elevation: "+(ge!=null?ge+" ft MSL":"Unknown"),"Airspace: "+statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes.map(c=>"Class "+c).join(", "),
    "Facility: "+(fac.join(", ")||"n/a"),"Nearest airports: "+near,"",
    "FLIGHT","Flight type: "+(FTYPE_TXT[S.ftype]||"-"),"Start: "+plan.start.toLocaleString()+" local ("+plan.start.toISOString().slice(0,16).replace("T"," ")+"Z)","Duration: "+Math.floor(plan.durMin/60)+" h "+plan.durMin%60+" min (ends "+end.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+")",
-   "Maximum altitude: "+plan.alt+" ft AGL"+(ge!=null?" ("+(ge+plan.alt)+" ft MSL)":""),
+   "Maximum altitude: "+plan.alt+" ft AGL ("+mslTxt(plan.alt,ge)+")",
    "LAANC grid ceiling here: "+(CS.ft!=null?CS.ft+" ft AGL":"not available")+" ("+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?", effective "+SAVED.effTxt:"")+")"+(()=>{const RC=reqCeil(CS);return RC.basis==="area"?"\n"+areaCeilTxt(RC)+" across the flight area (lowest wins)":"\nCeiling checked at the launch point only (no flight area drawn)"})(),
    "Further Coordination needed: "+(v.fc?"YES (above the grid ceiling; not instant, Part 107 only)":"No"),"Night operation: "+(v.night?"Yes":"No"),"Purpose: "+plan.purpose,"",
    ...(S.area&&faValidate(S.area).ok?["FLIGHT AREA",...faCoordsText(S.area).split("\n").slice(1),""]:[]),
@@ -1258,7 +1262,7 @@ function laancReqHTML(D,controlled,CS){
    auto("Aircraft",S.model,"Add it in the Aircraft section above","aircraft"),auto("Registration",S.reg,"Add it in the Aircraft section above","aircraft"),
    auto("Remote ID",rid+(S.ridId?" "+S.ridId:""),"Pick it in the Remote ID section above","rid"),
    auto("Launch point",L.lat.toFixed(5)+", "+L.lon.toFixed(5)+(L.src==="gps"?" · GPS ±"+Math.round(L.acc)+" m":" · "+posSrc(L))),
-   auto("Ground elevation",ge!=null?ge+" ft MSL":"","still loading"),
+   ge!=null?auto("Ground elevation",ge+" ft MSL"):`<tr><th>Ground elevation</th><td>${elevHTML()}</td></tr>`,
    auto("Airspace",statusState(D,LAST.C||[],LAST.ov||{k:"info"},controlled).classes.map(c=>"Class "+c).join(", "),"FAA lookup not loaded"),
    auto("Facility",fac.join(" · "),"none listed"),
    auto("Nearest airports",D.list.slice(0,3).map(a=>a.id+" "+fmt1(a.dist)+" mi "+compass(a.brg)).join(" · ")),
@@ -1624,7 +1628,7 @@ function howHTML(){
     st("ok","Built in · LA, Las Vegas and Phoenix valid "+CHART.from+" to "+CHART.to),
     "The FAA's Los Angeles, San Francisco, Las Vegas and Phoenix sectional charts and the San Diego terminal chart, on top of an Esri street map. The Los Angeles, Las Vegas and Phoenix charts are the current FAA edition; the San Francisco and San Diego charts come from earlier FAA chart files."],
    ["Ground elevation and place name",
-    S.elev&&S.elev.at?st("ok","Working"):S.elev&&S.elev.err?st("warn","USGS "+S.elev.err+" · "+(groundElev().ft!=null?"using "+groundElev().src:"no ground elevation")):L.src==="preset"&&L.presetElev!=null?st("info","Preset value"):st("wait","Loading"),
+    S.elev&&S.elev.at?st("ok","Working"):S.elev&&S.elev.err?st("warn","USGS "+S.elev.err+" · ground elevation Unknown"):st("wait","Loading"),
     "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. If USGS can't be reached, SkyClear says so and uses the preset's elevation or your phone's GPS altitude, and names which one."],
    ["Obstacles",
     S.obs&&S.obs.state==="live"?(obsOld(S.obs)?st("warn","Older than the 56-day cycle · "+S.obs.currency):st("ok","Built in · FAA file current "+S.obs.currency)):S.obs&&S.obs.state==="error"?st("bad","Not loaded"):S.obs&&S.obs.state==="outside"?st("info","Not covered here"):st("wait","Loading"),

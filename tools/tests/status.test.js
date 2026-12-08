@@ -30,8 +30,8 @@ t("saved data adds the saved-data sentence; live does not", () => {
 t("missing values are left out, never shown blank", () => {
   const r = explainStatus({ ...base, airports: [], groundFt: null, ov: { k: "hold", t: "Hold", d: "x" }, auth: { state: "none" } });
   assert.doesNotMatch(r.why, /undefined|null|NaN|\{|near \./);
-  assert.match(r.why, /200 ft above the ground \(AGL\) at this spot/);
-  assert.doesNotMatch(r.why, /above sea level/);
+  assert.match(r.why, /200 ft above the ground \(AGL\) \(MSL unavailable: ground elevation unknown\) at this spot/); // review fix 5
+  assert.doesNotMatch(r.why, /above sea level|\b0 ft MSL/);
 });
 t("expired authorization says when it expired", () => {
   const to = new Date("2026-11-26T17:00:00Z");

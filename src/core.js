@@ -226,7 +226,7 @@ function niceAptName(n){return String(n||"").replace(/\b[A-Za-z]+\b/g,w=>ABBR[w]
 function aptLabel(a){const n=niceAptName(a.name).replace(/\s*\([^)]*\)\s*/g," ").trim();return n?n+" ("+a.id+")":a.id}
 function listAnd(xs){xs=xs.filter(Boolean);return xs.length<2?(xs[0]||""):xs.slice(0,-1).join(", ")+" and "+xs[xs.length-1]}
 const fmtTimeLocal=d=>d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+" on "+d.toLocaleDateString([], {month:"short",day:"numeric"});
-function ceilPhrase(ft,ground){return ft+" ft above the ground (AGL)"+(ground!=null?", which is "+(ground+ft)+" ft above sea level (MSL)":"")}
+function ceilPhrase(ft,ground){return ft+" ft above the ground (AGL)"+(ground!=null?", which is "+(ground+ft)+" ft above sea level (MSL)":" (MSL unavailable: ground elevation unknown)")}
 function savedSentence(c){return c&&(c.src==="saved"||c.src==="saved-lower")?"This uses saved FAA data from "+(c.eff||"an earlier date")+". Confirm in your LAANC app before you fly.":""}
 /* st: {ov:{k,t,d}, fails:[{id,label,value}], cautions:[{id,label,value}], controlled, classes:["B"], airports:[{id,name}],
         ceil:{k,ft,src,eff}, groundFt, auth:{state,num,alt,to,from}, left, now} */
@@ -285,7 +285,7 @@ function explainStatus(st){
     why.push("You may fly, but read these first: "+(st.cautions||[]).slice(0,3).map(cautionTxt).join("; ")+".");
     if(st.auth&&st.auth.state==="ok")why.push("Your LAANC authorization "+st.auth.num+" covers this flight up to "+st.auth.alt+" ft AGL until "+fmtTimeLocal(st.auth.to)+".");
   }else if(k==="go"){
-    if(st.auth&&st.auth.state==="ok")why.push("Your LAANC authorization "+st.auth.num+" covers this flight. Fly no higher than "+st.auth.alt+" ft AGL"+(g!=null?" ("+(g+st.auth.alt)+" ft MSL)":"")+", and land by "+fmtTimeLocal(st.auth.to)+".");
+    if(st.auth&&st.auth.state==="ok")why.push("Your LAANC authorization "+st.auth.num+" covers this flight. Fly no higher than "+st.auth.alt+" ft AGL"+(g!=null?" ("+(g+st.auth.alt)+" ft MSL)":" (MSL unavailable: ground elevation unknown)")+", and land by "+fmtTimeLocal(st.auth.to)+".");
     else if(c.ft!=null)why.push("No FAA airspace permission is needed here. Stay at or below "+ceilPhrase(c.ft,g)+".");
   }
   // TFR within 5 miles (TFR import brief): named in the banner unless it is already the NO-GO reason
@@ -361,7 +361,7 @@ function validateRequest(req,ctx){
   need(!!ctx.reg,"FAA registration number","the Aircraft section on the Pilot & LAANC tab");
   need(!!ctx.ridType,"Remote ID method","the Remote ID section on the Pilot & LAANC tab");
   need(isFinite(ctx.lat)&&isFinite(ctx.lon),"Launch position","the location bar at the top");
-  need(ctx.groundFt!=null,"Ground elevation","wait for it to load, or press Refresh");
+  need(ctx.groundFt!=null,"Ground elevation","it is Unknown: press Retry next to it, or Refresh");
   need(ctx.classes&&ctx.classes.length>0,"Airspace class","wait for the FAA airspace lookup, or press Refresh");
   need(ctx.ceil&&ctx.ceil.ft!=null||ctx.ceil&&ctx.ceil.k==="nogrid","LAANC grid ceiling","it could not be loaded; press Refresh");
   need(!!ctx.wxOk,"Live weather summary","the weather is not live right now; press Refresh");
@@ -985,6 +985,12 @@ function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s")
   if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
   return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
 }
+/* ---- Review fix 5: ground elevation is "Unknown", never 0 ----
+   parseElev reads the USGS EPQS answer: a missing, empty, non-numeric or no-data (-1000000) value is null, never 0.
+   elevView: {ft, at, err} -> {k:"ok"|"unk"|"loading", ft, txt}. mslTxt: AGL + ground, or "MSL unavailable". */
+function parseElev(j){const v=j&&j.value;if(v==null||v===""||typeof v==="boolean")return null;const n=Number(v);return Number.isFinite(n)&&n>-500&&n<30000?n:null}
+function elevView(e){e=e||{};if(Number.isFinite(e.ft))return {k:"ok",ft:e.ft,txt:e.ft+" ft MSL"};if(e.err)return {k:"unk",ft:null,txt:"Unknown",why:"The ground elevation lookup failed ("+e.err+")."};return {k:"loading",ft:null,txt:"Loading…"}}
+function mslTxt(agl,ground){return Number.isFinite(agl)&&Number.isFinite(ground)?(ground+agl)+" ft MSL":"MSL unavailable"}
 /* ---- Review fix 4: planned start ----
    The default start is the next quarter hour in the device's local time (always in the future). A start more than a minute
    in the past is an error everywhere it can be typed (LAANC request, Flights panel) and in the to-do list. */
@@ -1025,4 +1031,4 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
