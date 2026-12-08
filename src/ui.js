@@ -506,12 +506,13 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div><div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
+  {const nd=$("#neardyn");if(nd)nd.innerHTML=`<div class="reqhead"><h1>Near You</h1><p>Where you are, what is around you, nearby towers and the California TFR list. For reference: these never change your GO / HOLD / NO-GO status.</p></div><nav class="nearnav" aria-label="Near You sections"><a href="#nearyou:where" data-goto="near:where">Where you are standing</a> · <a href="#nearyou:around" data-goto="near:around">Around you</a> · <a href="#nearyou:towers" data-goto="near:towers">Nearby towers</a> · <a href="#nearyou:catfr" data-goto="near:catfr">California TFRs</a></nav>`+wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+stateTfrHTML()}
   {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
   $("#badge").textContent=S.wx.mode==="live"?"Live weather":S.wx.mode==="loading"?"Loading":"Preview · sample weather";
   $("#badge").className="badge "+(S.wx.mode==="live"?"ok":"");
   // Page order matches the section links (PRE_NAV): one Weather section (summary card + checks), then the aircraft section.
-  let html=(typeof faSectionHTML==="function"?faSectionHTML():"")+wherePanel(D)+aroundPanel(D)+facilitiesPanel(D);
+  let html=(typeof faSectionHTML==="function"?faSectionHTML():"");
   const GID={Weather:"sec-weather",Airspace:"sec-airspace",Altitude:"sec-altitude",Location:"sec-chart"};
   ["Weather","Airspace","Altitude","Location"].forEach(g=>{
     const rows=C.filter(c=>c.group===g);if(!rows.length)return;
@@ -521,7 +522,6 @@ function render(){
     if(g==="Airspace")body+=tfrLinksHTML()+nmsHTML();
     html+=`<section class="grp" id="${GID[g]}"><h2>${g==="Location"?"Position and chart":g}<small>${rows.filter(c=>c.status==="pass").length}/${rows.length} clear</small></h2>${body}</section>`;
     if(g==="Weather")html+=acWxHTML(D); // aircraft vs weather: advisory, not in C, never changes the status
-    if(g==="Airspace")html+=stateTfrHTML(); // all California TFRs: reference list, never changes the status
   });
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
   const today=new Date();today.setHours(0,0,0,0);
@@ -1174,22 +1174,21 @@ function ceilLegend(){
 function showTab(){
   const R=parseHash(location.hash),t=R.tab;
   $("#view-pre").hidden=!(t==="pre"||t==="pilot");$("#flightcol").hidden=t!=="pre";$("#pilotcol").hidden=t!=="pilot";
-  $("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";$("#view-help").hidden=t!=="help";
+  $("#view-near").hidden=t!=="near";$("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";$("#view-help").hidden=t!=="help";
   {const hb=$("#helpbtn");if(hb)hb.setAttribute("aria-pressed",t==="help"?"true":"false");document.body.classList.toggle("tab-help",t==="help")}
   document.body.classList.toggle("tab-pilot",t==="pilot");
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.setAttribute("aria-current",on?"page":"false");b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1});
   $(".locbar").style.display=t==="pre"?"":"none";$("#gpsmsg").style.display=t==="pre"?"":"none";$("#addrlist").style.display=t==="pre"?"":"none";
   if(t==="pre")mapSize();
-  const target=R.section&&(t==="pre"?preTarget(R.section):document.getElementById((t==="help"?"help-":"psec-")+R.section));
+  const target=R.section&&(t==="pre"?preTarget(R.section):document.getElementById(t==="near"?"sec-"+R.section:(t==="help"?"help-":"psec-")+R.section));
   if(target){const bar=document.querySelector(".tabbar");requestAnimationFrame(()=>window.scrollTo(0,target.getBoundingClientRect().top+scrollY-(bar?bar.offsetHeight:0)-(t==="pre"?preNavH():0)-8))}
   else window.scrollTo(0,0);
   if(t==="pre")requestAnimationFrame(preSpy);
 }
 /* ---- Pre-flight section links (Ky, 2026-12-03): one row pinned under the tab bar, the current section highlighted as you
    scroll, short labels on phones, edge fades when there is more to swipe. Hash routes #preflight:<key> (PRE_SECTIONS). ---- */
-const PRE_NAV=[["map","banner","Status & map","Map"],["area","sec-area","Flight area","Area"],["where","sec-where","Where you are standing","Here"],["around","sec-around","Around you","Around"],
-  ["towers","sec-towers","Nearby towers","Towers"],["weather","sec-weather","Weather","Weather"],["aircraft","sec-acwx","Your aircraft vs weather","Aircraft"],
-  ["airspace","sec-airspace","Airspace","Airspace"],["catfr","sec-catfr","California TFRs","CA TFRs"],["altitude","sec-altitude","Altitude","Altitude"],["chart","sec-chart","Position and chart","Chart"]];
+const PRE_NAV=[["map","banner","Status & map","Map"],["area","sec-area","Flight area","Area"],["weather","sec-weather","Weather","Weather"],["aircraft","sec-acwx","Your aircraft vs weather","Aircraft"],
+  ["airspace","sec-airspace","Airspace","Airspace"],["altitude","sec-altitude","Altitude","Altitude"],["chart","sec-chart","Position and chart","Chart"]];
 function preTarget(k){const n=PRE_NAV.find(x=>x[0]===k);return n?document.getElementById(n[1]):null}
 const preNavH=()=>{const n=$("#prenav");return n?n.offsetHeight:0};
 function preNavInit(){const n=$("#prenav .prenav-in");if(!n)return;
@@ -1283,7 +1282,7 @@ function fileLaancHTML(zero){
   const list=zero?LAANC_USS.filter(u=>u[2][1]):LAANC_USS;
   return `<div class="filelaanc"><div class="flh"><b>File LAANC</b><span>${zero?"The grid is 0 ft here, so near-real-time LAANC can't approve this spot. Part 107 pilots can send a further coordination request (these providers offer it) or apply in FAA DroneZone.":"FAA-approved LAANC providers. Each opens in a new tab; SkyClear sends them nothing."}</span></div>
    <div class="usslist">${list.map(btn).join("")}</div>
-   <p class="flf">From the FAA's approved provider list, checked Nov 25, 2026. <a href="${FAA_LAANC_PAGE}" target="_blank" rel="noopener">Current FAA list ↗</a> · Step-by-step guides are below the LAANC request on the <a href="#pilot:guides">Pilot &amp; LAANC tab</a>.</p></div>`;
+   <p class="flf">From the FAA's approved provider list, checked Nov 25, 2026. <a href="${FAA_LAANC_PAGE}" target="_blank" rel="noopener">Current FAA list ↗</a> · Step-by-step guides are below the LAANC request on the <a href="#resources:guides" data-goto="res:guides">Resources tab</a>.</p></div>`;
 }
 
 /* ---- Status banner + LAANC request (UI side; the rules live in core.js) ---- */
@@ -1383,7 +1382,7 @@ function laancReqHTML(D,controlled,CS){
     <div><label for="reqNear">Near (street or landmark, for the AirHub summary)</label><input id="reqNear" value="${esc(S.req.near)}" placeholder="${esc(ahAutoNear()||"e.g. W 142nd St, Hawthorne")}" autocomplete="off"></div>
    </div></div></div>
    <ul class="rq-msgs">${msgs}</ul>
-   <div class="rq-actions"><button id="reqcopy" type="button" ${v.ok?"":"disabled"}>Copy request details</button><a href="#pilot:guides" data-goto="pilot:guides" class="rq-open">Open your LAANC app (providers and guides below) →</a><span class="muted">${v.ok?(v.fc?"Ready · Further Coordination":"Ready to copy"):"Fix the items above to copy"}</span></div>
+   <div class="rq-actions"><button id="reqcopy" type="button" ${v.ok?"":"disabled"}>Copy request details</button><a href="#pilot:providers" data-goto="pilot:providers" class="rq-open">Open your LAANC app (Aloft or AirHub) →</a><span class="muted">${v.ok?(v.fc?"Ready · Further Coordination":"Ready to copy"):"Fix the items above to copy"}</span></div>
    <pre class="copybox rq-copybox" id="reqcopybox"></pre>
    <h3 class="rq-h">After approval</h3>
    <div class="fields rq-fields">
@@ -1631,7 +1630,7 @@ function pilotHTML(D,controlled,CS){
   const laancSec=controlled?laancReqHTML(D,controlled,CS):`<section class="grp"><h2>LAANC request</h2><p class="pad muted">No LAANC is needed at this spot: the FAA shows no controlled airspace at the surface here. If you move the pin into controlled airspace, the request form appears here.</p></section>`;
   const recLine=`<a href="#preflight" class="precsum" data-tab="pre">Pre-flight record: <b>${esc(LAST.ov?LAST.ov.t:"")}</b> · view it on the Pre-flight tab →</a>`;
   return `<div class="reqhead"><h1>Pilot &amp; LAANC</h1><p>Your details, your drone and your LAANC request. Pilot, aircraft and Remote ID are saved on this device; the LAANC request is for this flight only.</p></div>
-   <nav class="psubnav" aria-label="Pilot and LAANC sections"><a href="#pilot:pilot" data-goto="pilot:pilot">Pilot</a> · <a href="#pilot:aircraft" data-goto="pilot:aircraft">Aircraft</a> · <a href="#pilot:rid" data-goto="pilot:rid">Remote ID</a> · <a href="#pilot:checklist" data-goto="pilot:checklist">Checklist</a> · <a href="#pilot:laanc" data-goto="pilot:laanc">LAANC</a> · <a href="#pilot:guides" data-goto="pilot:guides">Guides</a></nav>
+   <nav class="psubnav" aria-label="Pilot and LAANC sections"><a href="#pilot:pilot" data-goto="pilot:pilot">Pilot</a> · <a href="#pilot:aircraft" data-goto="pilot:aircraft">Aircraft</a> · <a href="#pilot:rid" data-goto="pilot:rid">Remote ID</a> · <a href="#pilot:checklist" data-goto="pilot:checklist">Checklist</a> · <a href="#pilot:laanc" data-goto="pilot:laanc">LAANC</a></nav>
    ${issues.length?`<div class="ptodo"><b>Still needed:</b> ${issues.map(i=>`<a href="${tabHash("pilot",i.section)}" data-goto="pilot:${i.section}">${esc(i.msg)}</a>`).join(" ")}</div>`:`<div class="ptodo ok"><b>✓ Everything on this tab is complete.</b></div>`}
    ${altBoxHTML(controlled,CS,"top")}
    <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><span class="savedbtns"><button id="xfershow" type="button">Copy to another device (QR)</button><button id="xfersave" type="button">Save to a file</button><button id="xferimport" type="button">Import from another device</button><button id="profclear" type="button">Clear saved info</button></span>`:`<span>Fill this in once. SkyClear saves it on this device only.</span><span class="savedbtns"><button id="xferimport" type="button">Import from another device</button></span>`}</div>
@@ -1679,7 +1678,14 @@ function laancNow(loading,controlled,cap0,gridOk,ge0,CS0){CS0=CS0||{};
    ?`<div class="lnow need"><b>LAANC needed here</b><span>${esc(pos)} · ${esc(L.label||"")}</span><span>Ask for <b>${cap0===0?"0 ft: no automatic LAANC here (further coordination or waiver needed)":CS0.k==="nogrid"?"no UAS Facility Map grid here: use FAA DroneZone":gridOk?cap0+" ft AGL or lower":"the altitude in your LAANC app (grid not confirmed here)"}</b>${ge0.ft!=null&&gridOk&&cap0>0?" ("+(ge0.ft+cap0)+" ft MSL)":""}. Use these coordinates in the LAANC app.</span></div>`
    :`<div class="lnow ok"><b>No LAANC needed here</b><span>${esc(pos)} · ${esc(L.label||"")}</span><span>The FAA layer does not show controlled airspace at the surface here. Still check TFRs before flying.</span></div>`;
 }
-function laancHTML(){
+function laancHTML(){ // Pilot & LAANC tab: your spot right now, then two links. The full provider guides are on Resources (laancGuidesHTML).
+  const lk=x=>`<li><span class="rl"><a href="${x.web[1]}" target="_blank" rel="noopener">${esc(x.name)}<span class="sr"> (opens in a new tab)</span> ↗</a></span><span class="rd">${esc(x.cost)}</span></li>`;
+  return `<div class="reqhead"><h1>LAANC</h1><p>LAANC is the FAA's automatic approval for flying in controlled airspace near airports. You don't call anyone: you ask through an FAA-approved app, and at or below the grid altitude the answer usually comes back in seconds.</p></div>
+  <section class="grp"><h2>Your spot right now<small>from the Pre-flight scan</small></h2><div class="req" id="laancnow"></div></section>
+  <section class="grp" id="psec-providers"><h2>Request LAANC<small>open your app</small></h2><ul class="rlist">${LAANC_APPS.map(lk).join("")}</ul>
+   <p class="pad muted">Costs, phone apps, support and step-by-step help are on the <a href="#resources:guides" data-goto="res:guides">Resources tab</a>.</p></section>`;
+}
+function laancGuidesHTML(){ // Resources tab: provider cards, the FAA list and tips (moved here from Pilot & LAANC)
   const a=t=>`<a href="${t[1]}" target="_blank" rel="noopener">${esc(t[0])}</a>`;
   const card=x=>`<section class="grp"><h2>${esc(x.name)}<small>${esc(x.by)}</small></h2><div class="req">
    <table class="tb kv"><tbody>
@@ -1691,8 +1697,7 @@ function laancHTML(){
     <tr><th>Help</th><td>${a(x.help)}${x.extra?" · "+a(x.extra):""} · ${a(x.site)}</td></tr>
    </tbody></table>
    <h3>How to request</h3><ol class="steps">${x.steps.map(s=>`<li>${esc(s)}</li>`).join("")}</ol></div></section>`;
-  return `<div class="reqhead"><h1>LAANC</h1><p>LAANC is the FAA's automatic approval for flying in controlled airspace near airports. You don't call anyone: you ask through an FAA-approved app, and at or below the grid altitude the answer usually comes back in seconds.</p></div>
-  <section class="grp"><h2>Your spot right now<small>from the Pre-flight scan</small></h2><div class="req" id="laancnow"></div></section>
+  return `<section class="grp" id="psec-guides"><h2>LAANC providers and guides<small>how to request it</small></h2><p class="pad muted">LAANC is the FAA's automatic approval for flying in controlled airspace near airports. Ask through an FAA-approved app.</p></section>
   ${LAANC_APPS.map(card).join("")}
   <section class="grp"><h2>All FAA-approved LAANC providers<small>from faa.gov</small></h2>${fileLaancHTML(false).replace('<b>File LAANC</b>','<b>Providers</b>')}</section>
   <section class="grp"><h2>Good to know</h2><div class="req"><ul>
@@ -1794,10 +1799,11 @@ function resHTML(){
    <a class="qk" id="qk-wx" href="${RES.metar}" target="_blank" rel="noopener"><b>Weather</b><small id="qk-wx-ids">METARs: ${RES_METAR_IDS.replace(/,/g,", ")}</small></a>
    <a class="qk" href="${RES.parks}" target="_blank" rel="noopener"><b>Launch Site Rules</b><small>California State Parks drone rules</small></a>
   </nav>
+  ${laancGuidesHTML()}
   <div id="res-how-wrap"></div>
   ${sec("res-airspace","Airspace and authorization",[
-    row(ext(aloft.web[1],"Aloft Air Control"),"Airspace checks and LAANC authorization. Step-by-step guide on the <a href=\"#pilot:guides\">Pilot &amp; LAANC tab</a>."),
-    row(ext(airhub.web[1],"AirHub Portal (Airspace Link)"),"Airspace checks and authorization. Step-by-step guide on the <a href=\"#pilot:guides\">Pilot &amp; LAANC tab</a>."),
+    row(ext(aloft.web[1],"Aloft Air Control"),"Airspace checks and LAANC authorization. Step-by-step guide is in <a href=\"#resources:guides\">LAANC providers and guides</a> above."),
+    row(ext(airhub.web[1],"AirHub Portal (Airspace Link)"),"Airspace checks and authorization. Step-by-step guide is in <a href=\"#resources:guides\">LAANC providers and guides</a> above."),
     row(ext("https://www.faa.gov/uas/getting_started/temporary_flight_restrictions","FAA Temporary Flight Restrictions"),"Check active and upcoming TFRs. Verify the boundaries, altitude and effective times for your flight."),
     row(ext(RES.notam,"FAA NOTAM Search"),"Check notices for the flight area and nearby airports. Example identifiers: KLAX, KHHR, KBUR, KTOA, KSMO, KLGB."),
     row(ext("https://www.faa.gov/uas/commercial_operators/uas_facility_maps","FAA UAS Facility Maps"),"The altitude grid at your exact flight location. Get FAA authorization where it is required.")])}

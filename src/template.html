@@ -190,7 +190,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .bfix{margin-top:2px;background:var(--accent);color:#04202f;border:0;border-radius:6px;padding:10px 14px;font-weight:700;cursor:pointer;justify-self:start;max-width:100%;min-height:44px}
 .rq-edit{color:var(--accent);font-size:12px;margin-left:6px}
 .precsum{display:none}
-#psec-guides{margin-bottom:0}#psec-guides+#pilotinfo .reqhead{display:none}
+.nearnav{margin:0 0 12px;font-size:14px;line-height:2}
 @media (max-width:960px){body.tab-pilot #card{display:none}.precsum{display:block;margin:8px 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink)}}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:8px 14px;cursor:pointer;font-family:var(--display);font-weight:600;font-size:18px;letter-spacing:.05em;text-transform:uppercase}
 .tabs button[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
@@ -220,7 +220,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .fields small{display:block;font-size:12px;margin-top:3px;font-family:var(--body);text-transform:none;letter-spacing:0}
 .fields small.ok{color:var(--go)}.fields small.bad{color:var(--stop)}
 .reqhead{padding:22px 0 8px}.reqhead h1{margin:0;font-family:var(--display);font-size:34px;letter-spacing:.04em;text-transform:uppercase}.reqhead p{margin:4px 0 0;color:var(--muted);max-width:70ch}
-#view-req,#view-laanc,#view-res,#view-wx{max-width:860px;padding-top:6px}
+#view-req,#view-laanc,#view-res,#view-wx,#view-near{max-width:860px;padding-top:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:6px 0 18px}
 .qk{display:block;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:12px 14px;color:var(--ink);text-decoration:none}
@@ -486,7 +486,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
   </div>
 </header>
 <div class="tabbar"><div class="wrap tabbar-in">
-  <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
+  <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="near" aria-current="false" aria-selected="false" tabindex="-1">Near You</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
   <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
   <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
 </div></div>
@@ -502,11 +502,12 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
     <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span><i class="lg-tfr"></i>TFR: red within 5 mi, orange to 10 mi; dotted = not active during your flight; tap the TFR button or the area</span><span>Dotted ring = search radius. Tap your pin or a TFR for details. Pinch, scroll or use + / − to zoom.</span></div>
     <p class="mapnote">Advisory only. SkyClear is a planning aid, not an FAA authorization: confirm with official FAA sources before you fly.</p></div>
    <div id="groups"></div></div>
-  <div id="pilotcol" hidden><div id="pilotdyn"></div><section class="grp" id="psec-guides"><h2>LAANC guides and providers<small>how to request it</small></h2></section><div id="pilotinfo"></div></div>
+  <div id="pilotcol" hidden><div id="pilotdyn"></div><div id="pilotinfo"></div></div>
   <aside class="card" id="card" aria-label="Pre-flight record"></aside>
 </main>
 <div id="view-wx" hidden><div id="wxdyn"></div>
 </div>
+<div id="view-near" hidden><div id="neardyn"></div></div>
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
 <div id="view-help" hidden aria-labelledby="helptitle"></div>
