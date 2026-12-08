@@ -1644,7 +1644,7 @@ const Store={
    Opened from the "?" button next to the status chip (every tab), route #help, sections #help:flights|location|area|profile|devices|reading.
    Static text + real screenshots in /help/*.webp with numbered callouts. Callout positions come from HELP_SPOTS
    (src/data/help_spots.json, written by the screenshot script tmp/skyclear-check/helpshots.js). Re-shoot when the screens change. */
-const HELP_NAV=[["flights","Add flights"],["location","GPS or manual entry"],["area","Draw your flight area"],["profile","Pilot & aircraft info"],["devices","Move or back up your details"],["reading","Read Pre-flight & Weather"]];
+const HELP_NAV=[["flights","Add flights"],["location","GPS or manual entry"],["area","Draw your flight area"],["profile","Pilot & aircraft info"],["devices","Move or back up your details"],["reading","Read Pre-flight, Weather & Near You"]];
 let HELP_FROM="#preflight";
 function helpFig(name,alt,items){
   const s=(typeof HELP_SPOTS!=="undefined"&&HELP_SPOTS[name])||{w:390,h:600,spots:[]};
