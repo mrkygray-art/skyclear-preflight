@@ -299,6 +299,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .elev-unk,b .elev-unk,td .elev-unk,.kv b .elev-unk{color:var(--warn)!important;font-weight:600}.elevretry{min-height:32px;padding:2px 10px;margin-left:4px;font-size:12.5px}
 .gpsacc{display:grid;gap:4px;margin:8px 16px 4px;padding:10px 12px;border:1px solid var(--warn);border-radius:6px;background:rgba(245,184,61,.08);color:var(--warn);font-size:13.5px}.rq-auto .gpsacc{margin:6px 0 0}.gpsacc span{color:var(--ink,#e8f0f7)}.gpsacc button{justify-self:start;min-height:40px;margin-top:4px}
 .pindrag i{display:block;width:22px;height:22px;margin:11px;border-radius:50%;background:#12b76a;border:3px solid #fff;box-shadow:0 0 0 6px rgba(18,183,106,.35);cursor:grab}
+.flyreq{display:block;margin-top:4px;font-size:12.5px;line-height:1.35;color:var(--ink,#e8f0f7);font-family:var(--body)}.flyreq.warn{color:var(--warn)}.fldnote a,.altbox a{color:var(--accent);font-weight:600}
 .altbox{margin:0 0 12px;padding:10px 12px;border-radius:6px;font-size:14px;line-height:1.45}.altbox b{display:block;font-size:15px;margin-bottom:2px}.altbox.bad{border:2px solid var(--stop);background:rgba(255,97,97,.12);color:#ffd2d2}.altbox.bad b{color:var(--stop)}.altbox.warn{border:1px solid var(--warn);background:rgba(245,184,61,.08);color:var(--warn)}
 .fldnote{display:block;margin-top:3px;font-size:12.5px;font-weight:600}.fldnote.bad{color:var(--stop)}.fldnote.warn{color:var(--warn)}.fldnote.ok{color:var(--muted);font-weight:400}
 .altwarn{margin:-8px 0 16px;padding:8px 14px;background:#2c2410;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:13px}
@@ -431,7 +432,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .fa-suggest{margin:0 0 8px}.fa-launch{margin:0 0 10px;color:var(--muted);font-size:14px}
 .fa-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.fa-actions button{min-height:42px;padding:6px 14px;border-radius:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);cursor:pointer;font-weight:600}.fa-actions button.pri{background:var(--accent);color:#04121c;border-color:var(--accent)}.fa-actions button:disabled{opacity:.45;cursor:default}
 .fa-bound summary{cursor:pointer;color:var(--accent);min-height:34px;display:flex;align-items:center}.fa-tb td,.fa-tb th{font:13px var(--mono)}
-#rq-area.flash td{animation:faflash 1.6s ease-out}@keyframes faflash{from{background:rgba(76,195,255,.35)}to{background:transparent}}
+#rq-area.flash td,#rq-ceilarea.flash td{animation:faflash 1.6s ease-out}@keyframes faflash{from{background:rgba(76,195,255,.35)}to{background:transparent}}
 /* Flights list */
 .flightbar{padding:2px 0 0}.fbar{display:flex}
 .ftog{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;border:1px solid var(--line);background:var(--panel);border-radius:8px;cursor:pointer;text-align:left}
@@ -2507,7 +2508,7 @@ function render(){
   const flyTxt=CS0.k==="ok"||CS0.k==="saved"?cap0+" ft AGL":CS0.k==="zero"?"0 ft AGL":CS0.k==="checking"?"Checking…":CS0.k==="nogrid"?"No grid here":"Not confirmed",flyCls=CS0.k==="ok"&&!CS0.mm?"":CS0.k==="zero"?" ceil-zero":" ceil-unk",flySrc=ceilSrcTxt(CS0);
   const savedNote=ceilNotes(CS0).length&&CS0.k!=="unk"?`<p class="altwarn">${esc(ceilNotes(CS0).join(" "))}</p>`:"";
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
-  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}</div><div><span>Equals</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
+  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div><div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
@@ -3346,7 +3347,8 @@ function startNoteHTML(where){const c=startNow();
   return `<small class="tzlbl" id="${where}StartTz">Time zone: ${esc(tzLabel(parseDT(S.req.start)||new Date()))}</small>`+(c.k==="past"?`<small class="fldnote bad" id="${where}StartNote" role="alert">${esc(c.txt)}</small>`:c.k==="far"?`<small class="fldnote warn" id="${where}StartNote">${esc(c.txt)}</small>`:"")}
 // Red (over the ceiling, no grid) or amber (ceiling unknown) box; nothing once an authorization covers the flight.
 function altBoxHTML(controlled,CS,cls){if(!controlled||authNow(CS).state==="ok")return "";const a=altNow(CS);
-  if(a.k==="over"||a.k==="nogrid")return `<p class="altbox bad ${cls||""}" role="alert"><b>${a.k==="over"?"Above the LAANC ceiling":"No LAANC grid here"}</b>${esc(a.txt)}</p>`;
+  const al=a.k==="over"&&areaLower(CS);
+  if(a.k==="over"||a.k==="nogrid")return `<p class="altbox bad ${cls||""}" role="alert"><b>${a.k==="over"?"Above the LAANC ceiling":"No LAANC grid here"}</b>${esc(a.txt)}${al?` The ${al.area} ft ceiling is in part of your flight area; your launch point is ${al.launch} ft. ${cellsLink}`:""}</p>`;
   if(a.k==="unk")return `<p class="altbox warn ${cls||""}" role="status"><b>Ceiling unknown</b>${esc(a.txt)}</p>`;return ""}
 /* Review fix 3: where the requested altitude came from. One value (S.req.alt) + its source (S.req.altSrc: "map" | "user" | "" = default,
    the lowest ceiling). The map only ever writes TO the altitude (faAltAfterEdit), nothing writes back to the map, so there is no loop. */
@@ -3357,7 +3359,17 @@ function altAskHTML(where){const a=S.req.altAsk;if(!a)return "";
   return `<div class="altask" role="alertdialog" aria-label="Replace the altitude?" id="${where}AltAsk"><span>Replace your ${a.from} ft with the map's value (${a.to} ft)?</span><span class="altask-b"><button type="button" class="pri" data-altask="yes">Replace with ${a.to} ft</button><button type="button" data-altask="no">Keep ${a.from} ft</button></span></div>`}
 function altAskAnswer(yes){const a=S.req.altAsk;if(!a)return;if(yes){S.req.alt=String(a.to);S.req.altSrc="map";S.req.altDeclined=""}else S.req.altDeclined=a.from+"|"+a.to;S.req.altAsk=null;render();if(typeof faPanel==="function")faPanel()}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-altask]");if(b)altAskAnswer(b.dataset.altask==="yes")});
-function altFieldNote(CS){const a=altNow(CS);
+// The ceiling came from the drawn area and is lower than at the launch point: say so, and link to the cell list.
+function areaLower(CS){const RC=reqCeil(CS);return RC.basis==="area"&&RC.ft!=null&&Number.isFinite(CS.ft)&&RC.ft<CS.ft?{area:RC.ft,launch:CS.ft}:null}
+const cellsLink=`<a href="#rq-ceilarea" data-showcells="1" class="rq-edit">See which cells →</a>`;
+function flyReqHTML(controlled,CS){if(!controlled||authNow(CS).state==="ok")return "";const RC=reqCeil(CS),inArea=RC.basis==="area";
+  const t=RC.k==="ok"?"In your LAANC app, request "+RC.ft+" ft AGL or less"+(inArea&&RC.ft!==CS.ft?" (the lowest in your flight area)":"")+". LAANC uses feet above ground, not MSL."
+   :RC.k==="zero"?(inArea&&CS.ft>0?"Part of your flight area is 0 ft: no automatic LAANC there. Move the area off those cells, or plan Further Coordination.":"0 ft here: no automatic LAANC. Further Coordination or a waiver is needed.")
+   :RC.k==="unk"?"Ceiling not confirmed: check it in your LAANC app before you request.":"";
+  return t?`<small class="flyreq${RC.k==="ok"?"":" warn"}" id="flyReq">${esc(t)}</small>`:""}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-showcells]");if(!a)return;e.preventDefault();const row=$("#rq-ceilarea");if(!row)return;const d=row.querySelector("details.cellsx");if(d)d.open=true;row.scrollIntoView({behavior:"smooth",block:"center"});row.classList.add("flash");setTimeout(()=>row.classList.remove("flash"),1600)});
+function altFieldNote(CS){const a=altNow(CS),al=areaLower(CS);
+  if(a.k==="over"&&al)return `<small class="fldnote bad" id="reqAltNote">Above the ${a.ft} ft ceiling in part of your flight area (launch point: ${al.launch} ft). ${cellsLink}</small>`;
   return a.k==="over"?`<small class="fldnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fldnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fldnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fldnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
 function goTo(tab,section){const h=tabHash(tab,section);if(location.hash===h)showTab();else location.hash=h}
 function checklistHTML(){
