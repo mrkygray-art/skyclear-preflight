@@ -17,9 +17,10 @@ function helpHTML(){
    <nav class="hchips" aria-label="Help sections">${HELP_NAV.map(([k,l],i)=>`<a href="#help:${k}" data-help="${k}"><span class="hnum">${i+1}</span>${esc(l)}</a>`).join("")}</nav></div>
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
-  <div class="hcard hmap"><h3>The six tabs</h3><ul>
+  <div class="hcard hmap"><h3>The seven tabs</h3><ul>
    <li><b>Pre-flight:</b> the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
    <li><b>Pilot &amp; LAANC:</b> your pilot and aircraft details, the checklist, your LAANC request and links to Aloft Air Control and AirHub Portal.</li>
+   <li><b>Flights:</b> add, copy, remove and re-check flights, and switch between them. The date and time of the open flight is also on Pre-flight, next to Use my GPS.</li>
    <li><b>Weather:</b> the weather reports and forecast for your spot.</li>
    <li><b>Near You:</b> where you are standing, what is around you, nearby towers and the California TFR list. For reference: these never change your status.</li>
    <li><b>Requirements:</b> what you need to fly legally.</li>
@@ -28,7 +29,7 @@ function helpHTML(){
   <section class="hsec" id="help-flights" aria-labelledby="hh-flights"><h2 id="hh-flights"><span class="hnum">1</span>Add flights</h2>
    <p class="hsum">Plan one flight or a whole week. <b>Each flight has its own</b> place, time, flight type, altitude, drone, checklist, LAANC request and go / no-go status. Your pilot details are shared by all of them.</p>
    ${helpFig("flights","The Flights panel, opened from the flight bar",[
-    "<b>Flight bar.</b> At the top of every tab: the open flight, its time and its status. Tap it to open or close the Flights panel.",
+    "<b>Flight bar.</b> On the <b>Flights</b> tab: the open flight, its time and its status. The Flights panel below it is always open.",
     "<b>+ Add flight.</b> A new flight at the same place with the same drone. Change its name, time, type and altitude right here.",
     "<b>Duplicate this flight.</b> Pick a new date and time and tap <b>Make the copy</b>. Same place, drone, altitude and purpose; the checklist, authorization and status start fresh.",
     "<b>Remove this flight.</b> It moves to the Archive. Tap <b>Undo</b> within 10 seconds, or <b>Restore</b> it from the Archive later. Nothing is deleted unless you tap <b>Delete for good</b>.",

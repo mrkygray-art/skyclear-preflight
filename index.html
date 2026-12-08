@@ -220,7 +220,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .fields small{display:block;font-size:12px;margin-top:3px;font-family:var(--body);text-transform:none;letter-spacing:0}
 .fields small.ok{color:var(--go)}.fields small.bad{color:var(--stop)}
 .reqhead{padding:22px 0 8px}.reqhead h1{margin:0;font-family:var(--display);font-size:34px;letter-spacing:.04em;text-transform:uppercase}.reqhead p{margin:4px 0 0;color:var(--muted);max-width:70ch}
-#view-req,#view-laanc,#view-res,#view-wx,#view-near{max-width:860px;padding-top:6px}
+#view-req,#view-laanc,#view-res,#view-wx,#view-near,#view-fl{max-width:860px;padding-top:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:6px 0 18px}
 .qk{display:block;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:12px 14px;color:var(--ink);text-decoration:none}
@@ -465,13 +465,32 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 @media(max-width:620px){.fedit{grid-template-columns:1fr 1fr;grid-auto-flow:row dense}.fedit>div:first-child{grid-column:1/-1}.fedit>div:nth-child(3){grid-column:1/-1}.fcount{display:none}
  .frow{flex-wrap:wrap}.fopen{grid-template-columns:1fr;flex-basis:100%}.fopen .fs{grid-column:1}.frow .fbdg{margin-left:4px}.facts{margin-left:auto}
  .frow.arch .ft{width:auto}}
+
+/* Phone tab bar (Ky, 2026-12-08): two rows of real buttons that stay at the top; the status chip and ? sit to the right. */
+.prewrap{padding-top:0}.pfwhen{display:flex;align-items:flex-end;gap:6px}.pfwhen input{width:210px}
+@media(max-width:620px){
+ .tabbar-in{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:6px;row-gap:0;padding:6px}
+ .tabbar .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;overflow:visible;grid-column:1;grid-row:1/3}
+ .tabbar .tabs button{justify-content:center;text-align:center;white-space:normal;line-height:1.1;min-height:46px;padding:6px 4px;font-size:13px;letter-spacing:.02em;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+ .tabbar .tabs button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#04202f}
+ .tabbar .schip{grid-column:2;grid-row:1;align-self:stretch;min-height:46px;display:flex;align-items:center;justify-content:center}
+ .tabbar .helpbtn{grid-column:2;grid-row:2;min-height:46px}
+ .pfwhen{flex:1 1 100%}.pfwhen input{flex:1;width:auto;min-width:0}
+}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
     <div class="top"><div class="brand">Sky<span>Clear</span> <span style="color:var(--muted);font-weight:600;font-size:18px">Pre-Flight · SoCal</span></div><span class="badge" id="badge">Loading</span></div>
-    <div id="flightbar" class="flightbar"></div>
+  </div>
+</header>
+<div class="tabbar"><div class="wrap tabbar-in">
+  <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="fl" aria-current="false" aria-selected="false" tabindex="-1">Flights</button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="near" aria-current="false" aria-selected="false" tabindex="-1">Near You</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
+  <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
+  <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
+</div></div>
+<div class="wrap prewrap">
     <div class="locbar">
       <button class="pri" id="gps">Use my GPS</button>
       <div class="addrf"><label for="addr">Address or place</label><input id="addr" type="search" autocomplete="street-address" placeholder="Street address, city, or a place name" enterkeyhint="search"></div>
@@ -480,16 +499,11 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
       <div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div>
       <div><label for="lon">Longitude</label><input id="lon" inputmode="decimal"></div>
       <button id="go">Go</button>
+      <div class="pfwhen"><label for="pfStart">Flight date and time</label><input id="pfStart" type="datetime-local"><button type="button" id="pfNow">Now</button></div>
     </div>
     <div id="gpsmsg" role="status"></div>
     <div id="addrlist" hidden></div>
-  </div>
-</header>
-<div class="tabbar"><div class="wrap tabbar-in">
-  <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="near" aria-current="false" aria-selected="false" tabindex="-1">Near You</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
-  <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
-  <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
-</div></div>
+</div>
 <div class="wrap">
 <main id="view-pre">
   <div id="flightcol"><nav id="prenav" class="prenav" aria-label="Pre-flight sections"><div class="prenav-in"></div></nav><div id="banner"></div>
@@ -507,6 +521,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 </main>
 <div id="view-wx" hidden><div id="wxdyn"></div>
 </div>
+<div id="view-fl" hidden><div id="flightbar" class="flightbar"></div></div>
 <div id="view-near" hidden><div id="neardyn"></div></div>
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
@@ -843,7 +858,7 @@ function explainStatus(st){
 
 /* Tabs and hash routing (Pilot tab brief). "#pilot:laanc" = Pilot tab scrolled to a section.
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
-const TAB_HASH={pre:"preflight",pilot:"pilot",wx:"weather",near:"nearyou",req:"requirements",res:"resources",help:"help"};
+const TAB_HASH={pre:"preflight",pilot:"pilot",fl:"flights",wx:"weather",near:"nearyou",req:"requirements",res:"resources",help:"help"};
 const HELP_SECTIONS=["flights","location","area","profile","devices","reading"]; // "How to use SkyClear" (#help:flights)
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","providers"];
 const NEAR_SECTIONS=["where","around","towers","catfr"]; // Near You tab (#nearyou:towers)
@@ -1659,9 +1674,10 @@ function helpHTML(){
    <nav class="hchips" aria-label="Help sections">${HELP_NAV.map(([k,l],i)=>`<a href="#help:${k}" data-help="${k}"><span class="hnum">${i+1}</span>${esc(l)}</a>`).join("")}</nav></div>
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
-  <div class="hcard hmap"><h3>The six tabs</h3><ul>
+  <div class="hcard hmap"><h3>The seven tabs</h3><ul>
    <li><b>Pre-flight:</b> the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
    <li><b>Pilot &amp; LAANC:</b> your pilot and aircraft details, the checklist, your LAANC request and links to Aloft Air Control and AirHub Portal.</li>
+   <li><b>Flights:</b> add, copy, remove and re-check flights, and switch between them. The date and time of the open flight is also on Pre-flight, next to Use my GPS.</li>
    <li><b>Weather:</b> the weather reports and forecast for your spot.</li>
    <li><b>Near You:</b> where you are standing, what is around you, nearby towers and the California TFR list. For reference: these never change your status.</li>
    <li><b>Requirements:</b> what you need to fly legally.</li>
@@ -1670,7 +1686,7 @@ function helpHTML(){
   <section class="hsec" id="help-flights" aria-labelledby="hh-flights"><h2 id="hh-flights"><span class="hnum">1</span>Add flights</h2>
    <p class="hsum">Plan one flight or a whole week. <b>Each flight has its own</b> place, time, flight type, altitude, drone, checklist, LAANC request and go / no-go status. Your pilot details are shared by all of them.</p>
    ${helpFig("flights","The Flights panel, opened from the flight bar",[
-    "<b>Flight bar.</b> At the top of every tab: the open flight, its time and its status. Tap it to open or close the Flights panel.",
+    "<b>Flight bar.</b> On the <b>Flights</b> tab: the open flight, its time and its status. The Flights panel below it is always open.",
     "<b>+ Add flight.</b> A new flight at the same place with the same drone. Change its name, time, type and altitude right here.",
     "<b>Duplicate this flight.</b> Pick a new date and time and tap <b>Make the copy</b>. Same place, drone, altitude and purpose; the checklist, authorization and status start fresh.",
     "<b>Remove this flight.</b> It moves to the Archive. Tap <b>Undo</b> within 10 seconds, or <b>Restore</b> it from the Archive later. Nothing is deleted unless you tap <b>Delete for good</b>.",
@@ -2569,6 +2585,7 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div><div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div></div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
+  {const pf=$("#pfStart");if(pf&&document.activeElement!==pf&&S.req.start)pf.value=S.req.start}
   {const nd=$("#neardyn");if(nd)nd.innerHTML=`<div class="reqhead"><h1>Near You</h1><p>Where you are, what is around you, nearby towers and the California TFR list. For reference: these never change your GO / HOLD / NO-GO status.</p></div><nav class="nearnav" aria-label="Near You sections"><a href="#nearyou:where" data-goto="near:where">Where you are standing</a> · <a href="#nearyou:around" data-goto="near:around">Around you</a> · <a href="#nearyou:towers" data-goto="near:towers">Nearby towers</a> · <a href="#nearyou:catfr" data-goto="near:catfr">California TFRs</a></nav>`+wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+stateTfrHTML()}
   {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
@@ -3237,7 +3254,7 @@ function ceilLegend(){
 function showTab(){
   const R=parseHash(location.hash),t=R.tab;
   $("#view-pre").hidden=!(t==="pre"||t==="pilot");$("#flightcol").hidden=t!=="pre";$("#pilotcol").hidden=t!=="pilot";
-  $("#view-near").hidden=t!=="near";$("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";$("#view-help").hidden=t!=="help";
+  $("#view-near").hidden=t!=="near";$("#view-fl").hidden=t!=="fl";$("#view-req").hidden=t!=="req";$("#view-res").hidden=t!=="res";$("#view-wx").hidden=t!=="wx";$("#view-help").hidden=t!=="help";
   {const hb=$("#helpbtn");if(hb)hb.setAttribute("aria-pressed",t==="help"?"true":"false");document.body.classList.toggle("tab-help",t==="help")}
   document.body.classList.toggle("tab-pilot",t==="pilot");
   document.querySelectorAll(".tabs [data-tab]").forEach(b=>{const on=b.dataset.tab===t;b.setAttribute("aria-current",on?"page":"false");b.setAttribute("aria-selected",on?"true":"false");b.tabIndex=on?0:-1});
@@ -3288,7 +3305,7 @@ document.addEventListener("click",e=>{const a=e.target.closest("[data-pre]");if(
   preGo(k,!reduce);if(reduce)preJumpEnd()});
 window.addEventListener("hashchange",showTab);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b){e.preventDefault();goTo(b.dataset.tab,null);return}
-  const g=e.target.closest("[data-goto]");if(g&&g.dataset.goto==="pilot:flight"){e.preventDefault();FL_OPEN=true;flRender();const i=$("#flStart");if(i){i.scrollIntoView({block:"center"});i.focus()}return}
+  const g=e.target.closest("[data-goto]");if(g&&g.dataset.goto==="pilot:flight"){e.preventDefault();goTo("fl",null);setTimeout(()=>{const i=$("#flStart");if(i){i.scrollIntoView({block:"center"});i.focus()}},0);return}
   if(g){e.preventDefault();const [tb,sc]=g.dataset.goto.split(":");if(sc&&S.pedit[sc]===false&&["pilot","aircraft","rid"].includes(sc))S.pedit[sc]=true,render();goTo(tb,sc||null);return}
   const pe=e.target.closest("[data-pedit]");if(pe){S.pedit[pe.dataset.pedit]=true;render();const f=document.querySelector("#psec-"+pe.dataset.pedit+" input,#psec-"+pe.dataset.pedit+" select");if(f)f.focus();return}
   const pd=e.target.closest("[data-pdone]");if(pd){S.pedit[pd.dataset.pdone]=false;render();return}});
@@ -4258,7 +4275,7 @@ function flHTML(){
    <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week ("+g.days.reduce((n,d)=>n+d.flights.length,0)+")"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
    ${flListHTML()}</div>`;
 }
-function flRender(){const el=$("#flightbar");if(!el)return;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML()}
+function flRender(){const el=$("#flightbar");if(!el)return;FL_OPEN=true;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML()}
 setInterval(()=>{if(!document.hidden)flRender()},60000);
 document.addEventListener("focusout",e=>{if(FL_STALE&&$("#flightbar").contains(e.target))setTimeout(()=>{if(FL_STALE&&!$("#flightbar").contains(document.activeElement))flRender()},0)});
 document.addEventListener("click",e=>{
@@ -4281,7 +4298,8 @@ document.addEventListener("input",e=>{const id=e.target.id;
   if(id==="flName"){const f=flActive();if(f){f.name=e.target.value.slice(0,80);f.updatedAt=new Date().toISOString();flSave();renderCard()}return}
   if(id==="flAlt"){S.req.alt=e.target.value;S.req.altSrc="user";S.req.altAsk=null;render();return}
   if(id==="flDupStart"&&FL_DUP){FL_DUP.start=e.target.value;return}});
-document.addEventListener("change",e=>{if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
+document.addEventListener("click",e=>{if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
+document.addEventListener("change",e=>{if(e.target.id==="pfStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
 // Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
 function flInit(){
   const had=flLoad();

@@ -314,7 +314,7 @@ function explainStatus(st){
 
 /* Tabs and hash routing (Pilot tab brief). "#pilot:laanc" = Pilot tab scrolled to a section.
    Old links keep working: "#laanc" opens the Pilot & LAANC tab at the LAANC request; "#flight" = "#preflight". */
-const TAB_HASH={pre:"preflight",pilot:"pilot",wx:"weather",near:"nearyou",req:"requirements",res:"resources",help:"help"};
+const TAB_HASH={pre:"preflight",pilot:"pilot",fl:"flights",wx:"weather",near:"nearyou",req:"requirements",res:"resources",help:"help"};
 const HELP_SECTIONS=["flights","location","area","profile","devices","reading"]; // "How to use SkyClear" (#help:flights)
 const PILOT_SECTIONS=["pilot","aircraft","rid","checklist","laanc","providers"];
 const NEAR_SECTIONS=["where","around","towers","catfr"]; // Near You tab (#nearyou:towers)

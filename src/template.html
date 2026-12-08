@@ -220,7 +220,7 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .fields small{display:block;font-size:12px;margin-top:3px;font-family:var(--body);text-transform:none;letter-spacing:0}
 .fields small.ok{color:var(--go)}.fields small.bad{color:var(--stop)}
 .reqhead{padding:22px 0 8px}.reqhead h1{margin:0;font-family:var(--display);font-size:34px;letter-spacing:.04em;text-transform:uppercase}.reqhead p{margin:4px 0 0;color:var(--muted);max-width:70ch}
-#view-req,#view-laanc,#view-res,#view-wx,#view-near{max-width:860px;padding-top:6px}
+#view-req,#view-laanc,#view-res,#view-wx,#view-near,#view-fl{max-width:860px;padding-top:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:6px 0 18px}
 .qk{display:block;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:12px 14px;color:var(--ink);text-decoration:none}
@@ -465,13 +465,32 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 @media(max-width:620px){.fedit{grid-template-columns:1fr 1fr;grid-auto-flow:row dense}.fedit>div:first-child{grid-column:1/-1}.fedit>div:nth-child(3){grid-column:1/-1}.fcount{display:none}
  .frow{flex-wrap:wrap}.fopen{grid-template-columns:1fr;flex-basis:100%}.fopen .fs{grid-column:1}.frow .fbdg{margin-left:4px}.facts{margin-left:auto}
  .frow.arch .ft{width:auto}}
+
+/* Phone tab bar (Ky, 2026-12-08): two rows of real buttons that stay at the top; the status chip and ? sit to the right. */
+.prewrap{padding-top:0}.pfwhen{display:flex;align-items:flex-end;gap:6px}.pfwhen input{width:210px}
+@media(max-width:620px){
+ .tabbar-in{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:6px;row-gap:0;padding:6px}
+ .tabbar .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;overflow:visible;grid-column:1;grid-row:1/3}
+ .tabbar .tabs button{justify-content:center;text-align:center;white-space:normal;line-height:1.1;min-height:46px;padding:6px 4px;font-size:13px;letter-spacing:.02em;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--ink)}
+ .tabbar .tabs button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#04202f}
+ .tabbar .schip{grid-column:2;grid-row:1;align-self:stretch;min-height:46px;display:flex;align-items:center;justify-content:center}
+ .tabbar .helpbtn{grid-column:2;grid-row:2;min-height:46px}
+ .pfwhen{flex:1 1 100%}.pfwhen input{flex:1;width:auto;min-width:0}
+}
 </style>
 </head>
 <body>
 <header>
   <div class="wrap">
     <div class="top"><div class="brand">Sky<span>Clear</span> <span style="color:var(--muted);font-weight:600;font-size:18px">Pre-Flight · SoCal</span></div><span class="badge" id="badge">Loading</span></div>
-    <div id="flightbar" class="flightbar"></div>
+  </div>
+</header>
+<div class="tabbar"><div class="wrap tabbar-in">
+  <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="fl" aria-current="false" aria-selected="false" tabindex="-1">Flights</button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="near" aria-current="false" aria-selected="false" tabindex="-1">Near You</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
+  <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
+  <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
+</div></div>
+<div class="wrap prewrap">
     <div class="locbar">
       <button class="pri" id="gps">Use my GPS</button>
       <div class="addrf"><label for="addr">Address or place</label><input id="addr" type="search" autocomplete="street-address" placeholder="Street address, city, or a place name" enterkeyhint="search"></div>
@@ -480,16 +499,11 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
       <div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div>
       <div><label for="lon">Longitude</label><input id="lon" inputmode="decimal"></div>
       <button id="go">Go</button>
+      <div class="pfwhen"><label for="pfStart">Flight date and time</label><input id="pfStart" type="datetime-local"><button type="button" id="pfNow">Now</button></div>
     </div>
     <div id="gpsmsg" role="status"></div>
     <div id="addrlist" hidden></div>
-  </div>
-</header>
-<div class="tabbar"><div class="wrap tabbar-in">
-  <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="near" aria-current="false" aria-selected="false" tabindex="-1">Near You</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
-  <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
-  <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
-</div></div>
+</div>
 <div class="wrap">
 <main id="view-pre">
   <div id="flightcol"><nav id="prenav" class="prenav" aria-label="Pre-flight sections"><div class="prenav-in"></div></nav><div id="banner"></div>
@@ -507,6 +521,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 </main>
 <div id="view-wx" hidden><div id="wxdyn"></div>
 </div>
+<div id="view-fl" hidden><div id="flightbar" class="flightbar"></div></div>
 <div id="view-near" hidden><div id="neardyn"></div></div>
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
