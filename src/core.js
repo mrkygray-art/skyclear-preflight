@@ -437,13 +437,13 @@ function parseFlightStore(raw){
 }
 function newFlight(o,now){
   const t=(now||new Date()).toISOString();
-  return {id:flightId(),createdAt:t,updatedAt:t,name:o.name||"",start:o.start||"",durH:o.durH!=null?String(o.durH):"1",durM:o.durM!=null?String(o.durM):"0",alt:o.alt!=null?String(o.alt):"",
+  return {id:flightId(),createdAt:t,updatedAt:t,name:o.name||"",start:o.start||"",durH:o.durH!=null?String(o.durH):"1",durM:o.durM!=null?String(o.durM):"0",alt:o.alt!=null?String(o.alt):"",altSrc:o.altSrc==="map"||o.altSrc==="user"?o.altSrc:"",
     ftype:o.ftype||"",purpose:o.purpose||"",purposeOther:o.purposeOther||"",near:o.near||"",loc:flightLoc(o.loc),acId:o.acId||"",model:o.model||"",manual:Object.assign({},o.manual||{}),
     laanc:o.laanc||"",laancAlt:o.laancAlt||"",laancFrom:o.laancFrom||"",laancTo:o.laancTo||"",check:null,archived:false,archivedAt:null,area:o.area?faParse(JSON.parse(JSON.stringify(o.area))):null};
 }
 // Copy to a new date/time: same place, drone, altitude, purpose and name; the checklist, authorization and last check start fresh.
 function duplicateFlight(f,start,now){
-  return newFlight({name:f.name,start,durH:f.durH,durM:f.durM,alt:f.alt,ftype:f.ftype,purpose:f.purpose,purposeOther:f.purposeOther,near:f.near,loc:f.loc,acId:f.acId,model:f.model,area:f.area?Object.assign({},f.area,{id:faId()}):null},now);
+  return newFlight({name:f.name,start,durH:f.durH,durM:f.durM,alt:f.alt,altSrc:f.altSrc,ftype:f.ftype,purpose:f.purpose,purposeOther:f.purposeOther,near:f.near,loc:f.loc,acId:f.acId,model:f.model,area:f.area?Object.assign({},f.area,{id:faId()}):null},now);
 }
 const ymd=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 function flightDay(f){if(/^\d{4}-\d{2}-\d{2}/.test(f.start||""))return f.start.slice(0,10);const d=new Date(f.createdAt);return isNaN(d)?"":ymd(d)}
@@ -983,6 +983,15 @@ function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s")
   if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
   return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
 }
+/* ---- Review fix 3: the map's altitude after a shape edit ----
+   cur = the requested altitude ("" = default), src = "map" | "user" | "", mapVal = the area's lowest ceiling (null = none usable),
+   declined = "from|to" the pilot already said Keep to. Returns {action:"none"|"set"|"ask", value}. */
+function altSyncDecision(cur,src,mapVal,declined){
+  if(mapVal==null||!(mapVal>0)||cur===""||cur==null||+cur===mapVal)return {action:"none"};
+  if(src==="map")return {action:"set",value:mapVal};
+  if(declined===(+cur)+"|"+mapVal)return {action:"none"};
+  return {action:"ask",from:+cur,value:mapVal};
+}
 /* ---- Review fix 1: requested altitude vs the LAANC grid ceiling ----
    ceil = {k, ft} (k as in ceilState: ok, saved, zero, nogrid, unk, checking). Returns
    {k:"none"|"ok"|"over"|"unk"|"nogrid", alt, ft, txt}. Unknown never passes: it is "unk" (amber), not "ok". */
@@ -997,4 +1006,4 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

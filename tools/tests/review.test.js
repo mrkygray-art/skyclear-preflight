@@ -85,4 +85,28 @@ t("cellCeil: live vs saved, lower wins; no data = unknown", () => {
   assert.equal(C.cellCeil(undefined, null).k, "unk");
 });
 
+// ---- Fix 3: altitude source and the map's value ----
+t("acceptance 3: typed altitude then a map edit -> ask (never overwrite silently)", () => {
+  const d = C.altSyncDecision("250", "user", 100, "");
+  assert.deepEqual(d, { action: "ask", from: 250, value: 100 });
+});
+t("altitude set from the map follows the map without asking", () => {
+  assert.deepEqual(C.altSyncDecision("200", "map", 100, ""), { action: "set", value: 100 });
+});
+t("nothing to do: same value, default altitude, no usable map value (0 or unknown)", () => {
+  assert.equal(C.altSyncDecision("100", "user", 100).action, "none");
+  assert.equal(C.altSyncDecision("", "", 100).action, "none");
+  assert.equal(C.altSyncDecision("250", "user", null).action, "none");
+  assert.equal(C.altSyncDecision("250", "map", 0).action, "none", "a 0 ft cell never becomes a requested altitude");
+});
+t("Keep is remembered for the same pair, asked again when the map value changes", () => {
+  assert.equal(C.altSyncDecision("250", "user", 100, "250|100").action, "none");
+  assert.equal(C.altSyncDecision("250", "user", 200, "250|100").action, "ask");
+});
+t("flights keep the altitude source (and only known values)", () => {
+  assert.equal(C.newFlight({ alt: "250", altSrc: "user" }).altSrc, "user");
+  assert.equal(C.newFlight({ alt: "250", altSrc: "bogus" }).altSrc, "");
+  assert.equal(C.duplicateFlight(C.newFlight({ alt: "100", altSrc: "map", loc: { lat: 34, lon: -118 } }), "2026-12-09T10:00").altSrc, "map");
+});
+
 console.log(n + " tests passed");

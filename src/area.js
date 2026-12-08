@@ -53,13 +53,23 @@ function faToolOn(t){if(FA_TOOL===t){faToolOff();faPanel();faDraw();return}FA_TO
   MAP.dragging.disable();MAP.doubleClickZoom.disable();MAP.getContainer().classList.add("fa-drawing");faPanel();faDraw()}
 function faToolOff(){FA_TOOL=null;FA_DRAFT=null;FA_PTRS.clear();if(MAP){MAP.dragging.enable();MAP.doubleClickZoom.enable();MAP.getContainer().classList.remove("fa-drawing")}}
 // Every change goes through here: remember the old area for Undo, stamp updatedAt, save (render -> flSync -> Store), redraw.
-function faSet(a,noUndo){if(!noUndo){FA_UNDO.push(S.area?JSON.stringify(S.area):"null");if(FA_UNDO.length>40)FA_UNDO.shift()}
-  if(a){a.updatedAt=new Date().toISOString()}S.area=a||null;FA_SEL=null;render();faDraw();faPanel()}
+let FA_EDITED=false;
+function faSet(a,noUndo){FA_EDITED=true;if(!noUndo){FA_UNDO.push(S.area?JSON.stringify(S.area):"null");if(FA_UNDO.length>40)FA_UNDO.shift()}
+  if(a){a.updatedAt=new Date().toISOString()}S.area=a||null;FA_SEL=null;render();faDraw();faPanel();faAltAfterEdit()}
+/* Review fix 3: after the pilot edits the shape, follow the map's value (the lowest ceiling over the area) if the altitude came from the map;
+   if the pilot typed it, ask first. Waits for the live FAA area check so it asks once, with the final value. */
+function faMapAlt(){const RC=reqCeil(ceilState(LAST.controlled));return RC.basis==="area"&&(RC.k==="ok")&&RC.ft>0?RC.ft:null}
+function faAltAfterEdit(){
+  if(!FA_EDITED||FA_LIVE.state==="loading")return;FA_EDITED=false;
+  const r=S.req,d=altSyncDecision(r.alt,r.altSrc,faMapAlt(),r.altDeclined);
+  if(d.action==="none"){if(r.altAsk){r.altAsk=null;render();faPanel()}return}
+  if(d.action==="set"){r.alt=String(d.value);r.altAsk=null}else r.altAsk={from:d.from,to:d.value};
+  render();faPanel()}
 function faUndo(){if(FA_DRAFT&&FA_DRAFT.tool==="polygon"&&FA_DRAFT.pts.length){FA_DRAFT.pts.pop();faDraw();faPanel();return}
   if(!FA_UNDO.length){FA_MSG="Nothing to undo.";faPanel();return}const prev=JSON.parse(FA_UNDO.pop());FA_MSG="";faSet(prev?faParse(prev):null,true)}
 function faClear(){if(FA_DRAFT){FA_DRAFT=null;faDraw()}if(!S.area){faPanel();return}faSet(null);FA_MSG="Area cleared. Undo brings it back."; faPanel()}
 // The open flight changed (another flight opened, or an import): forget Undo for the old one.
-function faReset(){faToolOff();FA_UNDO=[];FA_SEL=null;FA_MSG="";faDraw();faPanel()}
+function faReset(){faToolOff();FA_EDITED=false;S.req.altAsk=null;FA_UNDO=[];FA_SEL=null;FA_MSG="";faDraw();faPanel()}
 function faEditVerts(verts,keepType){const a=S.area;if(!a||a.type==="circle")return;const n=JSON.parse(JSON.stringify(a));n.verts=verts;if(!keepType)n.type="polygon";faSet(n)}
 const faIcon=(cls,html,sz)=>L.divIcon({className:"fa-h "+cls,html:html||"<i></i>",iconSize:[sz||44,sz||44],iconAnchor:[(sz||44)/2,(sz||44)/2]});
 function faDraw(){
@@ -115,7 +125,7 @@ function faPanelHTML(){
   const c=a&&a.type==="circle"?a.center:a?{lat:(faCenter(a)||[S.loc.lat])[0],lon:(faCenter(a)||[0,S.loc.lon])[1]}:{lat:S.loc.lat,lon:S.loc.lon};
   const corners=a&&a.type!=="circle"?a.verts.map(p=>p[0].toFixed(6)+", "+p[1].toFixed(6)).join("\n"):"";
   return `<div class="fa-tools" role="group" aria-label="Flight area shapes">${tools}${FA_TOOL==="polygon"?`<button type="button" id="fafinish" class="pri"${dr<3?" disabled":""}>Finish shape</button>`:""}<button type="button" id="faundo">Undo</button><button type="button" id="faclear"${a||FA_DRAFT?"":" disabled"}>Clear</button></div>
-   <p class="fa-hint" role="status">${hint}</p>${FA_MSG?`<p class="fa-msg" role="alert">${esc(FA_MSG)}</p>`:""}${v&&!v.ok?`<p class="fa-msg" role="alert">${esc(v.errors[0])}</p>`:""}${sel}
+   ${altAskHTML("fa")}<p class="fa-hint" role="status">${hint}</p>${FA_MSG?`<p class="fa-msg" role="alert">${esc(FA_MSG)}</p>`:""}${v&&!v.ok?`<p class="fa-msg" role="alert">${esc(v.errors[0])}</p>`:""}${sel}
    <details class="fa-type"><summary>Type coordinates instead</summary>
     <div class="fa-typegrid"><div><h4>Circle</h4><label>Center latitude<input id="faclat" inputmode="decimal" value="${c.lat.toFixed(6)}"></label><label>Center longitude<input id="faclon" inputmode="decimal" value="${c.lon.toFixed(6)}"></label>
      <label>Radius (ft)<input id="facr" type="number" min="10" step="10" value="${a&&a.type==="circle"?Math.round(a.radiusM/0.3048):500}"></label><button type="button" id="facapply">Use this circle</button></div>
@@ -205,9 +215,9 @@ function faSectionHTML(){
     ["Area",faFmtArea(m)+" · "+Math.round(m.sqft).toLocaleString()+" sq ft"],["Perimeter",faFmtLen(m.perimFt)]]:[];
   const rows=m&&m.ring?m.ring.map((p,i)=>`<tr><td>${i+1}</td><td>${p[0].toFixed(6)}</td><td>${p[1].toFixed(6)}</td></tr>`).join(""):"";
   const inside=v.ok&&faContains(a,S.loc.lat,S.loc.lon);
-  return `<section class="grp" id="sec-area"><h2>Flight area<small>advice only</small></h2><div class="pad">
+  return `<section class="grp" id="sec-area"><h2>Flight area<small>part of the GO / NO-GO call</small></h2><div class="pad">
    ${v.ok?"":`<p class="fa-msg" role="alert">${esc(v.errors[0])} It can't be used for a LAANC request until it's fixed.</p>`}
-   ${w.map(x=>`<p class="fa-warn">${esc(x)}</p>`).join("")}
+   ${altAskHTML("area")}${w.map(x=>`<p class="fa-warn">${esc(x)}</p>`).join("")}
    <dl class="fa-stats">${stats.map(([k,x])=>`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl>
    ${ck.list.length?`<ul class="fa-checks">${ck.list.map(c=>`<li class="${cls[c.k]}"><span class="fa-ck" aria-hidden="true">${ico[c.k]}</span><div><b>${esc(c.title)}</b> <span class="fa-tag">${lbl[c.k]}</span><br>${esc(c.txt)}</div></li>`).join("")}</ul>
    ${v.ok?(()=>{const RC=faReqCeil(ceilState(LAST.controlled));return `<p class="fa-lowest ${RC.k==="zero"?"bad":RC.k==="unk"||RC.k==="nogrid"?"warn":""}">${esc(areaCeilTxt(RC))}</p>`+faCellsHTML(RC)})():""}
@@ -227,7 +237,7 @@ function faExport(){const a=S.area;if(!a||!faValidate(a).ok)return;const ck=faCh
 // Fills the LAANC request. Sends nothing.
 function faUseInLaanc(){const a=S.area;if(!a||!faValidate(a).ok)return;const ck=faCheckNow();let note=[];
   if(!faContains(a,S.loc.lat,S.loc.lon)){const c=faCenter(a);setLoc(c[0],c[1],"manual","Flight area center",{});note.push("launch point moved to the area's center")}
-  if(ck.suggestFt!=null&&ck.suggestFt>0){S.req.alt=String(ck.suggestFt);note.push("altitude set to "+ck.suggestFt+" ft AGL")}
+  if(ck.suggestFt!=null&&ck.suggestFt>0){S.req.alt=String(ck.suggestFt);S.req.altSrc="map";S.req.altAsk=null;note.push("altitude set to "+ck.suggestFt+" ft AGL")}
   S.reqOpen=true;FA_MSG="";render();goTo("pilot","laanc");
   const g=$("#gpsmsg");if(g)g.textContent="Flight area added to the LAANC request"+(note.length?" ("+note.join(", ")+")":"")+". Nothing was sent.";
   setTimeout(()=>{const r=$("#rq-area");if(r)r.classList.add("flash")},50)}

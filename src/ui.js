@@ -38,7 +38,7 @@ const tfmt=d=>d?d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}):"n/a
 
 const S={
   loc:{lat:PRESETS[0].lat,lon:PRESETS[0].lon,acc:null,alt:null,src:"preset",label:PRESETS[0].name,presetElev:PRESETS[0].elev},
-  area:null,radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",purpose:"",purposeOther:"",near:""},ftype:"",pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
+  area:null,radius:5,wxSel:0,manual:{},pedit:{pilot:false,aircraft:false,rid:false},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",phone:"",email:"",reqOpen:null,req:{start:"",durH:"1",durM:"0",alt:"",altSrc:"",altAsk:null,purpose:"",purposeOther:"",near:""},ftype:"",pilot:"",cert:"",certDate:"",trnDate:"",model:"",acId:"",acMk:"",acMdl:"",acQ:"",acForm:null,reg:"",regExp:"",ridType:"",ridId:"",
   scanAt:new Date(),scanId:newId(),
   gps:{state:"idle",msg:""},
   wx:{mode:"loading",at:null,stations:[],metar:{},taf:{},err:""},
@@ -1276,7 +1276,7 @@ function laancReqHTML(D,controlled,CS){
     <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}"></div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
-    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${reqCeil(CS).ft>0?reqCeil(CS).ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(reqCeil(CS).ft>0?reqCeil(CS).ft:""))}">${altFieldNote(CS)}</div>
+    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${reqCeil(CS).ft>0?reqCeil(CS).ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(reqCeil(CS).ft>0?reqCeil(CS).ft:""))}">${altFieldNote(CS)}${altSrcHTML("req")}</div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
     ${S.req.purpose==="Other (type below)"?`<div><label for="reqPurposeOther">Purpose (your words)</label><input id="reqPurposeOther" value="${esc(S.req.purposeOther)}" autocomplete="off"></div>`:""}
     <div><label for="reqNear">Near (street or landmark, for the AirHub summary)</label><input id="reqNear" value="${esc(S.req.near)}" placeholder="${esc(ahAutoNear()||"e.g. W 142nd St, Hawthorne")}" autocomplete="off"></div>
@@ -1319,6 +1319,15 @@ function pilotExtra(controlled,CS){return controlled?{alt:altNow(CS)}:{}}
 function altBoxHTML(controlled,CS,cls){if(!controlled||authNow(CS).state==="ok")return "";const a=altNow(CS);
   if(a.k==="over"||a.k==="nogrid")return `<p class="altbox bad ${cls||""}" role="alert"><b>${a.k==="over"?"Above the LAANC ceiling":"No LAANC grid here"}</b>${esc(a.txt)}</p>`;
   if(a.k==="unk")return `<p class="altbox warn ${cls||""}" role="status"><b>Ceiling unknown</b>${esc(a.txt)}</p>`;return ""}
+/* Review fix 3: where the requested altitude came from. One value (S.req.alt) + its source (S.req.altSrc: "map" | "user" | "" = default,
+   the lowest ceiling). The map only ever writes TO the altitude (faAltAfterEdit), nothing writes back to the map, so there is no loop. */
+function altSrcHTML(where){const r=S.req,ask=r.altAsk;
+  const lbl=r.alt===""?"Default: the lowest ceiling":r.altSrc==="map"?"Set from map":"Set by you";
+  return `<small class="altsrc altsrc-${r.alt===""?"def":r.altSrc==="map"?"map":"user"}" id="${where}AltSrc">${lbl}</small>`+(ask?altAskHTML(where):"")}
+function altAskHTML(where){const a=S.req.altAsk;if(!a)return "";
+  return `<div class="altask" role="alertdialog" aria-label="Replace the altitude?" id="${where}AltAsk"><span>Replace your ${a.from} ft with the map's value (${a.to} ft)?</span><span class="altask-b"><button type="button" class="pri" data-altask="yes">Replace with ${a.to} ft</button><button type="button" data-altask="no">Keep ${a.from} ft</button></span></div>`}
+function altAskAnswer(yes){const a=S.req.altAsk;if(!a)return;if(yes){S.req.alt=String(a.to);S.req.altSrc="map";S.req.altDeclined=""}else S.req.altDeclined=a.from+"|"+a.to;S.req.altAsk=null;render();if(typeof faPanel==="function")faPanel()}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-altask]");if(b)altAskAnswer(b.dataset.altask==="yes")});
 function altFieldNote(CS){const a=altNow(CS);
   return a.k==="over"?`<small class="fnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
 function goTo(tab,section){const h=tabHash(tab,section);if(location.hash===h)showTab();else location.hash=h}
@@ -1939,7 +1948,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{if(e.target.matches("input[data-id]")){S.manual[e.target.dataset.id]=e.target.checked;render()}});
 const REQ_IN={reqDurH:"durH",reqDurM:"durM",reqAlt:"alt",reqPurposeOther:"purposeOther",reqNear:"near"},REQ_CHG={reqStart:"start",reqPurpose:"purpose"};
 document.addEventListener("input",e=>{const id=e.target.id;
-  if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;render();if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();return}
+  if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;if(id==="reqAlt"){S.req.altSrc="user";S.req.altAsk=null}render();if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();return}
   if(id==="reqPhone"||id==="reqEmail"){S[id==="reqPhone"?"phone":"email"]=e.target.value;saveProfile();render();return}
   if(id==="laancAlt"){S.laancAlt=e.target.value;render();return}});
 document.addEventListener("change",e=>{const id=e.target.id;
@@ -1986,10 +1995,10 @@ function flLoad(){const raw=Store.raw(FL_STORE),
 function flSave(){if(FL_RO)return;Store.putJSON(FL_STORE,FL)}
 function flById(id){return FL.flights.find(f=>f.id===id)||null}
 function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
-function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
+function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,altSrc:S.req.altSrc||"",purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
   loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo,area:S.area?JSON.parse(JSON.stringify(S.area)):null}}
 function flApply(f){
-  S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});
+  S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",altSrc:f.altSrc||"",altAsk:null,purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});
   if(f.ftype!=null)S.ftype=f.ftype;S.manual=Object.assign({},f.manual||{});S.laanc=f.laanc||"";S.laancAlt=f.laancAlt||"";S.laancFrom=f.laancFrom||"";S.laancTo=f.laancTo||"";S.reqOpen=null;
   const p=acById(f.acId);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}else{S.acId="";S.acMk=S.acMdl="";S.model=f.model||""}saveProfile();
   S.loc=Object.assign({acc:null,alt:null,presetElev:null},f.loc);$("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);S.wxSel=0;syncPreset();
@@ -2058,7 +2067,7 @@ function flHTML(){
    <div class="fedit"><div><label for="flName">Job or site name (optional)</label><input id="flName" value="${esc(f.name)}" placeholder="${esc((f.loc&&f.loc.label)||"e.g. Roof inspection, Elm St")}" autocomplete="off"></div>
     <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}"></div>
     <div><label for="flType">Flight type</label><select id="flType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
-    <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?reqCeil(ceilState(LAST.controlled)):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
+    <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?reqCeil(ceilState(LAST.controlled)):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}">${altSrcHTML("fl")}</div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
    <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-flrecheck="${esc(f.id)}"${S.wx.mode==="loading"?" disabled":""}>Re-check this flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
    <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week ("+g.days.reduce((n,d)=>n+d.flights.length,0)+")"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>
@@ -2085,7 +2094,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("input",e=>{const id=e.target.id;
   if(id==="flName"){const f=flActive();if(f){f.name=e.target.value.slice(0,80);f.updatedAt=new Date().toISOString();flSave();renderCard()}return}
-  if(id==="flAlt"){S.req.alt=e.target.value;render();return}
+  if(id==="flAlt"){S.req.alt=e.target.value;S.req.altSrc="user";S.req.altAsk=null;render();return}
   if(id==="flDupStart"&&FL_DUP){FL_DUP.start=e.target.value;return}});
 document.addEventListener("change",e=>{if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
 // Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
