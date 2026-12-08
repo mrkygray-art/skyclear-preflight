@@ -341,6 +341,8 @@ function pilotIssues(p,laanc,extra){
   // Review fix 1: the requested altitude vs the LAANC grid ceiling (only where LAANC applies, and only until an authorization covers it)
   const ac=extra&&extra.alt;
   if(laanc&&laanc.needed&&!laanc.authOk&&ac&&ALT_ISSUE[ac.k])out.push({id:"alt",section:"laanc",msg:ALT_ISSUE[ac.k](ac)});
+  // Review fix 4: a planned start in the past (any airspace)
+  const sc=extra&&extra.start;if(sc&&sc.k==="past")out.push({id:"start",section:laanc&&laanc.needed?"laanc":"flight",msg:"The planned start is in the past."});
   return out;
 }
 
@@ -983,6 +985,23 @@ function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s")
   if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
   return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
 }
+/* ---- Review fix 4: planned start ----
+   The default start is the next quarter hour in the device's local time (always in the future). A start more than a minute
+   in the past is an error everywhere it can be typed (LAANC request, Flights panel) and in the to-do list. */
+function nextQuarter(now){const d=new Date((now||new Date()).getTime());d.setSeconds(0,0);d.setMinutes(Math.floor(d.getMinutes()/15)*15+15);return d}
+function startCheck(start,now){now=now||new Date();
+  if(!(start instanceof Date)||isNaN(start))return {k:"none",txt:""};
+  const min=Math.round((now.getTime()-start.getTime())/60000);
+  if(start.getTime()<now.getTime()-60000)return {k:"past",min,txt:"This start time is in the past ("+(min<90?min+" min":min<2880?Math.round(min/60)+" h":Math.round(min/1440)+" days")+" ago). Pick a time from now on."};
+  if(start.getTime()>now.getTime()+90*86400000)return {k:"far",txt:"LAANC requests can be made up to 90 days ahead."};
+  return {k:"ok",txt:""};
+}
+// "PST (America/Los_Angeles)": the device time zone the planned start is read in.
+function tzLabel(d){d=d||new Date();let ab="",zone="";
+  try{ab=(new Intl.DateTimeFormat("en-US",{timeZoneName:"short"}).formatToParts(d).find(p=>p.type==="timeZoneName")||{}).value||""}catch(e){}
+  try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
+  if(!ab){const o=-d.getTimezoneOffset(),h=Math.floor(Math.abs(o)/60),m=Math.abs(o)%60;ab="UTC"+(o<0?"-":"+")+String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")}
+  return ab+(zone&&zone!==ab?" ("+zone+")":"")}
 /* ---- Review fix 3: the map's altitude after a shape edit ----
    cur = the requested altitude ("" = default), src = "map" | "user" | "", mapVal = the area's lowest ceiling (null = none usable),
    declined = "from|to" the pilot already said Keep to. Returns {action:"none"|"set"|"ask", value}. */
@@ -1006,4 +1025,4 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

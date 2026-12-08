@@ -109,4 +109,34 @@ t("flights keep the altitude source (and only known values)", () => {
   assert.equal(C.duplicateFlight(C.newFlight({ alt: "100", altSrc: "map", loc: { lat: 34, lon: -118 } }), "2026-12-09T10:00").altSrc, "map");
 });
 
+// ---- Fix 4: planned start ----
+t("acceptance 4: the default start is the next quarter hour, always in the future", () => {
+  const cases = [["2026-12-08T10:00:00", "10:15"], ["2026-12-08T10:00:01", "10:15"], ["2026-12-08T10:14:59", "10:15"], ["2026-12-08T10:15:00", "10:30"], ["2026-12-08T10:52:10", "11:00"], ["2026-12-08T23:50:00", "00:00"]];
+  for (const [now, want] of cases) {
+    const n = new Date(now), d = C.nextQuarter(n);
+    assert.ok(d > n, now + " -> future");
+    assert.equal(String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"), want, now);
+    assert.equal(d.getSeconds(), 0);
+    assert.equal(C.startCheck(d, n).k, "ok");
+  }
+});
+t("acceptance 4: a start in the past is a validation error (field + to-do list)", () => {
+  const now = new Date("2026-12-08T10:00:00");
+  const c = C.startCheck(new Date("2026-12-08T09:30:00"), now);
+  assert.equal(c.k, "past"); assert.match(c.txt, /in the past \(30 min ago\)/);
+  const iss = C.pilotIssues(profile, { needed: false, done: true }, { start: c });
+  assert.ok(iss.some(i => i.id === "start" && i.section === "flight"), "listed outside LAANC airspace too");
+  assert.ok(C.pilotIssues(profile, { needed: true, done: false }, { start: c }).some(i => i.id === "start" && i.section === "laanc"));
+  // validateRequest agrees
+  const v = C.validateRequest({ start: new Date("2026-12-08T09:30:00"), durMin: 60, alt: 100, purpose: "x", ftype: "commercial", phone: "3105551212" }, { now, ceil: { k: "ok", ft: 200 } });
+  assert.ok(v.errors.some(e => /in the past/.test(e)));
+});
+t("within a minute is not 'past'; over 90 days is flagged; no start = nothing", () => {
+  const now = new Date("2026-12-08T10:00:00");
+  assert.equal(C.startCheck(new Date("2026-12-08T09:59:30"), now).k, "ok");
+  assert.equal(C.startCheck(new Date("2027-04-01T10:00:00"), now).k, "far");
+  assert.equal(C.startCheck(null, now).k, "none");
+});
+t("time zone label names the zone", () => { assert.match(C.tzLabel(new Date("2026-12-08T10:00:00")), /^[A-Z][A-Za-z0-9+:\-]+/); });
+
 console.log(n + " tests passed");

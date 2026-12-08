@@ -1126,7 +1126,8 @@ document.addEventListener("click",e=>{const a=e.target.closest("[data-pre]");if(
   preGo(k,!reduce);if(reduce)preJumpEnd()});
 window.addEventListener("hashchange",showTab);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b){e.preventDefault();goTo(b.dataset.tab,null);return}
-  const g=e.target.closest("[data-goto]");if(g){e.preventDefault();const [tb,sc]=g.dataset.goto.split(":");if(sc&&S.pedit[sc]===false&&["pilot","aircraft","rid"].includes(sc))S.pedit[sc]=true,render();goTo(tb,sc||null);return}
+  const g=e.target.closest("[data-goto]");if(g&&g.dataset.goto==="pilot:flight"){e.preventDefault();FL_OPEN=true;flRender();const i=$("#flStart");if(i){i.scrollIntoView({block:"center"});i.focus()}return}
+  if(g){e.preventDefault();const [tb,sc]=g.dataset.goto.split(":");if(sc&&S.pedit[sc]===false&&["pilot","aircraft","rid"].includes(sc))S.pedit[sc]=true,render();goTo(tb,sc||null);return}
   const pe=e.target.closest("[data-pedit]");if(pe){S.pedit[pe.dataset.pedit]=true;render();const f=document.querySelector("#psec-"+pe.dataset.pedit+" input,#psec-"+pe.dataset.pedit+" select");if(f)f.focus();return}
   const pd=e.target.closest("[data-pdone]");if(pd){S.pedit[pd.dataset.pdone]=false;render();return}});
 // Keyboard: arrow keys move between tabs (WAI-ARIA tabs pattern)
@@ -1189,7 +1190,7 @@ function fileLaancHTML(zero){
 const PURPOSES=["Site survey","Roof inspection","Real estate photos","Construction progress","Security system review","Training or practice","Testing and training","Recreational flying","Other (type below)"];
 const dtLocal=d=>d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes());
 const parseDT=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d};
-function defaultStart(){const d=new Date(Date.now()+60000);d.setSeconds(0,0);d.setMinutes(Math.ceil(d.getMinutes()/5)*5);return d}
+function defaultStart(){return nextQuarter(new Date())} // review fix 4: the next quarter hour, local time
 function reqPlan(CS){
   const r=S.req,start=parseDT(r.start)||defaultStart(),durMin=(+r.durH||0)*60+(+r.durM||0);
   const RC=CS?reqCeil(CS):null,alt=r.alt!==""?+r.alt:(RC&&RC.ft>0?RC.ft:NaN);
@@ -1274,7 +1275,7 @@ function laancReqHTML(D,controlled,CS){
    <div class="rq-cols"><div><h3 class="rq-h">Filled in for you</h3><table class="tb kv rq-auto"><tbody>${autos}</tbody></table></div>
    <div><h3 class="rq-h">Your flight</h3><div class="fields rq-fields">
     <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
-    <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}"></div>
+    <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}">${startNoteHTML("req")}</div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
     <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${reqCeil(CS).ft>0?reqCeil(CS).ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(reqCeil(CS).ft>0?reqCeil(CS).ft:""))}">${altFieldNote(CS)}${altSrcHTML("req")}</div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
@@ -1314,7 +1315,11 @@ function laancNeedState(controlled,CS){
 // Review fix 1: the ceiling the LAANC request is checked against, and the requested altitude vs that ceiling.
 function reqCeil(CS){return faReqCeil(CS)} // review fix 2: lowest over the drawn area, else the launch point
 function altNow(CS){return altCeilState(reqPlan(CS).alt,reqCeil(CS))}
-function pilotExtra(controlled,CS){return controlled?{alt:altNow(CS)}:{}}
+function pilotExtra(controlled,CS){const st=startNow();return controlled?{alt:altNow(CS),start:st}:{start:st}}
+// Review fix 4: the planned start (only an entered one can be in the past; the default is always the next quarter hour)
+function startNow(){return S.req.start?startCheck(parseDT(S.req.start),new Date()):{k:"none",txt:""}}
+function startNoteHTML(where){const c=startNow();
+  return `<small class="tzlbl" id="${where}StartTz">Time zone: ${esc(tzLabel(parseDT(S.req.start)||new Date()))}</small>`+(c.k==="past"?`<small class="fldnote bad" id="${where}StartNote" role="alert">${esc(c.txt)}</small>`:c.k==="far"?`<small class="fldnote warn" id="${where}StartNote">${esc(c.txt)}</small>`:"")}
 // Red (over the ceiling, no grid) or amber (ceiling unknown) box; nothing once an authorization covers the flight.
 function altBoxHTML(controlled,CS,cls){if(!controlled||authNow(CS).state==="ok")return "";const a=altNow(CS);
   if(a.k==="over"||a.k==="nogrid")return `<p class="altbox bad ${cls||""}" role="alert"><b>${a.k==="over"?"Above the LAANC ceiling":"No LAANC grid here"}</b>${esc(a.txt)}</p>`;
@@ -1329,7 +1334,7 @@ function altAskHTML(where){const a=S.req.altAsk;if(!a)return "";
 function altAskAnswer(yes){const a=S.req.altAsk;if(!a)return;if(yes){S.req.alt=String(a.to);S.req.altSrc="map";S.req.altDeclined=""}else S.req.altDeclined=a.from+"|"+a.to;S.req.altAsk=null;render();if(typeof faPanel==="function")faPanel()}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-altask]");if(b)altAskAnswer(b.dataset.altask==="yes")});
 function altFieldNote(CS){const a=altNow(CS);
-  return a.k==="over"?`<small class="fnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
+  return a.k==="over"?`<small class="fldnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fldnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fldnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fldnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
 function goTo(tab,section){const h=tabHash(tab,section);if(location.hash===h)showTab();else location.hash=h}
 function checklistHTML(){
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
@@ -2065,7 +2070,7 @@ function flHTML(){
   const dup=FL_DUP?`<div class="fdup"><label for="flDupStart">Copy “${esc(flName(flById(FL_DUP.id)||{}))}” to</label><input id="flDupStart" type="datetime-local" value="${esc(FL_DUP.start)}"><button type="button" id="fldupok" class="pri">Make the copy</button><button type="button" id="fldupx">Cancel</button><small>Same place, drone, altitude and purpose. Checklist, authorization and status start fresh.</small></div>`:"";
   return bar+warn+pastNote+toast+`<div class="fpanel" id="fpanel">
    <div class="fedit"><div><label for="flName">Job or site name (optional)</label><input id="flName" value="${esc(f.name)}" placeholder="${esc((f.loc&&f.loc.label)||"e.g. Roof inspection, Elm St")}" autocomplete="off"></div>
-    <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}"></div>
+    <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}">${startNoteHTML("fl")}</div>
     <div><label for="flType">Flight type</label><select id="flType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?reqCeil(ceilState(LAST.controlled)):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}">${altSrcHTML("fl")}</div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>

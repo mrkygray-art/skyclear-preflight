@@ -295,8 +295,9 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .fa-lowest{font-weight:600;margin:8px 0 0}.fa-lowest.bad,.rq-auto b.bad,.rq-auto span.bad{color:var(--stop)}.fa-lowest.warn{color:var(--warn)}
 .altsrc{display:block;margin-top:3px;font-size:12px;color:var(--muted)}.altsrc-map{color:var(--accent)}.altsrc-user{color:var(--ink,#e8f0f7)}
 .altask{margin:6px 0 4px;padding:8px 10px;border:1px solid var(--warn);border-radius:6px;background:rgba(245,184,61,.1);color:var(--warn);font-size:13.5px;display:grid;gap:6px}.altask-b{display:flex;flex-wrap:wrap;gap:6px}.altask button{min-height:40px}
+.tzlbl{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
 .altbox{margin:0 0 12px;padding:10px 12px;border-radius:6px;font-size:14px;line-height:1.45}.altbox b{display:block;font-size:15px;margin-bottom:2px}.altbox.bad{border:2px solid var(--stop);background:rgba(255,97,97,.12);color:#ffd2d2}.altbox.bad b{color:var(--stop)}.altbox.warn{border:1px solid var(--warn);background:rgba(245,184,61,.08);color:var(--warn)}
-.fnote{display:block;margin-top:3px;font-size:12.5px;font-weight:600}.fnote.bad{color:var(--stop)}.fnote.warn{color:var(--warn)}.fnote.ok{color:var(--muted);font-weight:400}
+.fldnote{display:block;margin-top:3px;font-size:12.5px;font-weight:600}.fldnote.bad{color:var(--stop)}.fldnote.warn{color:var(--warn)}.fldnote.ok{color:var(--muted);font-weight:400}
 .altwarn{margin:-8px 0 16px;padding:8px 14px;background:#2c2410;border:1px solid var(--warn);border-radius:6px;color:var(--warn);font-size:13px}
 [hidden]{display:none!important}
 /* Pre-flight section links: one scrolling row pinned under the tab bar; short labels on phones; edge fades show there is more */
@@ -864,6 +865,8 @@ function pilotIssues(p,laanc,extra){
   // Review fix 1: the requested altitude vs the LAANC grid ceiling (only where LAANC applies, and only until an authorization covers it)
   const ac=extra&&extra.alt;
   if(laanc&&laanc.needed&&!laanc.authOk&&ac&&ALT_ISSUE[ac.k])out.push({id:"alt",section:"laanc",msg:ALT_ISSUE[ac.k](ac)});
+  // Review fix 4: a planned start in the past (any airspace)
+  const sc=extra&&extra.start;if(sc&&sc.k==="past")out.push({id:"start",section:laanc&&laanc.needed?"laanc":"flight",msg:"The planned start is in the past."});
   return out;
 }
 
@@ -1506,6 +1509,23 @@ function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s")
   if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
   return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
 }
+/* ---- Review fix 4: planned start ----
+   The default start is the next quarter hour in the device's local time (always in the future). A start more than a minute
+   in the past is an error everywhere it can be typed (LAANC request, Flights panel) and in the to-do list. */
+function nextQuarter(now){const d=new Date((now||new Date()).getTime());d.setSeconds(0,0);d.setMinutes(Math.floor(d.getMinutes()/15)*15+15);return d}
+function startCheck(start,now){now=now||new Date();
+  if(!(start instanceof Date)||isNaN(start))return {k:"none",txt:""};
+  const min=Math.round((now.getTime()-start.getTime())/60000);
+  if(start.getTime()<now.getTime()-60000)return {k:"past",min,txt:"This start time is in the past ("+(min<90?min+" min":min<2880?Math.round(min/60)+" h":Math.round(min/1440)+" days")+" ago). Pick a time from now on."};
+  if(start.getTime()>now.getTime()+90*86400000)return {k:"far",txt:"LAANC requests can be made up to 90 days ahead."};
+  return {k:"ok",txt:""};
+}
+// "PST (America/Los_Angeles)": the device time zone the planned start is read in.
+function tzLabel(d){d=d||new Date();let ab="",zone="";
+  try{ab=(new Intl.DateTimeFormat("en-US",{timeZoneName:"short"}).formatToParts(d).find(p=>p.type==="timeZoneName")||{}).value||""}catch(e){}
+  try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}
+  if(!ab){const o=-d.getTimezoneOffset(),h=Math.floor(Math.abs(o)/60),m=Math.abs(o)%60;ab="UTC"+(o<0?"-":"+")+String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")}
+  return ab+(zone&&zone!==ab?" ("+zone+")":"")}
 /* ---- Review fix 3: the map's altitude after a shape edit ----
    cur = the requested altitude ("" = default), src = "map" | "user" | "", mapVal = the area's lowest ceiling (null = none usable),
    declined = "from|to" the pilot already said Keep to. Returns {action:"none"|"set"|"ask", value}. */
@@ -1529,7 +1549,7 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
 
 </script>
 <script>
@@ -3085,7 +3105,8 @@ document.addEventListener("click",e=>{const a=e.target.closest("[data-pre]");if(
   preGo(k,!reduce);if(reduce)preJumpEnd()});
 window.addEventListener("hashchange",showTab);
 document.addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(b){e.preventDefault();goTo(b.dataset.tab,null);return}
-  const g=e.target.closest("[data-goto]");if(g){e.preventDefault();const [tb,sc]=g.dataset.goto.split(":");if(sc&&S.pedit[sc]===false&&["pilot","aircraft","rid"].includes(sc))S.pedit[sc]=true,render();goTo(tb,sc||null);return}
+  const g=e.target.closest("[data-goto]");if(g&&g.dataset.goto==="pilot:flight"){e.preventDefault();FL_OPEN=true;flRender();const i=$("#flStart");if(i){i.scrollIntoView({block:"center"});i.focus()}return}
+  if(g){e.preventDefault();const [tb,sc]=g.dataset.goto.split(":");if(sc&&S.pedit[sc]===false&&["pilot","aircraft","rid"].includes(sc))S.pedit[sc]=true,render();goTo(tb,sc||null);return}
   const pe=e.target.closest("[data-pedit]");if(pe){S.pedit[pe.dataset.pedit]=true;render();const f=document.querySelector("#psec-"+pe.dataset.pedit+" input,#psec-"+pe.dataset.pedit+" select");if(f)f.focus();return}
   const pd=e.target.closest("[data-pdone]");if(pd){S.pedit[pd.dataset.pdone]=false;render();return}});
 // Keyboard: arrow keys move between tabs (WAI-ARIA tabs pattern)
@@ -3148,7 +3169,7 @@ function fileLaancHTML(zero){
 const PURPOSES=["Site survey","Roof inspection","Real estate photos","Construction progress","Security system review","Training or practice","Testing and training","Recreational flying","Other (type below)"];
 const dtLocal=d=>d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes());
 const parseDT=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d};
-function defaultStart(){const d=new Date(Date.now()+60000);d.setSeconds(0,0);d.setMinutes(Math.ceil(d.getMinutes()/5)*5);return d}
+function defaultStart(){return nextQuarter(new Date())} // review fix 4: the next quarter hour, local time
 function reqPlan(CS){
   const r=S.req,start=parseDT(r.start)||defaultStart(),durMin=(+r.durH||0)*60+(+r.durM||0);
   const RC=CS?reqCeil(CS):null,alt=r.alt!==""?+r.alt:(RC&&RC.ft>0?RC.ft:NaN);
@@ -3233,7 +3254,7 @@ function laancReqHTML(D,controlled,CS){
    <div class="rq-cols"><div><h3 class="rq-h">Filled in for you</h3><table class="tb kv rq-auto"><tbody>${autos}</tbody></table></div>
    <div><h3 class="rq-h">Your flight</h3><div class="fields rq-fields">
     <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
-    <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}"></div>
+    <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}">${startNoteHTML("req")}</div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
     <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${reqCeil(CS).ft>0?reqCeil(CS).ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(reqCeil(CS).ft>0?reqCeil(CS).ft:""))}">${altFieldNote(CS)}${altSrcHTML("req")}</div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
@@ -3273,7 +3294,11 @@ function laancNeedState(controlled,CS){
 // Review fix 1: the ceiling the LAANC request is checked against, and the requested altitude vs that ceiling.
 function reqCeil(CS){return faReqCeil(CS)} // review fix 2: lowest over the drawn area, else the launch point
 function altNow(CS){return altCeilState(reqPlan(CS).alt,reqCeil(CS))}
-function pilotExtra(controlled,CS){return controlled?{alt:altNow(CS)}:{}}
+function pilotExtra(controlled,CS){const st=startNow();return controlled?{alt:altNow(CS),start:st}:{start:st}}
+// Review fix 4: the planned start (only an entered one can be in the past; the default is always the next quarter hour)
+function startNow(){return S.req.start?startCheck(parseDT(S.req.start),new Date()):{k:"none",txt:""}}
+function startNoteHTML(where){const c=startNow();
+  return `<small class="tzlbl" id="${where}StartTz">Time zone: ${esc(tzLabel(parseDT(S.req.start)||new Date()))}</small>`+(c.k==="past"?`<small class="fldnote bad" id="${where}StartNote" role="alert">${esc(c.txt)}</small>`:c.k==="far"?`<small class="fldnote warn" id="${where}StartNote">${esc(c.txt)}</small>`:"")}
 // Red (over the ceiling, no grid) or amber (ceiling unknown) box; nothing once an authorization covers the flight.
 function altBoxHTML(controlled,CS,cls){if(!controlled||authNow(CS).state==="ok")return "";const a=altNow(CS);
   if(a.k==="over"||a.k==="nogrid")return `<p class="altbox bad ${cls||""}" role="alert"><b>${a.k==="over"?"Above the LAANC ceiling":"No LAANC grid here"}</b>${esc(a.txt)}</p>`;
@@ -3288,7 +3313,7 @@ function altAskHTML(where){const a=S.req.altAsk;if(!a)return "";
 function altAskAnswer(yes){const a=S.req.altAsk;if(!a)return;if(yes){S.req.alt=String(a.to);S.req.altSrc="map";S.req.altDeclined=""}else S.req.altDeclined=a.from+"|"+a.to;S.req.altAsk=null;render();if(typeof faPanel==="function")faPanel()}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-altask]");if(b)altAskAnswer(b.dataset.altask==="yes")});
 function altFieldNote(CS){const a=altNow(CS);
-  return a.k==="over"?`<small class="fnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
+  return a.k==="over"?`<small class="fldnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fldnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fldnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fldnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
 function goTo(tab,section){const h=tabHash(tab,section);if(location.hash===h)showTab();else location.hash=h}
 function checklistHTML(){
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
@@ -4024,7 +4049,7 @@ function flHTML(){
   const dup=FL_DUP?`<div class="fdup"><label for="flDupStart">Copy “${esc(flName(flById(FL_DUP.id)||{}))}” to</label><input id="flDupStart" type="datetime-local" value="${esc(FL_DUP.start)}"><button type="button" id="fldupok" class="pri">Make the copy</button><button type="button" id="fldupx">Cancel</button><small>Same place, drone, altitude and purpose. Checklist, authorization and status start fresh.</small></div>`:"";
   return bar+warn+pastNote+toast+`<div class="fpanel" id="fpanel">
    <div class="fedit"><div><label for="flName">Job or site name (optional)</label><input id="flName" value="${esc(f.name)}" placeholder="${esc((f.loc&&f.loc.label)||"e.g. Roof inspection, Elm St")}" autocomplete="off"></div>
-    <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}"></div>
+    <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}">${startNoteHTML("fl")}</div>
     <div><label for="flType">Flight type</label><select id="flType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?reqCeil(ceilState(LAST.controlled)):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}">${altSrcHTML("fl")}</div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
