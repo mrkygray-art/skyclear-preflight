@@ -237,6 +237,7 @@ const CAUTION_TXT={
   tfr:x=>"a temporary flight restriction is nearby ("+x.value+")",
   apt:()=>"an airport is within 3 miles, so watch for low aircraft",
   ceil:()=>"the altitude limit here isn't confirmed",
+  alt:x=>"your requested altitude is above the LAANC ceiling ("+x.value+")",
   wxage:()=>"the weather report is getting old",
   saved:()=>"the saved FAA ceiling data is more than 30 days old"
 };
@@ -328,7 +329,7 @@ function parseHash(h){
 function tabHash(tab,section){return "#"+(TAB_HASH[tab]||"preflight")+(section?":"+section:"")}
 /* What the Pilot tab still needs. p = profile fields; laanc = {needed, done} (needed: LAANC applies here; done: request
    complete or a covering authorization is entered). Returns [{id, section, msg}] in plain words. */
-function pilotIssues(p,laanc){
+function pilotIssues(p,laanc,extra){
   const out=[];
   if(!String(p.pilot||"").trim())out.push({id:"pilot",section:"pilot",msg:"Your name is missing."});
   if(!String(p.cert||"").trim())out.push({id:"cert",section:"pilot",msg:"Your pilot certificate number is missing."});
@@ -336,6 +337,9 @@ function pilotIssues(p,laanc){
   if(!String(p.reg||"").trim())out.push({id:"reg",section:"aircraft",msg:"The aircraft registration number is missing."});
   if(!p.ridType||(p.ridType!=="fria"&&!String(p.ridId||"").trim()))out.push({id:"rid",section:"rid",msg:"Remote ID is missing."});
   if(laanc&&laanc.needed&&!laanc.done)out.push({id:"laanc",section:"laanc",msg:"Your LAANC request isn't finished."});
+  // Review fix 1: the requested altitude vs the LAANC grid ceiling (only where LAANC applies, and only until an authorization covers it)
+  const ac=extra&&extra.alt;
+  if(laanc&&laanc.needed&&!laanc.authOk&&ac&&ALT_ISSUE[ac.k])out.push({id:"alt",section:"laanc",msg:ALT_ISSUE[ac.k](ac)});
   return out;
 }
 
@@ -942,4 +946,19 @@ function faParse(a){if(!a||typeof a!=="object"||a.version!==FA_VERSION||!FA_TYPE
   if(!Array.isArray(a.verts)||a.verts.some(p=>!Array.isArray(p)||!Number.isFinite(p[0])||!Number.isFinite(p[1])))return null;
   return Object.assign(base,{verts:a.verts.map(p=>[+p[0],+p[1]])})}
 function faNew(type,geo,now){const t=(now||new Date()).toISOString();return faParse(Object.assign({version:FA_VERSION,id:faId(),type,createdAt:t,updatedAt:t},geo))}
-if(typeof module!=="undefined")module.exports={FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+
+/* ---- Review fix 1: requested altitude vs the LAANC grid ceiling ----
+   ceil = {k, ft} (k as in ceilState: ok, saved, zero, nogrid, unk, checking). Returns
+   {k:"none"|"ok"|"over"|"unk"|"nogrid", alt, ft, txt}. Unknown never passes: it is "unk" (amber), not "ok". */
+function altCeilState(alt,ceil){
+  alt=Number(alt);const c=ceil||{};
+  if(!(alt>0))return {k:"none",txt:""};
+  if(c.ft==null||!Number.isFinite(c.ft)){
+    if(c.k==="nogrid")return {k:"nogrid",alt,ft:null,txt:"No LAANC grid here: LAANC can't auto-approve any altitude at this spot. Use an FAA DroneZone authorization."};
+    return {k:"unk",alt,ft:null,txt:"Ceiling unknown. SkyClear couldn't confirm the facility map ceiling, so it can't tell whether "+alt+" ft can be auto-approved. Check the FAA UAS Facility Map or your LAANC app."};
+  }
+  if(alt>c.ft)return {k:"over",alt,ft:c.ft,txt:"Requested "+alt+" ft exceeds the facility map ceiling of "+c.ft+" ft. LAANC will likely not auto-approve."};
+  return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
+}
+const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
+if(typeof module!=="undefined")module.exports={altCeilState,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

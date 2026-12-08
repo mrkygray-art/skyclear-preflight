@@ -356,6 +356,9 @@ function buildChecks(D){
   else if(CS.k==="saved")add("Altitude","ceil","Maximum legal altitude","caution",cap+" ft AGL"+(ge.ft!=null?" = "+(ge.ft+cap)+" ft MSL":"")+" ("+ceilSrcTxt(CS).toLowerCase()+")",ceilNotes(CS).join(" ")+(CS.sv&&CS.sv.k==="ok"?" Saved square: "+facTxt(CS.sv.fac)+".":""),ceilSrcTxt(CS));
   else if(CS.k==="zero")add("Altitude","ceil","Maximum legal altitude",haveAuth?"caution":"fail","0 ft AGL · no automatic LAANC",(haveAuth?"The LAANC grid is 0 ft here. Fly only as your FAA authorization allows.":"No automatic LAANC here: further coordination or waiver needed.")+(gridCellsTxt()?" Grid: "+gridCellsTxt():"")+" "+ceilNotes(CS).join(" "),ceilSrcTxt(CS)||"FAA UAS Facility Map");
   else add("Altitude","ceil","Maximum legal altitude","pass",cap+" ft AGL"+(ge.ft!=null?" = "+(ge.ft+cap)+" ft MSL":""),gridUse!==S.faa.grid?"Limited by the lowest LAANC grid cell inside your GPS accuracy circle ("+(S.faa.grid==null?"no grid value":S.faa.grid+" ft")+" at the exact point). Drop and confirm a pin to use the exact cell.":gridUse!=null&&gridUse<400?"Limited by the LAANC grid: "+gridCellsTxt():(S.faa.cells&&S.faa.cells.length?"LAANC grid: "+gridCellsTxt():"No UAS Facility Map grid here; outside controlled airspace the standard limit applies.")+" 400 ft AGL is the Part 107 limit (or within 400 ft of a structure).",(gridUse!=null?ceilSrcTxt(CS)+" · 14 CFR 107.51":"14 CFR 107.51")+(CS.mm?" · "+ceilNotes(CS).join(" "):""));
+  // Review fix 1: requested altitude vs the ceiling (a caution until an authorization covers it; unknown/no grid is the ceiling row's job)
+  if(controlled){const a=altNow(CS);if(a.k==="over")add("Altitude","alt","Requested altitude",haveAuth?"pass":"caution",a.alt+" ft AGL · ceiling "+a.ft+" ft",haveAuth?"Your LAANC authorization covers this altitude.":a.txt+" Lower the altitude, or plan for a Further Coordination request (Part 107 only, not instant).","LAANC request · FAA UAS Facility Map");
+    else if(a.k==="ok")add("Altitude","alt","Requested altitude","pass",a.alt+" ft AGL · ceiling "+a.ft+" ft",a.txt,"LAANC request · FAA UAS Facility Map")}
   // weather
   const W=currentWx(D);
   if(W&&W.m){
@@ -1264,7 +1267,7 @@ function laancReqHTML(D,controlled,CS){
     <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}"></div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
-    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${CS.ft>0?CS.ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(CS.ft>0?CS.ft:""))}"></div>
+    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${CS.ft>0?CS.ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(CS.ft>0?CS.ft:""))}">${altFieldNote(CS)}</div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
     ${S.req.purpose==="Other (type below)"?`<div><label for="reqPurposeOther">Purpose (your words)</label><input id="reqPurposeOther" value="${esc(S.req.purposeOther)}" autocomplete="off"></div>`:""}
     <div><label for="reqNear">Near (street or landmark, for the AirHub summary)</label><input id="reqNear" value="${esc(S.req.near)}" placeholder="${esc(ahAutoNear()||"e.g. W 142nd St, Hawthorne")}" autocomplete="off"></div>
@@ -1296,9 +1299,19 @@ function profileDone(){return {
 function checklistIssue(){const left=MANUAL_IDS.filter(id=>!S.manual[id]).length;return left?[{id:"checklist",section:"checklist",msg:"Pre-flight checklist: "+left+" item"+(left>1?"s":"")+" left."}]:[]}
 function laancNeedState(controlled,CS){
   if(!controlled)return {needed:false,done:true};
-  if(authNow(CS).state==="ok")return {needed:true,done:true};
+  if(authNow(CS).state==="ok")return {needed:true,done:true,authOk:true};
   const D=LAST.D;return {needed:true,done:D?validateRequest(reqPlan(CS),reqCtx(D,CS)).ok:false};
 }
+// Review fix 1: the ceiling the LAANC request is checked against, and the requested altitude vs that ceiling.
+function reqCeil(CS){return CS}
+function altNow(CS){return altCeilState(reqPlan(CS).alt,reqCeil(CS))}
+function pilotExtra(controlled,CS){return controlled?{alt:altNow(CS)}:{}}
+// Red (over the ceiling, no grid) or amber (ceiling unknown) box; nothing once an authorization covers the flight.
+function altBoxHTML(controlled,CS,cls){if(!controlled||authNow(CS).state==="ok")return "";const a=altNow(CS);
+  if(a.k==="over"||a.k==="nogrid")return `<p class="altbox bad ${cls||""}" role="alert"><b>${a.k==="over"?"Above the LAANC ceiling":"No LAANC grid here"}</b>${esc(a.txt)}</p>`;
+  if(a.k==="unk")return `<p class="altbox warn ${cls||""}" role="status"><b>Ceiling unknown</b>${esc(a.txt)}</p>`;return ""}
+function altFieldNote(CS){const a=altNow(CS);
+  return a.k==="over"?`<small class="fnote bad" id="reqAltNote">Above the ${a.ft} ft facility map ceiling</small>`:a.k==="nogrid"?`<small class="fnote bad" id="reqAltNote">No LAANC grid here</small>`:a.k==="unk"?`<small class="fnote warn" id="reqAltNote">Ceiling unknown</small>`:a.k==="ok"?`<small class="fnote ok" id="reqAltNote">Within the ${a.ft} ft ceiling</small>`:""}
 function goTo(tab,section){const h=tabHash(tab,section);if(location.hash===h)showTab();else location.hash=h}
 function checklistHTML(){
   const done=MANUAL_IDS.filter(id=>S.manual[id]).length;
@@ -1462,7 +1475,7 @@ function pilotHTML(D,controlled,CS){
   const trnDue=addM(S.trnDate,24)&&(()=>{const d=addM(S.trnDate,25);d.setDate(1);d.setDate(0);return d})();
   const regEnd=S.regExp?new Date(S.regExp+"T00:00:00"):null;
   const fld=(id,label,ph,val,extra)=>`<div><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" placeholder="${ph}" autocomplete="off" ${extra||""}></div>`;
-  const issues=pilotIssues(S,laancNeedState(controlled,CS)).concat(checklistIssue());
+  const issues=pilotIssues(S,laancNeedState(controlled,CS),pilotExtra(controlled,CS)).concat(checklistIssue());
   const sec=(key,title,summary,body)=>{
     const collapsed=done[key]&&!ed[key];
     return `<section class="grp psec" id="psec-${key}"><h2>${title}${done[key]?'<small class="pok">✓ complete</small>':'<small class="pmiss">needs details</small>'}</h2>${collapsed?
@@ -1486,6 +1499,7 @@ function pilotHTML(D,controlled,CS){
   return `<div class="reqhead"><h1>Pilot &amp; LAANC</h1><p>Your details, your drone and your LAANC request. Pilot, aircraft and Remote ID are saved on this device; the LAANC request is for this flight only.</p></div>
    <nav class="psubnav" aria-label="Pilot and LAANC sections"><a href="#pilot:pilot" data-goto="pilot:pilot">Pilot</a> · <a href="#pilot:aircraft" data-goto="pilot:aircraft">Aircraft</a> · <a href="#pilot:rid" data-goto="pilot:rid">Remote ID</a> · <a href="#pilot:checklist" data-goto="pilot:checklist">Checklist</a> · <a href="#pilot:laanc" data-goto="pilot:laanc">LAANC</a> · <a href="#pilot:guides" data-goto="pilot:guides">Guides</a></nav>
    ${issues.length?`<div class="ptodo"><b>Still needed:</b> ${issues.map(i=>`<a href="${tabHash("pilot",i.section)}" data-goto="pilot:${i.section}">${esc(i.msg)}</a>`).join(" ")}</div>`:`<div class="ptodo ok"><b>✓ Everything on this tab is complete.</b></div>`}
+   ${altBoxHTML(controlled,CS,"top")}
    <div class="saved">${hasProfile()?`<span>✓ Saved on this device. It fills in automatically next time.</span><span class="savedbtns"><button id="xfershow" type="button">Copy to another device (QR)</button><button id="xfersave" type="button">Save to a file</button><button id="xferimport" type="button">Import from another device</button><button id="profclear" type="button">Clear saved info</button></span>`:`<span>Fill this in once. SkyClear saves it on this device only.</span><span class="savedbtns"><button id="xferimport" type="button">Import from another device</button></span>`}</div>
    ${sec("pilot","Pilot",esc(S.pilot)+" · Cert "+esc(last4(S.cert))+(S.phone?" · "+esc(S.phone):""),pilotBody)}
    ${sec("aircraft","Aircraft",(()=>{const p=acSelected();return esc(S.model)+(p?" ("+esc(p.source==="pilot"?"pilot-entered":p.configuration)+")":"")})()+" · "+esc(S.reg),acBody).replace(/(<button type="button" data-pedit="aircraft">Edit<\/button><\/div>)/,"$1"+acGoHTML())}
@@ -1499,7 +1513,7 @@ function updateTabBar(ov,controlled,CS){
   const dot=$("#pdot");if(!dot)return;
   // Count only the set-once items (pilot, aircraft, Remote ID) and an unfinished LAANC request. The per-flight
   // checklist is left out: it has its own count, and each flight has its own. Nothing shows when the count is zero.
-  const iss=pilotIssues(S,laancNeedState(controlled,CS));
+  const iss=pilotIssues(S,laancNeedState(controlled,CS),pilotExtra(controlled,CS));
   dot.hidden=!iss.length;
   if(iss.length){dot.innerHTML=iss.length+'<span class="tc-txt">&nbsp;to do</span>';dot.title=iss.map(i=>i.msg).join(" ");dot.setAttribute("aria-label",iss.length+" to do: "+dot.title)}
   else{dot.textContent="";dot.removeAttribute("title");dot.removeAttribute("aria-label")}
