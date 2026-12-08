@@ -137,16 +137,65 @@ function faTypedCorners(){const pts=String($("#faverts").value||"").split(/\n+/)
   if(pts.length<3){FA_MSG="Enter at least 3 corners.";faPanel();return}
   faToolOff();const a=faNew("polygon",{verts:pts}),v=faValidate(a);FA_MSG=v.ok?"":v.errors[0];faSet(a);faFit()}
 function faFit(){const r=faRing(S.area);if(MAP&&r.length)MAP.fitBounds(L.latLngBounds(r),{padding:[30,30],maxZoom:16})}
+// ---- Review fix 2: live FAA ceilings for every grid square the area touches ----
+/* One FAA UAS Facility Map query for the area's bounding box (the same FAA service as the launch point lookup, direct, CORS allowed;
+   checked 2026-12-08: the squares come back as 1/120-degree cells whose centers give the saved file's keys). The result is kept per
+   area shape (FA_LIVE.sig), so it runs once per edit, not on every render. Failures fall back to the saved grid per square. */
+let FA_LIVE={sig:"",state:"none",cells:{},at:null,reason:""},FA_LIVE_T=null,FA_LIVE_TOK=0,FA_MEMO={k:"",v:null};
+const faSig=a=>a?JSON.stringify([a.type,a.center,a.radiusM,a.verts]):"";
+function faLiveQuery(force){
+  const a=S.area;if(!a||!faValidate(a).ok){if(FA_LIVE.sig){FA_LIVE={sig:"",state:"none",cells:{},at:null,reason:""};FA_LIVE_TOK++}return}
+  const sig=faSig(a);if(FA_LIVE.sig===sig&&!force)return;
+  clearTimeout(FA_LIVE_T);FA_LIVE={sig,state:"loading",cells:{},at:null,reason:""};const tok=++FA_LIVE_TOK;
+  FA_LIVE_T=setTimeout(async()=>{
+    const ring=faRing(a);let s=90,n=-90,w=180,e=-180;ring.forEach(v=>{s=Math.min(s,v[0]);n=Math.max(n,v[0]);w=Math.min(w,v[1]);e=Math.max(e,v[1])});
+    const url="https://services6.arcgis.com/ssFJjBXIUyZDrSYZ/arcgis/rest/services/FAA_UAS_FacilityMap_Data/FeatureServer/0/query?where=1%3D1&geometry="+[w,s,e,n].map(v=>v.toFixed(6)).join("%2C")+"&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=CEILING%2CMAP_EFF%2CAPT1_FAAID%2CAPT1_NAME&returnGeometry=true&outSR=4326&geometryPrecision=6&f=json";
+    try{const j=await fetchJson(url,12000);if(tok!==FA_LIVE_TOK)return;
+      if(!Array.isArray(j.features))throw new Error("bad response");if(j.exceededTransferLimit)throw new Error("area too large for one FAA query");
+      const cells={};j.features.forEach(f=>{const r=f.geometry&&f.geometry.rings&&f.geometry.rings[0],ft=Number(f.attributes&&f.attributes.CEILING);if(!r||r.length<4||!Number.isFinite(ft))return;
+        const pts=r.slice(0,-1),cx=pts.reduce((t,p)=>t+p[0],0)/pts.length,cy=pts.reduce((t,p)=>t+p[1],0)/pts.length,k=Math.floor(cx*120)+","+Math.floor(cy*120);
+        const fac=f.attributes.APT1_FAAID?f.attributes.APT1_FAAID+" "+niceAptName(f.attributes.APT1_NAME||""):"";
+        if(!cells[k]||ft<cells[k].ft)cells[k]={ft,fac,eff:f.attributes.MAP_EFF||""}});
+      FA_LIVE={sig,state:"live",cells,at:new Date(),reason:""};
+    }catch(err){if(tok!==FA_LIVE_TOK)return;FA_LIVE={sig,state:"error",cells:{},at:new Date(),reason:err&&err.name==="AbortError"?"timed out":String(err&&err.message||err)}}
+    render();if(typeof faAltAfterEdit==="function")faAltAfterEdit();
+  },350);
+}
+// One square: the live answer (if the area query worked) merged with the saved grid; the lower value wins.
+function faCellInfo(key){
+  const i=key.indexOf(","),x=+key.slice(0,i),y=+key.slice(i+1);let sv=null;
+  if(SAVED&&!SAVED.err){const [w,s,e,n]=SAVED.box,lo=x/120,la=y/120;if(lo<w||lo>=e||la<s||la>=n)sv={k:"outside"};else{const v=SAVED.c[key];sv=v?{k:"ok",ceil:v[0],fac:v[1]}:{k:"nogrid"}}}
+  const lv=FA_LIVE.state==="live"?(FA_LIVE.cells[key]||null):undefined;
+  const r=cellCeil(lv,sv);r.key=key;r.lat=(y+.5)/120;r.lon=(x+.5)/120;
+  r.fac=lv&&lv.fac||(sv&&sv.k==="ok"&&SAVED.fac[sv.fac]?SAVED.fac[sv.fac][0]+" "+niceAptName(SAVED.fac[sv.fac][1]||""):"");return r}
+/* The ceiling the LAANC request is checked against: with a valid drawn area, the lowest over its squares and the launch point;
+   otherwise the launch point (basis "launch"). Same {k, ft, src} shape as ceilState. */
+function faReqCeil(CS){
+  const a=S.area;if(!a||!faValidate(a).ok)return Object.assign({},CS,{basis:"launch"});
+  const mk=faSig(a)+"|"+FA_LIVE.state+"|"+(FA_LIVE.at?+FA_LIVE.at:0)+"|"+CS.k+"|"+CS.ft+"|"+CS.src+"|"+(SAVED?1:0);
+  if(FA_MEMO.k===mk)return FA_MEMO.v;
+  const launchKey=Math.floor(S.loc.lon*120)+","+Math.floor(S.loc.lat*120),cells=faCells(a,120).map(faCellInfo);
+  const r=areaCeil(cells,{k:CS.k,ft:CS.ft,src:CS.src});
+  const v=Object.assign(r,{basis:"area",cells,launchIn:cells.some(c=>c.key===launchKey),live:FA_LIVE.state,liveReason:FA_LIVE.reason,src:r.saved?"saved":"live",sv:CS.sv,mm:CS.mm});
+  FA_MEMO={k:mk,v};return v}
+// Per-square list (expandable): every square's ceiling and source, the lowest marked.
+function faCellsHTML(RC){
+  if(!RC||RC.basis!=="area")return "";const srcTxt={live:"live FAA","saved-lower":"saved FAA (lower than live)",saved:"saved FAA"};
+  const rows=RC.cells.slice().sort((a,b)=>(a.ft==null?1e9:a.ft)-(b.ft==null?1e9:b.ft)).map(c=>`<tr class="${c.ft!=null&&c.ft===RC.lowestKnown?"lowc":""}${c.k==="unk"?" unkc":""}"><td>${c.lat.toFixed(4)}, ${c.lon.toFixed(4)}</td><td>${c.k==="ok"?c.ft+" ft":c.k==="nogrid"?"no grid":"not checked"}</td><td>${esc(c.k==="ok"?srcTxt[c.src]||"":c.k==="nogrid"?(c.src==="live"?"live FAA":"saved FAA"):"no data")}${c.fac?" · "+esc(c.fac):""}</td></tr>`).join("");
+  return `<details class="cellsx"><summary>Show each cell (${RC.n})</summary><table class="tb cellstb"><thead><tr><th>Cell center</th><th>Ceiling</th><th>Source</th></tr></thead><tbody>${rows}
+   <tr><td>Launch point${RC.launchIn?" (inside the area)":""}</td><td>${RC.launchFt!=null?RC.launchFt+" ft":"not confirmed"}</td><td>launch point lookup</td></tr></tbody></table>
+   <p class="note">${RC.live==="live"?"Live FAA UAS Facility Map, fetched "+esc(stamp(FA_LIVE.at))+"; ":RC.live==="loading"?"Live FAA check running; ":RC.live==="error"?"Live FAA check failed ("+esc(RC.liveReason)+"); ":""}saved FAA data${SAVED&&SAVED.effTxt?" effective "+esc(SAVED.effTxt):""} fills gaps. The lower value wins.</p></details>`}
 // ---- checks, using data SkyClear already has (advice only) ----
 function faCheckNow(){
   const a=S.area;if(!a)return {list:[],suggestFt:null};const L0=S.loc;
   const tfrs=[];if(S.tfr&&S.tfr.matches)S.tfr.matches.forEach(t=>t.areas.forEach(ar=>{if(ar.polygon&&ar.polygon.coordinates)tfrs.push({name:tfrName(t),active:ar.activeDuringFlight!==false,ring:ar.polygon.coordinates[0].map(c=>[c[1],c[0]])})}));
   const live=S.faa.state==="live"&&!S.faa.gridErr?effGrid():null,launchKey=Math.floor(L0.lon*120)+","+Math.floor(L0.lat*120);
-  const cellCeil=SAVED&&!SAVED.err?(k=>{const i=k.indexOf(","),x=+k.slice(0,i)/120,y=+k.slice(i+1)/120,[w,s,e,n]=SAVED.box;let r;
-    if(x<w||x>=e||y<s||y>=n)r={k:"outside"};else{const v=SAVED.c[k];r=v?{k:"ok",ceil:v[0]}:{k:"nogrid"}}
-    if(k===launchKey&&live!=null)r={k:"ok",ceil:r.k==="ok"?Math.min(r.ceil,live):live}; // live FAA value at the launch point, lower one wins
+  // Review fix 2: live area query + saved grid per square (faCellInfo); the launch point's live value still wins if lower
+  const haveData=SAVED&&!SAVED.err||FA_LIVE.state==="live";
+  const cellCeil=haveData?(k=>{const c=faCellInfo(k);let r=c.k==="ok"?{k:"ok",ceil:c.ft}:c.k==="nogrid"?{k:"nogrid"}:{k:"outside"};
+    if(k===launchKey&&live!=null)r={k:"ok",ceil:r.k==="ok"?Math.min(r.ceil,live):live};
     return r}):null;
-  return faChecks(a,{tfrs,tfrState:S.tfr&&S.tfr.state,tfrRadiusMi:10,cellCeil,gridSource:SAVED&&!SAVED.err?savedTag():"",controlled:!!LAST.controlled,
+  return faChecks(a,{tfrs,tfrState:S.tfr&&S.tfr.state,tfrRadiusMi:10,cellCeil,gridSource:(FA_LIVE.state==="live"?"live FAA UAS Facility Map":FA_LIVE.state==="loading"?"saved FAA grid (live check running)":"")+(SAVED&&!SAVED.err?(FA_LIVE.state==="live"?" + ":"")+savedTag():""),controlled:!!LAST.controlled,
     obstacles:S.obs&&S.obs.list||[],obsState:S.obs&&S.obs.state,obsRadiusMi:S.obs&&S.obs.r,launch:{lat:L0.lat,lon:L0.lon}});
 }
 function faSectionHTML(){
@@ -161,13 +210,14 @@ function faSectionHTML(){
    ${w.map(x=>`<p class="fa-warn">${esc(x)}</p>`).join("")}
    <dl class="fa-stats">${stats.map(([k,x])=>`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl>
    ${ck.list.length?`<ul class="fa-checks">${ck.list.map(c=>`<li class="${cls[c.k]}"><span class="fa-ck" aria-hidden="true">${ico[c.k]}</span><div><b>${esc(c.title)}</b> <span class="fa-tag">${lbl[c.k]}</span><br>${esc(c.txt)}</div></li>`).join("")}</ul>
+   ${v.ok?(()=>{const RC=faReqCeil(ceilState(LAST.controlled));return `<p class="fa-lowest ${RC.k==="zero"?"bad":RC.k==="unk"||RC.k==="nogrid"?"warn":""}">${esc(areaCeilTxt(RC))}</p>`+faCellsHTML(RC)})():""}
    ${ck.suggestFt!=null?`<p class="fa-suggest">Suggested maximum altitude for the whole area: <b>${ck.suggestFt} ft AGL</b>${ck.suggestFt===0?" (no automatic LAANC)":""}.</p>`:""}`:""}
    <p class="fa-launch">${inside?"Your launch point is inside the area.":"Your launch point is outside the area. <b>Use in LAANC request</b> moves it to the area's center."}</p>
    <div class="fa-actions"><button type="button" id="facopy"${m&&m.center?"":" disabled"}>Copy coordinates</button><button type="button" id="fageo"${v.ok?"":" disabled"}>Export GeoJSON</button><button type="button" id="falaanc" class="pri"${v.ok?"":" disabled"}>Use in LAANC request</button><button type="button" id="faedit">${FA_ON?"Editing on the map ↑":"Edit on the map"}</button></div>
    <pre class="copybox" id="facopybox"></pre>
    <details class="fa-bound"${a.type!=="circle"&&m&&m.ring.length<=12?" open":""}><summary>${a.type==="circle"?"Boundary as "+(m?m.ring.length:0)+" points (for export)":"Corners ("+(m?m.ring.length:0)+")"}</summary>
     <table class="tb fa-tb"><thead><tr><th>#</th><th>Latitude</th><th>Longitude</th></tr></thead><tbody>${rows}</tbody></table></details>
-   <p class="note">The checks use data SkyClear already has: FAA TFR shapes within 10 mi, the saved FAA ceiling grid, and FAA obstacles within your Around you distance. They never change the GO / NO-GO status.</p></div></section>`;
+   <p class="note">The checks use FAA TFR shapes within 10 mi, the FAA ceiling grid for every square the area touches (live, with the saved copy as a cross-check) and FAA obstacles within your Around you distance. The lowest ceiling is what the LAANC request is checked against; the Flight area row in the Airspace checks feeds the GO / NO-GO call.</p></div></section>`;
 }
 function faCopy(){const t=faCoordsText(S.area);if(!t)return;const box=$("#facopybox"),show=()=>{box.style.display="block";box.textContent=t};
   try{navigator.clipboard.writeText(t).then(()=>{const b=$("#facopy");if(b){b.textContent="Copied";setTimeout(()=>{const x=$("#facopy");if(x)x.textContent="Copy coordinates"},1600)}}).catch(show)}catch(e){show()}}

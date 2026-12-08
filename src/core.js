@@ -237,6 +237,7 @@ const CAUTION_TXT={
   tfr:x=>"a temporary flight restriction is nearby ("+x.value+")",
   apt:()=>"an airport is within 3 miles, so watch for low aircraft",
   ceil:()=>"the altitude limit here isn't confirmed",
+  area:x=>"your flight area needs a look ("+x.value+")",
   alt:x=>"your requested altitude is above the LAANC ceiling ("+x.value+")",
   wxage:()=>"the weather report is getting old",
   saved:()=>"the saved FAA ceiling data is more than 30 days old"
@@ -912,12 +913,12 @@ function faChecks(area,inp){
   if(!inp.cellCeil)out.push({id:"ceil",k:"unk",title:"Lowest LAANC ceiling",txt:"Not checked: the saved FAA ceiling grid isn't loaded."});
   else{const vals=[],none=[],outside=[];cells.forEach(k=>{const r=inp.cellCeil(k);if(!r||r.k==="outside")outside.push(k);else if(r.k==="ok")vals.push(r.ceil);else none.push(k)});
     const src=inp.gridSource?" Source: "+inp.gridSource+".":"";
-    if(!vals.length&&!none.length)out.push({id:"ceil",k:"unk",title:"Lowest LAANC ceiling",txt:"Not checked: the area is outside SkyClear's saved FAA grid."});
+    if(!vals.length&&!none.length)out.push({id:"ceil",k:"unk",title:"Lowest LAANC ceiling",txt:"Not checked: no live or saved FAA grid data for this area."});
     else if(!vals.length){suggestFt=inp.controlled?null:400;out.push({id:"ceil",k:inp.controlled?"note":"ok",title:"Lowest LAANC ceiling",txt:inp.controlled?"No LAANC grid squares under the area, but the launch point is in controlled airspace: LAANC can't approve it automatically. Check the FAA UAS Facility Map.":"No LAANC grid under the area (outside the airport grids), so the Part 107 limit of 400 ft AGL applies."+src})}
     else{const lo=Math.min(...vals),hi=Math.max(...vals);suggestFt=Math.max(0,Math.min(400,lo));
       const parts=[cells.length+" grid square"+(cells.length===1?"":"s")+" touched"+(hi!==lo?", ceilings "+lo+" to "+hi+" ft":", all "+lo+" ft")];
-      if(none.length)parts.push(none.length+" with no grid");if(outside.length)parts.push(outside.length+" outside the saved data");
-      out.push({id:"ceil",k:lo<=0?"note":"ok",title:"Lowest LAANC ceiling",ft:lo,txt:(lo<=0?"0 ft: part of the area has no automatic LAANC (further coordination needed). ":"Up to "+lo+" ft AGL for the whole area. ")+parts.join(", ")+"."+src})}}
+      if(none.length)parts.push(none.length+" with no grid");if(outside.length)parts.push(outside.length+" not checked (no FAA data), so a lower ceiling there can't be ruled out");
+      out.push({id:"ceil",k:lo<=0?"note":outside.length?"unk":"ok",title:"Lowest LAANC ceiling",ft:lo,txt:(lo<=0?"0 ft: part of the area has no automatic LAANC (further coordination needed). ":"Up to "+lo+" ft AGL for the whole area. ")+parts.join(", ")+"."+src})}}
   // Obstacles
   if(inp.obsState!=="live")out.push({id:"obs",k:"unk",title:"Obstacles",txt:inp.obsState==="outside"?"Not checked: outside SkyClear's obstacle data.":"Not checked: the FAA obstacle file isn't loaded."});
   else{const ins=(inp.obstacles||[]).filter(o=>faContains(area,o.lat,o.lon)),beyond=inp.obsRadiusMi&&far>inp.obsRadiusMi,lim=beyond?" Only checked within "+inp.obsRadiusMi+" mi of the launch point.":"";
@@ -947,6 +948,41 @@ function faParse(a){if(!a||typeof a!=="object"||a.version!==FA_VERSION||!FA_TYPE
   return Object.assign(base,{verts:a.verts.map(p=>[+p[0],+p[1]])})}
 function faNew(type,geo,now){const t=(now||new Date()).toISOString();return faParse(Object.assign({version:FA_VERSION,id:faId(),type,createdAt:t,updatedAt:t},geo))}
 
+
+/* ---- Review fix 2: the lowest LAANC ceiling across the drawn area ----
+   One grid square: live = undefined (no live answer for the area), null (live answered: no cell here) or {ft};
+   saved = {k:"ok",ceil}|{k:"nogrid"}|{k:"outside"}|null. Same rule as ceilState: the lower value wins. */
+function cellCeil(live,saved){
+  const sv=saved&&saved.k==="ok"&&Number.isFinite(saved.ceil)?saved.ceil:null;
+  if(live&&Number.isFinite(live.ft)){if(sv!=null&&sv<live.ft)return {k:"ok",ft:sv,src:"saved-lower",live:live.ft,saved:sv};return {k:"ok",ft:live.ft,src:"live",saved:sv}}
+  if(live===null)return sv!=null?{k:"ok",ft:sv,src:"saved",live:null,saved:sv}:{k:"nogrid",ft:null,src:"live"};
+  if(sv!=null)return {k:"ok",ft:sv,src:"saved",saved:sv};
+  if(saved&&saved.k==="nogrid")return {k:"nogrid",ft:null,src:"saved"};
+  return {k:"unk",ft:null,src:null};
+}
+/* cells = [{key,k,ft,src}] (from cellCeil), launch = the launch point's ceiling {k,ft,src} (ceilState).
+   The applicable ceiling is the MINIMUM over the area's squares and the launch point. Any square or a launch point
+   that couldn't be checked makes the whole answer "unk" (amber), with the lowest value that WAS found kept as lowestKnown.
+   A controlled launch point with no grid stays "nogrid" (stricter). Returns {k, ft, n, unknown, nogrid, lowestKeys, lowestKnown, saved}. */
+function areaCeil(cells,launch){
+  launch=launch||{};cells=cells||[];
+  const known=cells.filter(c=>c.k==="ok"&&Number.isFinite(c.ft)),unk=cells.filter(c=>c.k==="unk"),nog=cells.filter(c=>c.k==="nogrid");
+  const vals=known.map(c=>c.ft);if(Number.isFinite(launch.ft))vals.push(launch.ft);
+  const lo=vals.length?Math.min(...vals):null;
+  const r={n:cells.length,unknown:unk.length,nogrid:nog.length,lowestKeys:known.filter(c=>c.ft===lo).map(c=>c.key),lowestKnown:lo,launchFt:Number.isFinite(launch.ft)?launch.ft:null,
+    saved:known.some(c=>c.src!=="live")||(launch.src&&launch.src!=="live")||false};
+  const launchUnk=!Number.isFinite(launch.ft)&&launch.k!=="nogrid";
+  if(unk.length||launchUnk)return Object.assign(r,{k:"unk",ft:null});
+  if(launch.k==="nogrid")return Object.assign(r,{k:"nogrid",ft:null});
+  if(lo==null)return Object.assign(r,{k:"unk",ft:null});
+  return Object.assign(r,{k:lo<=0?"zero":"ok",ft:Math.min(400,Math.max(0,lo))});
+}
+// "Lowest ceiling 100 ft AGL (4 cells)" and its variants, for the request row and the area section.
+function areaCeilTxt(r){if(!r)return "";const cells=r.n+" cell"+(r.n===1?"":"s");
+  if(r.k==="unk")return "Ceiling unknown: "+(r.unknown?r.unknown+" of "+cells+" not checked":"the launch point isn't checked")+(r.lowestKnown!=null?" (lowest found "+r.lowestKnown+" ft AGL)":"");
+  if(r.k==="nogrid")return "No LAANC grid at the launch point (controlled airspace)"+(r.lowestKnown!=null?"; lowest in the area "+r.lowestKnown+" ft AGL ("+cells+")":"");
+  return "Lowest ceiling "+r.ft+" ft AGL ("+cells+")"+(r.k==="zero"?": no automatic LAANC in part of the area":"");
+}
 /* ---- Review fix 1: requested altitude vs the LAANC grid ceiling ----
    ceil = {k, ft} (k as in ceilState: ok, saved, zero, nogrid, unk, checking). Returns
    {k:"none"|"ok"|"over"|"unk"|"nogrid", alt, ft, txt}. Unknown never passes: it is "unk" (amber), not "ok". */
@@ -961,4 +997,4 @@ function altCeilState(alt,ceil){
   return {k:"ok",alt,ft:c.ft,txt:"Requested "+alt+" ft is at or below the facility map ceiling of "+c.ft+" ft."};
 }
 const ALT_ISSUE={over:a=>"Requested "+a.alt+" ft is above the "+a.ft+" ft ceiling.",unk:()=>"Ceiling unknown: confirm it before you request.",nogrid:()=>"No LAANC grid here: LAANC can't auto-approve."};
-if(typeof module!=="undefined")module.exports={altCeilState,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={altCeilState,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

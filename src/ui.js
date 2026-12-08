@@ -342,6 +342,14 @@ function buildChecks(D){
       ((()=>{const c=ceilState(controlled);return c.ft!=null?"Facility-map grid ceiling here: "+c.ft+" ft AGL ("+ceilSrcTxt(c).toLowerCase()+"). ":"Look up the grid ceiling in your LAANC app. "})())+"Request authorization in a LAANC app, then enter the number, approved altitude and time window in the LAANC request section.","FAA UAS Facility Map / LAANC");
   }
   {const ge1=groundElev(),tc=tfrCheck(ge1);add("Airspace","tfr","TFR (temporary flight restrictions)",tc.s,tc.v,tc.d,S.tfr&&S.tfr.state==="live"?"FAA tfr.faa.gov · "+tfrUpdated(S.tfr).toLowerCase():"FAA tfr.faa.gov");}
+  // Review fix 2: the drawn flight area feeds the call (a caution, never a silent pass)
+  if(S.area&&faValidate(S.area).ok){const RC=reqCeil(ceilState(controlled)),au=authNow(ceilState(controlled)).state==="ok",t=areaCeilTxt(RC);
+    let st="pass",d="Every grid cell the area touches was checked. The LAANC request is checked against this lowest value.";
+    if(RC.k==="unk"){st="caution";d="Part of the area couldn't be checked, so a lower ceiling there can't be ruled out. Check the FAA UAS Facility Map for the whole area."}
+    else if(RC.k==="zero"&&!au){st="caution";d="Part of the area has a 0 ft LAANC ceiling: no automatic LAANC there (further coordination or a waiver). Keep the area out of those cells or get an authorization that covers them."}
+    else if(!controlled&&RC.cells.some(c=>c.k==="ok")){st="caution";d="Your launch point is outside controlled airspace, but part of the area is inside a LAANC grid (lowest "+RC.lowestKnown+" ft). Flying there needs FAA authorization: keep the area outside the grid or request LAANC."}
+    else if(controlled&&RC.k==="ok"&&RC.ft<(Number.isFinite(ceilState(controlled).ft)?ceilState(controlled).ft:RC.ft))d="Part of the area has a lower ceiling than the launch point ("+ceilState(controlled).ft+" ft). Plan for "+RC.ft+" ft AGL.";
+    add("Airspace","area","Flight area",st,t,d,(FA_LIVE.state==="live"?"FAA UAS Facility Map · live":"FAA UAS Facility Map · saved")+" · "+RC.n+" cells")}
   add("Airspace","notam","NOTAMs","caution","Not checked by SkyClear","SkyClear's NOTAM check is in testing on the FAA's pre-production data and is not used here yet. Search the FAA NOTAM Search for the launch area and nearby airports before flying.","FAA NOTAM Search");
   const near=D.list.filter(a=>a.dist<=3);
   add("Airspace","apt","Airports within 3 mi",near.length&&!controlled?"caution":"pass",near.length?near.map(a=>a.id+" "+fmt1(a.dist)+" mi").join(" · "):"None",near.length?"Manned aircraft may be low and close. "+(controlled?"Your authorization covers the controlled airspace, not the traffic.":"Consider calling the airport operator."):"No charted airports inside the 3 mi ring.","Chart airport list");
@@ -485,7 +493,7 @@ function wxPanel(D){
 /* ---- main render ---- */
 let LAST={};
 function render(){
-  drTrack();
+  drTrack();faLiveQuery();
   const D=derived();const {C,controlled}=buildChecks(D);const ov=overall(C);LAST={D,C,ov,controlled};
   const loading=S.wx.mode==="loading";
   const ge0=groundElev(),CS0=ceilState(controlled),gridOk=CS0.k==="ok"||CS0.k==="zero"||CS0.k==="saved",cap0=CS0.ft;
@@ -569,7 +577,7 @@ function renderCard(){
    ${(()=>{const f=typeof flActive==="function"&&flActive();return f?`<dt>Flight</dt><dd>${esc(flName(f))} · ${esc(flWhen(f))}</dd>`:""})()}<dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
    <dt>Position</dt><dd>${L.lat.toFixed(5)}, ${L.lon.toFixed(5)} (${posSrc(L)})</dd>
    <dt>Scanned</dt><dd>${local} local · ${utc}</dd>
-   <dt>Ground / max</dt><dd>${ge.ft==null?"?":ge.ft} ft MSL / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}</dd>
+   <dt>Ground / max</dt><dd>${ge.ft==null?"?":ge.ft} ft MSL / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}${(()=>{const RC=reqCeil(ceilState(LAST.controlled));return RC.basis==="area"?" · flight area: "+esc(areaCeilTxt(RC)):""})()}</dd>
    <dt>Nearest Class B</dt><dd>${D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi "+compass(D.nearB.brg):"n/a"}</dd>
    <dt>Authorization</dt><dd>${LAST.controlled?esc((()=>{const a=authNow(ceilState(LAST.controlled));return a.state==="ok"?"LAANC "+a.num+" · up to "+a.alt+" ft AGL · until "+fmtTimeLocal(a.to):a.state==="none"?"required, not yet entered":a.state==="expired"?"LAANC "+a.num+" EXPIRED at "+fmtTimeLocal(a.to):"LAANC "+a.num+" (does not cover this flight yet)"})()):"not required"}</dd>
    ${LAST.controlled?`<dt>LAANC request</dt><dd>${esc((()=>{const CS=ceilState(LAST.controlled),pl=reqPlan(CS);return (S.ftype?(S.ftype==="recreational"?"Recreational":"Commercial (Part 107)")+" · ":"")+fmtTimeLocal(pl.start)+" · "+Math.floor(pl.durMin/60)+" h "+pl.durMin%60+" min · "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?" · "+pl.purpose:"")})())}</dd>`:""}
@@ -616,7 +624,7 @@ function copyText(ov,local,utc,W,D){
 /* ---- data loading ---- */
 async function loadAll(){
   const tok=++S.token;S.scanAt=new Date();S.scanId=newId();
-  S.tfr={state:"none"};S.obs={state:"none"};
+  S.tfr={state:"none"};S.obs={state:"none"};FA_LIVE.sig="";
   S.wx.mode="loading";S.elev={ft:null,src:""};S.place={text:"",src:""};S.faa={state:"none",surface:[],grid:null};
   const D=derived();render();mapUpdate(true);
   const L=S.loc;
@@ -1184,7 +1192,7 @@ const parseDT=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d};
 function defaultStart(){const d=new Date(Date.now()+60000);d.setSeconds(0,0);d.setMinutes(Math.ceil(d.getMinutes()/5)*5);return d}
 function reqPlan(CS){
   const r=S.req,start=parseDT(r.start)||defaultStart(),durMin=(+r.durH||0)*60+(+r.durM||0);
-  const alt=r.alt!==""?+r.alt:(CS&&CS.ft>0?CS.ft:NaN);
+  const RC=CS?reqCeil(CS):null,alt=r.alt!==""?+r.alt:(RC&&RC.ft>0?RC.ft:NaN);
   const purpose=r.purpose==="Other (type below)"?r.purposeOther:r.purpose;
   return {start,durMin,alt,purpose,ftype:S.ftype,phone:S.phone,email:S.email,startIsDefault:!r.start,altIsDefault:r.alt===""};
 }
@@ -1209,7 +1217,7 @@ function reqCtx(D,CS){
   const s=D.sun;
   return {pilot:S.pilot,cert:S.cert,certDate:S.certDate,trnDate:S.trnDate,model:S.model,reg:S.reg,regExp:S.regExp,ridType:S.ridType,ridId:S.ridId,
     lat:S.loc.lat,lon:S.loc.lon,groundFt:groundElev().ft,classes:statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes,
-    ceil:{k:CS.k,ft:CS.ft,src:CS.src,eff:SAVED&&SAVED.effTxt||""},wxOk:S.wx.mode==="live"&&!!(currentWx(D)||{}).m,now:new Date(),sunrise:s.sunrise,sunset:s.sunset};
+    ceil:(()=>{const RC=reqCeil(CS);return {k:RC.k,ft:RC.ft,src:RC.src,eff:SAVED&&SAVED.effTxt||""}})(),wxOk:S.wx.mode==="live"&&!!(currentWx(D)||{}).m,now:new Date(),sunrise:s.sunrise,sunset:s.sunset};
 }
 function reqText(D,CS,plan,v){
   const nm=String(S.pilot||"").trim().split(/\s+/),given=nm.slice(0,-1).join(" "),family=nm.slice(-1)[0],L=S.loc,ge=groundElev().ft;
@@ -1225,7 +1233,7 @@ function reqText(D,CS,plan,v){
    "Facility: "+(fac.join(", ")||"n/a"),"Nearest airports: "+near,"",
    "FLIGHT","Flight type: "+(FTYPE_TXT[S.ftype]||"-"),"Start: "+plan.start.toLocaleString()+" local ("+plan.start.toISOString().slice(0,16).replace("T"," ")+"Z)","Duration: "+Math.floor(plan.durMin/60)+" h "+plan.durMin%60+" min (ends "+end.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})+")",
    "Maximum altitude: "+plan.alt+" ft AGL"+(ge!=null?" ("+(ge+plan.alt)+" ft MSL)":""),
-   "LAANC grid ceiling here: "+(CS.ft!=null?CS.ft+" ft AGL":"not available")+" ("+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?", effective "+SAVED.effTxt:"")+")",
+   "LAANC grid ceiling here: "+(CS.ft!=null?CS.ft+" ft AGL":"not available")+" ("+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?", effective "+SAVED.effTxt:"")+")"+(()=>{const RC=reqCeil(CS);return RC.basis==="area"?"\n"+areaCeilTxt(RC)+" across the flight area (lowest wins)":"\nCeiling checked at the launch point only (no flight area drawn)"})(),
    "Further Coordination needed: "+(v.fc?"YES (above the grid ceiling; not instant, Part 107 only)":"No"),"Night operation: "+(v.night?"Yes":"No"),"Purpose: "+plan.purpose,"",
    ...(S.area&&faValidate(S.area).ok?["FLIGHT AREA",...faCoordsText(S.area).split("\n").slice(1),""]:[]),
    "WEATHER (nearest station)",wxSummary(D)||"n/a","",
@@ -1253,7 +1261,8 @@ function laancReqHTML(D,controlled,CS){
    auto("Airspace",statusState(D,LAST.C||[],LAST.ov||{k:"info"},controlled).classes.map(c=>"Class "+c).join(", "),"FAA lookup not loaded"),
    auto("Facility",fac.join(" · "),"none listed"),
    auto("Nearest airports",D.list.slice(0,3).map(a=>a.id+" "+fmt1(a.dist)+" mi "+compass(a.brg)).join(" · ")),
-   auto("LAANC grid ceiling",CS.ft!=null?CS.ft+" ft AGL · "+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?" · effective "+SAVED.effTxt:" · map effective "+([...new Set((S.faa.cells||[]).map(c=>c.eff))].join(", ")||"n/a")):CS.k==="nogrid"?"No LAANC grid here":"","not confirmed"),
+   (()=>{const RC=reqCeil(CS);if(RC.basis!=="area")return "";return `<tr id="rq-ceilarea"><th>Applicable ceiling</th><td><b class="${RC.k==="zero"?"bad":RC.k==="ok"?"":"unk"}">${esc(areaCeilTxt(RC))}</b>${RC.k==="zero"?` <span class="bad">0 ft flagged</span>`:""}${faCellsHTML(RC)}</td></tr>`})(),
+   auto(reqCeil(CS).basis==="area"?"Launch point ceiling":"LAANC grid ceiling",CS.ft!=null?CS.ft+" ft AGL · "+(ceilSrcTxt(CS)||"FAA")+(CS.src&&CS.src!=="live"&&SAVED?" · effective "+SAVED.effTxt:" · map effective "+([...new Set((S.faa.cells||[]).map(c=>c.eff))].join(", ")||"n/a")):CS.k==="nogrid"?"No LAANC grid here":"","not confirmed")+(reqCeil(CS).basis==="launch"?`<tr><th></th><td class="muted">Launch point only: no flight area is drawn. Draw one on the map to check every cell you'll fly over.</td></tr>`:""),
    auto("Weather",wxSummary(D),"not loaded"),
    ...(S.area&&faValidate(S.area).ok?[`<tr id="rq-area"><th>Flight area</th><td>${esc(faSummary(S.area))} <a href="#preflight:area" data-pre="area" class="rq-edit">See boundary</a></td></tr>`]:[])
   ].join("");
@@ -1267,7 +1276,7 @@ function laancReqHTML(D,controlled,CS){
     <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}"></div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
-    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${CS.ft>0?CS.ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(CS.ft>0?CS.ft:""))}">${altFieldNote(CS)}</div>
+    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${reqCeil(CS).ft>0?reqCeil(CS).ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(reqCeil(CS).ft>0?reqCeil(CS).ft:""))}">${altFieldNote(CS)}</div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
     ${S.req.purpose==="Other (type below)"?`<div><label for="reqPurposeOther">Purpose (your words)</label><input id="reqPurposeOther" value="${esc(S.req.purposeOther)}" autocomplete="off"></div>`:""}
     <div><label for="reqNear">Near (street or landmark, for the AirHub summary)</label><input id="reqNear" value="${esc(S.req.near)}" placeholder="${esc(ahAutoNear()||"e.g. W 142nd St, Hawthorne")}" autocomplete="off"></div>
@@ -1303,7 +1312,7 @@ function laancNeedState(controlled,CS){
   const D=LAST.D;return {needed:true,done:D?validateRequest(reqPlan(CS),reqCtx(D,CS)).ok:false};
 }
 // Review fix 1: the ceiling the LAANC request is checked against, and the requested altitude vs that ceiling.
-function reqCeil(CS){return CS}
+function reqCeil(CS){return faReqCeil(CS)} // review fix 2: lowest over the drawn area, else the launch point
 function altNow(CS){return altCeilState(reqPlan(CS).alt,reqCeil(CS))}
 function pilotExtra(controlled,CS){return controlled?{alt:altNow(CS)}:{}}
 // Red (over the ceiling, no grid) or amber (ceiling unknown) box; nothing once an authorization covers the flight.
@@ -2049,7 +2058,7 @@ function flHTML(){
    <div class="fedit"><div><label for="flName">Job or site name (optional)</label><input id="flName" value="${esc(f.name)}" placeholder="${esc((f.loc&&f.loc.label)||"e.g. Roof inspection, Elm St")}" autocomplete="off"></div>
     <div><label for="flStart">Date and time</label><input id="flStart" type="datetime-local" value="${esc(S.req.start)}"></div>
     <div><label for="flType">Flight type</label><select id="flType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
-    <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?ceilState(LAST.controlled):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
+    <div><label for="flAlt">Altitude (ft AGL)</label><input id="flAlt" type="number" min="1" max="400" placeholder="${(()=>{const c=LAST.D?reqCeil(ceilState(LAST.controlled)):null;return c&&c.ft>0?c.ft:"400"})()}" value="${esc(S.req.alt)}"></div>
     <p class="fnote">Location: <b>${esc(locLabel().name)}</b> ${esc(locLabel().coords)} (change it with GPS, address, preset or the map). Drone: <b>${esc(S.model||"not picked")}</b> <a href="#pilot:aircraft" data-goto="pilot:aircraft">Change</a>. Checklist and LAANC request: <a href="#pilot:checklist" data-goto="pilot:checklist">Pilot &amp; LAANC</a>.</p></div>
    <div class="fbtns"><button type="button" id="fladd" class="pri">+ Add flight</button><button type="button" data-flrecheck="${esc(f.id)}"${S.wx.mode==="loading"?" disabled":""}>Re-check this flight</button><button type="button" data-fldup="${esc(f.id)}">Duplicate this flight</button><button type="button" data-flrm="${esc(f.id)}">Remove this flight</button></div>${dup}
    <div class="fviews" role="tablist" aria-label="Flight list">${[["today","Today ("+g.today.length+")"],["week","Week ("+g.days.reduce((n,d)=>n+d.flights.length,0)+")"],["archive","Archive ("+g.archived.length+")"]].map(([k,l])=>`<button type="button" role="tab" data-flview="${k}" aria-selected="${FL_VIEW===k}">${l}</button>`).join("")}</div>

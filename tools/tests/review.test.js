@@ -49,4 +49,40 @@ t("no altitude entered = nothing to say; no item outside LAANC or once authorize
   assert.ok(!C.pilotIssues(profile, { needed: true, done: true, authOk: true }, over).some(i => i.id === "alt"));
 });
 
+// ---- Fix 2: lowest ceiling across the drawn area ----
+const cell = (key, ft, src) => Object.assign({ key }, ft == null ? { k: "unk", ft: null, src: null } : { k: "ok", ft, src: src || "live" });
+t("acceptance 2: cells 100/200/0 -> 0 is the lowest and it is flagged", () => {
+  const r = C.areaCeil([cell("1,1", 100), cell("2,1", 200), cell("3,1", 0)], { k: "ok", ft: 200, src: "live" });
+  assert.equal(r.ft, 0); assert.equal(r.k, "zero"); assert.equal(r.n, 3);
+  assert.deepEqual(r.lowestKeys, ["3,1"]);
+  assert.match(C.areaCeilTxt(r), /^Lowest ceiling 0 ft AGL \(3 cells\): no automatic LAANC in part of the area$/);
+  assert.equal(C.altCeilState(50, r).k, "over", "any altitude is above a 0 ft cell");
+});
+t("'Lowest ceiling 100 ft AGL (4 cells)'", () => {
+  const r = C.areaCeil([cell("a", 200), cell("b", 100), cell("c", 400), cell("d", 300)], { k: "ok", ft: 200 });
+  assert.equal(C.areaCeilTxt(r), "Lowest ceiling 100 ft AGL (4 cells)");
+});
+t("the launch point counts too (lower launch value wins)", () => {
+  const r = C.areaCeil([cell("a", 200), cell("b", 300)], { k: "ok", ft: 50 });
+  assert.equal(r.ft, 50); assert.deepEqual(r.lowestKeys, []);
+});
+t("an unchecked cell makes the answer unknown, keeping the lowest found", () => {
+  const r = C.areaCeil([cell("a", 200), cell("b", null)], { k: "ok", ft: 200 });
+  assert.equal(r.k, "unk"); assert.equal(r.ft, null); assert.equal(r.lowestKnown, 200);
+  assert.match(C.areaCeilTxt(r), /Ceiling unknown: 1 of 2 cells not checked \(lowest found 200 ft AGL\)/);
+  assert.equal(C.altCeilState(150, r).k, "unk");
+});
+t("controlled launch point with no grid stays 'nogrid' (stricter)", () => {
+  assert.equal(C.areaCeil([cell("a", 200)], { k: "nogrid", ft: null }).k, "nogrid");
+});
+t("cellCeil: live vs saved, lower wins; no data = unknown", () => {
+  assert.deepEqual([C.cellCeil({ ft: 200 }, { k: "ok", ceil: 100 }).ft, C.cellCeil({ ft: 200 }, { k: "ok", ceil: 100 }).src], [100, "saved-lower"]);
+  assert.equal(C.cellCeil({ ft: 100 }, { k: "ok", ceil: 200 }).src, "live");
+  assert.equal(C.cellCeil(null, { k: "nogrid" }).k, "nogrid");
+  assert.equal(C.cellCeil(null, { k: "ok", ceil: 150 }).ft, 150, "live says no cell, saved has one: use the number");
+  assert.equal(C.cellCeil(undefined, { k: "ok", ceil: 150 }).src, "saved");
+  assert.equal(C.cellCeil(undefined, { k: "outside" }).k, "unk");
+  assert.equal(C.cellCeil(undefined, null).k, "unk");
+});
+
 console.log(n + " tests passed");
