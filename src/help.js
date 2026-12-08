@@ -17,6 +17,14 @@ function helpHTML(){
    <nav class="hchips" aria-label="Help sections">${HELP_NAV.map(([k,l],i)=>`<a href="#help:${k}" data-help="${k}"><span class="hnum">${i+1}</span>${esc(l)}</a>`).join("")}</nav></div>
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
+  <div class="hcard hmap"><h3>The six tabs</h3><ul>
+   <li><b>Pre-flight:</b> the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
+   <li><b>Pilot &amp; LAANC:</b> your pilot and aircraft details, the checklist, your LAANC request and links to Aloft Air Control and AirHub Portal.</li>
+   <li><b>Weather:</b> the weather reports and forecast for your spot.</li>
+   <li><b>Near You:</b> where you are standing, what is around you, nearby towers and the California TFR list. For reference: these never change your status.</li>
+   <li><b>Requirements:</b> what you need to fly legally.</li>
+   <li><b>Resources:</b> official FAA links, where SkyClear gets its data, and the step-by-step LAANC provider guides (cost, apps, support).</li></ul></div>
+
   <section class="hsec" id="help-flights" aria-labelledby="hh-flights"><h2 id="hh-flights"><span class="hnum">1</span>Add flights</h2>
    <p class="hsum">Plan one flight or a whole week. <b>Each flight has its own</b> place, time, flight type, altitude, drone, checklist, LAANC request and go / no-go status. Your pilot details are shared by all of them.</p>
    ${helpFig("flights","The Flights panel, opened from the flight bar",[
@@ -112,7 +120,7 @@ function helpHTML(){
     <div class="hcard"><h3>Keep it private</h3><p>The code and the file hold your name, certificate, phone, email and drone numbers. Don't post a screenshot of the code, and don't email or share the file. Your details never go to a SkyClear server.</p></div></div>
   </section>
 
-  <section class="hsec" id="help-reading" aria-labelledby="hh-reading"><h2 id="hh-reading"><span class="hnum">6</span>Read the Pre-flight and Weather tabs</h2>
+  <section class="hsec" id="help-reading" aria-labelledby="hh-reading"><h2 id="hh-reading"><span class="hnum">6</span>Read the Pre-flight, Weather and Near You tabs</h2>
    <h3 class="hsub">The status</h3>
    <div class="hstats">
     ${helpBox("go","Go","Every check passed and you confirmed every checklist item.")}
@@ -135,6 +143,9 @@ function helpHTML(){
     "<b>Wind.</b> The arrow starts where the wind comes from. Speed and gusts are next to it.",
     "<b>The numbers:</b> visibility, cloud ceiling, temperature, dew point, altimeter (air pressure) and the flight category (VFR, MVFR, IFR, LIFR).",
     "<b>Raw METAR</b>, the original report. A plain-English reading is just above it."])}
+   <h3 class="hsub">The Near You tab</h3>
+   <p class="hsum">Reference only, so it never changes your status. <b>Where you are standing</b> shows your position and ground height. <b>Around you</b> lists airports and airspace within your search radius. <b>Nearby towers</b> shows the 3 nearest towers and frequencies. <b>California TFRs</b> lists every TFR in the FAA list for the state. Tap a name in the row at the top to jump to it.</p>
+   <p class="htip">Need to ask for LAANC? Open <b>Pilot &amp; LAANC</b> and tap Aloft Air Control or AirHub Portal. For costs, phone apps, support and the step-by-step guide, open <a href="#resources:guides" data-goto="res:guides">Resources</a>.</p>
    <p class="htip">Further down: the <b>forecast (TAF)</b> for your planned flight time, an <b>outbound heading</b> tool for headwind and tailwind, and the full report line by line. The Weather tab is for reading; the weather checks on the Pre-flight tab are what count toward the status.</p>
   </section>
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight.</p>
