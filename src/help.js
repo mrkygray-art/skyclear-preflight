@@ -29,7 +29,7 @@ function helpHTML(){
   <section class="hsec" id="help-flights" aria-labelledby="hh-flights"><h2 id="hh-flights"><span class="hnum">1</span>Add flights</h2>
    <p class="hsum">Plan one flight or a whole week. <b>Each flight has its own</b> place, time, flight type, altitude, drone, checklist, LAANC request and go / no-go status. Your pilot details are shared by all of them.</p>
    ${helpFig("flights","The Flights panel, opened from the flight bar",[
-    "<b>Flight bar.</b> On the <b>Flights</b> tab: the open flight, its time and its status. The Flights panel below it is always open.",
+    "<b>Flight bar.</b> On the <b>Flights</b> tab: the open flight, its time and its status. The Flights panel below it is always open. Below the list is the <b>Pre-flight record</b> of the selected flight: tap <b>Record</b> on any flight, including ones in the Archive, to see its record, and <b>Save as PDF</b> to keep a copy.",
     "<b>+ Add flight.</b> A new flight at the same place with the same drone. Change its name, time, type and altitude right here.",
     "<b>Duplicate this flight.</b> Pick a new date and time and tap <b>Make the copy</b>. Same place, drone, altitude and purpose; the checklist, authorization and status start fresh.",
     "<b>Remove this flight.</b> It moves to the Archive. Tap <b>Undo</b> within 10 seconds, or <b>Restore</b> it from the Archive later. Nothing is deleted unless you tap <b>Delete for good</b>.",

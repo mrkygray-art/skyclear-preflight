@@ -477,6 +477,17 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
  .tabbar .helpbtn{grid-column:2;grid-row:2;min-height:46px}
  .pfwhen{flex:1 1 100%}.pfwhen input{flex:1;width:auto;min-width:0;font-size:15px}
 }
+
+/* Flights tab: pre-flight record of the selected flight (+ print = PDF) */
+#flrecord{margin:18px 0 30px;max-width:760px}#flrecord .rhead h2{margin:0;font-family:var(--display);letter-spacing:.05em;text-transform:uppercase}#flrecord .rsub{margin:2px 0 10px;color:var(--muted)}
+#flrecord .rcard{background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:8px;overflow:hidden}
+#flrecord .rcard .sample{background:#ffd9a0;color:#4a2b00;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;text-align:center;padding:5px 8px}#flrecord .rcard .sample.liveb{background:#cdf3df;color:#0b4a2d}
+#flrecord .rcard .st{margin:12px 16px 4px;border-radius:6px;padding:10px 12px;font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:.04em;text-transform:uppercase}
+#flrecord .rwhen{margin:6px 16px;font-size:13px}#flrecord .rtext{margin:8px 16px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:12px;line-height:1.5}
+#flrecord .rfp{margin:8px 16px;font-size:12px}#flrecord .rfp small{display:block;color:var(--paper-muted)}#flrecord .rfp span{font-family:var(--mono);word-break:break-all}
+#flrecord .legal{margin:8px 16px 14px;font-size:11.5px;color:var(--paper-muted)}#flrecord .rbtns{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}#flrecord .rnote{font-size:13px;color:var(--muted)}
+.facts button[data-flrec]{white-space:nowrap}
+@media print{header,.tabbar,.prewrap,#flightbar,#flrecord .rbtns,#flrecord .rnote{display:none!important}body{background:#fff!important;color:#000!important}.wrap{max-width:none;padding:0}#flrecord{margin:0;max-width:none}#flrecord .rcard{border:1px solid #999;break-inside:auto}#flrecord .ahsum{break-inside:avoid;margin-top:12px;color:#000}#flrecord .ahtext{white-space:pre-wrap}}
 </style>
 </head>
 <body>
@@ -521,7 +532,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 </main>
 <div id="view-wx" hidden><div id="wxdyn"></div>
 </div>
-<div id="view-fl" hidden><div id="flightbar" class="flightbar"></div></div>
+<div id="view-fl" hidden><div id="flightbar" class="flightbar"></div><section id="flrecord" aria-label="Pre-flight record"></section></div>
 <div id="view-near" hidden><div id="neardyn"></div></div>
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
