@@ -2265,7 +2265,19 @@ document.addEventListener("input",e=>{const id=e.target.id;
   if(id==="flName"){const f=flActive();if(f){f.name=e.target.value.slice(0,80);f.updatedAt=new Date().toISOString();flSave();renderCard()}return}
   if(id==="flAlt"){S.req.alt=e.target.value;S.req.altSrc="user";S.req.altAsk=null;render();return}
   if(id==="flDupStart"&&FL_DUP){FL_DUP.start=e.target.value;return}});
-document.addEventListener("click",e=>{if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
+// Save flight button (Pre-flight bar): saves the open flight (location, date and time, flight area) and says what was kept.
+let PF_SAVE_T=null;
+function pfSaveFlight(){
+  const m=$("#pfSaveMsg");if(!m)return;clearTimeout(PF_SAVE_T);
+  const show=(html,warn)=>{m.className="pfsavemsg"+(warn?" warn":"");m.innerHTML=html;m.hidden=false;PF_SAVE_T=setTimeout(()=>{m.hidden=true},12000)};
+  if(FL_RO){show("Not saved. SkyClear couldn't use your saved flights ("+esc(FL_RO)+"), so changes are not being kept.",true);return}
+  if(!S.loc||!isFinite(S.loc.lat)||!isFinite(S.loc.lon)){show("Not saved. Pick a location first: Use my GPS, an address, a pin, or Go.",true);return}
+  let f=flActive();if(!f){f=newFlight({start:S.req.start||flNextStart(),loc:S.loc,acId:S.acId,model:S.model,alt:S.req.alt,ftype:S.ftype},new Date());FL.flights.push(f);FL.activeId=f.id}
+  flSync();flSave();if(typeof flRender==="function")flRender();
+  const d=parseDT(f.start);
+  show("<b>Flight saved:</b> "+esc(flName(f))+" · "+esc(flWhen(f))+" · "+(f.area?"flight area drawn":"no flight area drawn yet")+(d?"":" · <b>time not set</b>")+". <a data-tab=\"fl\" href=\"#flights\">View in Flights</a>",!d)
+}
+document.addEventListener("click",e=>{if(e.target.id==="pfSave"){pfSaveFlight();return}if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
 document.addEventListener("change",e=>{if(e.target.id==="pfStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
 // Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
 function flInit(){
