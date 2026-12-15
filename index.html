@@ -2261,8 +2261,7 @@ function ceilNotes(CS){
      only above 400 ft, data older than TFR_STALE_MIN or the last fetch failed, or no data at all.
    - Within TFR_AWARE_MI but beyond TFR_NOTE_MI: listed so the pilot knows ("No TFRs found in our data
      within 5 mi · 1 within 10 mi"). Never a plain "all clear".
-   NOTAMs: NOT checked on the live site. A NOTAM check on the FAA NOTAM Management Service is built but runs on FAA
-   staging data, so it shows only on previews (see loadNms); the row says so. */
+   The supplemental NOTAM check runs only when requested. */
 const TFR_AWARE_MI=10,TFR_NOTE_MI=5,TFR_STALE_MIN=15;
 const altTxt=l=>l?(l.ft===0&&l.ref==="AGL"?"surface":l.ft.toLocaleString()+" ft "+(l.ref==="unknown"?"(reference not listed)":l.ref)):"not listed";
 // UTC time with its UTC date, then local time with its local date (they can differ by a day)
@@ -2367,36 +2366,40 @@ function stateTfrHTML(){
    <div class="tfrlinks"><p>${stale?`<b class="tfr-stale">WARNING: this list is ${T.error?"not current (the last FAA fetch failed: "+esc(T.error)+")":"more than "+TFR_STALE_MIN+" minutes old"}.</b> `:""}${esc(TFR_DISCLAIMER)} Verify with official FAA sources before flight: ${links} · <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a></p></div></section>`;
 }
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="catfrmore")TFRL_OPEN=e.target.open},true);
-let TFR_DEB=0;function tfrWindowChanged(){clearTimeout(TFR_DEB);TFR_DEB=setTimeout(()=>{loadTfr();loadNms()},700)}
-/* NOTAM check from the FAA NOTAM Management Service (NMS), Ky's NMS brief, step 3. BEHIND A SWITCH:
-   shown only on preview and local copies, never on the live site (the server also refuses there), and only as
-   TEST DATA while the server is on NMS staging. It never changes the GO / HOLD / NO-GO call or any check row.
-   Wording per the NMS terms: "airspace notices from public NOTAM distribution", never "FAA data". */
-const NMS_TEST_UI=location.hostname!=="skyclear-preflight.vercel.app";
-let NMS_TOK=0;
+let TFR_DEB=0;function tfrWindowChanged(){clearTimeout(TFR_DEB);TFR_DEB=setTimeout(loadTfr,700)}
+/* The supplemental NOTAM check never changes the GO / HOLD / NO-GO call. */
+let nmsRequested=false;
+try{nmsRequested=sessionStorage.getItem("skyclear:notam-requested")==="1"}catch{}
+const nmsQuery=()=>tfrQuery(S.loc).replace("/api/tfr?","/api/airspace-check?");
+document.addEventListener("click",e=>{if(e.target.closest("[data-notam-check]"))loadNms()});
 async function loadNms(){
-  if(!NMS_TEST_UI)return;
-  const tok=++NMS_TOK;
+  if(nmsRequested)return;
+  const query=nmsQuery();
+  nmsRequested=true;
+  try{sessionStorage.setItem("skyclear:notam-requested","1")}catch{}
+  S.nms={state:"loading",query};
+  render();
   try{
-    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r,j;
-    try{r=await fetch(tfrQuery(S.loc).replace("/api/tfr?","/api/airspace-check?"),{signal:ac.signal});j=await r.json().catch(()=>null)}finally{clearTimeout(to)}
-    if(tok!==NMS_TOK)return;
-    if(r.status===404&&j&&j.enabled===false){S.nms={state:"off"};}
-    else if(!j||!Array.isArray(j.matches))throw new Error(j&&j.error||"server HTTP "+r.status);
-    else S.nms={state:j.checked?"live":"error",reason:j.error||"",test:j.testData!==false,env:j.env,age:j.dataAgeMinutes,stale:!!j.stale,matches:j.matches,unknown:j.unknownArea||[],elsewhere:j.unknownElsewhere||0,stored:j.totalStored,disclaimer:j.disclaimer||""};
-  }catch(e){if(tok!==NMS_TOK)return;S.nms={state:"error",reason:e&&e.name==="AbortError"?"timed out":String(e&&e.message||e)}}
+    const r=await fetch(query,{method:"POST",headers:{"X-SkyClear-NOTAM-Check":"1"},signal:AbortSignal.timeout(120000)});
+    const j=await r.json().catch(()=>null);
+    if(!r.ok||!j?.checked||!Array.isArray(j.matches))throw new Error(j?.error||"server HTTP "+r.status);
+    S.nms={state:"live",query,reason:j.error||"",test:j.testData===true,env:j.env,age:j.dataAgeMinutes,stale:!!j.stale,matches:j.matches,unknown:j.unknownArea||[],disclaimer:j.disclaimer||""};
+  }catch(e){S.nms={state:"error",query,reason:e?.name==="TimeoutError"?"timed out":String(e?.message||e)}}
   render();
 }
 function nmsHTML(){
-  if(!NMS_TEST_UI)return "";
   const N=S.nms;
-  if(!N||N.state==="off")return "";
-  const head=`<div class="nmsbox"><p class="nmstag">TEST DATA · NOTAM check in development · not for flight decisions</p>`;
-  if(N.state!=="live")return head+`<p><b>Airspace notices:</b> ${esc(N.state==="error"?"not loaded ("+N.reason+")":"loading…")}</p></div>`;
+  const head=`<div class="nmsbox"><p><b>Supplemental NOTAM check</b></p>`;
+  const faa=`<p><a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a></p></div>`;
+  if(!nmsRequested)return head+`<button type="button" data-notam-check>Check NOTAMs</button>`+faa;
+  if(N?.state==="loading")return head+`<p role="status">Checking airspace notices…</p>`+faa;
+  if(!N||N.query!==nmsQuery())return head+`<p>This session’s check was for a different flight or page view. Check the FAA for this flight.</p>`+faa;
+  if(N.state==="error")return head+`<p role="status">Check unavailable. ${esc(N.reason)}</p>`+faa;
+  const label=N.test?`<p class="nmstag">TEST DATA · not for flight decisions</p>`:"";
   const age=N.age==null?"":N.age<1?"Updated just now":"Updated "+N.age+" min ago";
   const lim=a=>(a.lower?altTxt(a.lower):"floor not listed")+" to "+(a.upper?altTxt(a.upper):"top not listed");
   const row=m=>`<li><b>${m.kind==="tfr"?"TFR":"Drone activity"} ${esc(m.number)}${m.kind==="uas"?" ("+esc(m.location)+")":""}</b> · ${m.inside?"you are inside":m.mi+" mi"} · ${m.areas.map(a=>esc(lim(a))+(a.activeDuringFlight?"":" · not active during your flight")).join("; ")}<br><small>${esc(m.text.slice(0,180))}${m.text.length>180?"…":""}</small></li>`;
-  return head+`<p><b class="${N.stale?"tfr-stale":""}">Airspace notices: ${esc(age)}${N.stale?" · STALE":""}</b> · ${N.matches.length?N.matches.length+" within "+TFR_AWARE_MI+" mi":"No matching NOTAMs found in our data within "+TFR_AWARE_MI+" mi"}${N.env==="staging"?" · source: NMS staging (pre-production, may include test notices)":""}</p>
+  return head+label+`<p><b class="${N.stale?"tfr-stale":""}">Airspace notices: ${esc(age)}${N.stale?" · STALE":""}</b> · ${N.matches.length?N.matches.length+" within "+TFR_AWARE_MI+" mi":"No matching NOTAMs found in our data within "+TFR_AWARE_MI+" mi"}${N.env==="staging"?" · source: NMS staging (pre-production, may include test notices)":""}</p>
    ${N.stale&&N.reason?`<p class="tfr-stale">Last update failed: ${esc(N.reason)}</p>`:""}
    ${N.matches.length?`<ul>${N.matches.map(row).join("")}</ul>`:""}
    ${N.unknown.length?`<p>Area unknown, review manually: ${N.unknown.map(u=>esc(u.number+" "+u.location)+" ("+esc(u.notes.join("; "))+")").join(" · ")}</p>`:""}
@@ -2795,7 +2798,7 @@ async function loadAll(){
       }
     }catch(e){if(tok!==S.token)return;S.faa={state:"error",surface:[],grid:null,cells:[],reason:String(e&&e.message||e),at:new Date()};render()}
   })());
-  loadTfr();loadNms();loadObstacles();loadStateTfrs();
+  loadTfr();loadObstacles();loadStateTfrs();
   await Promise.all(jobs);
 }
 function syncPreset(){const sel=$("#preset");if(!sel)return;const x=S.loc.src==="preset"&&PRESETS.find(z=>z.name===S.loc.label);sel.value=x?x.k:"";}

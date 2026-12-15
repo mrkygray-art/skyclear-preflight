@@ -1,4 +1,4 @@
-// NOTAM store + sync. One scheduled job (api/nms-sync.js, called by QStash) pulls from NMS; pilots only read.
+// NOTAM store + sync. Requested checks pull from NMS under a shared cooldown.
 // Storage: Upstash Redis over its REST API when UPSTASH_REDIS_REST_URL/TOKEN are set, otherwise in memory
 // (tests and local runs). The set is stored gzip+base64 under one key, so a read is one request.
 // Rules from Ky's NMS brief: full pull at most once per 24 h, delta otherwise (production: no more than one
@@ -25,14 +25,15 @@ function makeKv(env = process.env, deps = {}) {
     if (j.error) throw new Error("store error");
     return j.result;
   };
-  return { kind: "upstash", get: (k) => cmd(["GET", k]), set: (k, v) => cmd(["SET", k, v]) };
+  return { kind: "upstash", get: (k) => cmd(["GET", k]), set: (k, v) => cmd(["SET", k, v]),
+    claimRefresh: () => cmd(["SET", "skyclear:nms:refresh", "1", "NX", "EX", 300]).then((r) => r === "OK") };
 }
 
 const pack = (o) => zlib.gzipSync(JSON.stringify(o)).toString("base64");
 const unpack = (s) => (s ? JSON.parse(zlib.gunzipSync(Buffer.from(s, "base64")).toString("utf8")) : null);
 const empty = () => ({ v: 1, env: null, notams: {}, lastSync: null, lastBootstrap: null, lastAttempt: null, lastError: null, lastErrorAt: null, counts: {} });
 
-async function load(kv) { try { return unpack(await kv.get(KEY)) || empty(); } catch (e) { const s = empty(); s.lastError = "could not read the NOTAM store"; return s; } }
+async function load(kv, strict = false) { try { return unpack(await kv.get(KEY)) || empty(); } catch (e) { if (strict) throw e; const s = empty(); s.lastError = "could not read the NOTAM store"; return s; } }
 
 const ended = (n, nowMs) => n.cancelationDate || (n.schedule && n.schedule.to && Date.parse(n.schedule.to) < nowMs);
 const relevant = (n) => n.kind === "tfr" || n.kind === "uas";
@@ -40,7 +41,7 @@ const relevant = (n) => n.kind === "tfr" || n.kind === "uas";
 // One sync step. source = makeSource(...) or a test double; returns the new state (also saved).
 async function sync(kv, source, opts = {}) {
   const now = opts.now || Date.now, t = now();
-  const st = await load(kv);
+  const st = await load(kv, opts.strict);
   const gap = MIN_GAP[source.env] || MIN_GAP.production;
   if (!opts.force && st.lastAttempt && t - Date.parse(st.lastAttempt) < gap) return { state: st, skipped: "too soon (rate limit)" };
   if (st.env && st.env !== source.env) { Object.assign(st, empty()); } // never mix staging and production data

@@ -188,20 +188,31 @@ t("/api/airspace-check: data, data age, test-data flag and disclaimer links; 502
   assert.equal(cp, 404); assert.equal(op.enabled, false); assert.equal(op.matches, undefined);
   delete ep._vercelEnv; delete ep._kv;
 });
-t("/api/nms-sync accepts only QStash-signed requests", async () => {
-  const { verify } = require("../../api/nms-sync.js");
-  const key = "sig_test_key", body = "";
-  const b64u = (b) => Buffer.from(b).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-  const mk = (claims, k = key) => { const h = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" })), p = b64u(JSON.stringify(claims)); return h + "." + p + "." + b64u(crypto.createHmac("sha256", k).update(h + "." + p).digest()); };
-  const now = Math.floor(Date.now() / 1000), good = { iss: "Upstash", sub: "https://x/api/nms-sync", exp: now + 300, nbf: now - 5, body: b64u(crypto.createHash("sha256").update(body).digest()) };
-  assert.equal(verify(mk(good), body, [key]), true);
-  assert.equal(verify(mk(good), body, ["old", key]), true); // next key works too
-  assert.equal(verify(mk(good, "wrong"), body, [key]), false);
-  assert.equal(verify(mk({ ...good, exp: now - 600 }), body, [key]), false);
-  assert.equal(verify(mk(good), "tampered", [key]), false);
-  assert.equal(verify("garbage", body, [key]), false);
+t("/api/nms-sync acknowledges old scheduled deliveries without syncing", async () => {
   const ep = require("../../api/nms-sync.js");
-  const [c] = await call(ep, { method: "GET", headers: {} }); assert.equal(c, 405);
+  assert.equal((await call(ep, { method: "GET" }))[0], 405);
+  const [code, body] = await call(ep, { method: "POST" });
+  assert.equal(code, 200);
+  assert.equal(body.skipped, "Scheduled NOTAM sync disabled");
+});
+
+t("requested checks reject cross-site requests and honor the shared Redis cooldown", async () => {
+  const ep = require("../../api/airspace-check.js");
+  const query = { lat: "33.746", lon: "-117.867" };
+  const headers = { "x-skyclear-notam-check": "1" };
+  assert.equal((await call(ep, { method: "POST", query }))[0], 403);
+  assert.equal((await call(ep, { method: "POST", query, headers: { ...headers, "sec-fetch-site": "cross-site" } }))[0], 403);
+
+  const commands = [];
+  const kv = makeKv({ UPSTASH_REDIS_REST_URL: "https://example.com", UPSTASH_REDIS_REST_TOKEN: "test" }, {
+    fetch: async (_url, options) => {
+      commands.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ result: commands.length === 1 ? "OK" : null }) };
+    },
+  });
+  assert.equal(await kv.claimRefresh(), true);
+  assert.equal(await kv.claimRefresh(), false);
+  assert.deepEqual(commands[0].slice(3), ["NX", "EX", 300]);
 });
 
 (async () => {
