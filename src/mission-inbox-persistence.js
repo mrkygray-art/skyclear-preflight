@@ -72,9 +72,10 @@
  }
  // One dedicated IndexedDB object store, single record. Read/modify/write happens in one
  // readwrite transaction serialized by IndexedDB across same-origin tabs. No localStorage fallback.
- function indexedDBAdapter(idb){
+ function indexedDBAdapter(idb,{database="skyclear.pending-mission-demo.v1"}={}){
   assert(idb&&typeof idb.open==="function","IndexedDB unavailable; inbox disabled");
-  const DB="skyclear.pending-mission-demo.v1",STORE="journal",KEY="events";
+  assert(["skyclear.pending-mission-demo.v1","skyclear.decision-rehearsal.v1"].includes(database),"Unsupported development journal database");
+  const DB=database,STORE="journal",KEY="events";
   async function open(){return new Promise((resolve,reject)=>{const req=idb.open(DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE)};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(Error("Inbox storage unavailable"));req.onblocked=()=>reject(Error("Inbox storage upgrade blocked"))})}
   async function transact(mode,fn){
    const db=await open();try{return await new Promise((resolve,reject)=>{
