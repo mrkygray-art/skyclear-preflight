@@ -4,7 +4,7 @@
  if(!["localhost","127.0.0.1","[::1]"].includes(location.hostname)||!["http:","https:"].includes(location.protocol)){$("blocked").hidden=false;return}
  $("workspace").hidden=false;
  const M=globalThis.PendingMissionJournal;
- let ledger,adapter;try{adapter=M.indexedDBAdapter(globalThis.indexedDB,{database:"skyclear.decision-rehearsal.v1"})}catch(e){$("status").textContent=e.message;return}
+ let ledger,adapter,outbox;try{adapter=M.indexedDBAdapter(globalThis.indexedDB,{database:"skyclear.decision-rehearsal.v1"});outbox=globalThis.PendingMissionStatusOutbox.makeOutbox(M.indexedDBAdapter(globalThis.indexedDB,{database:"skyclear.status-outbox-demo.v1"}))}catch(e){$("status").textContent=e.message;return}
  const id=n=>"22222222-2222-4222-8222-"+String(n).padStart(12,"0"),at="2027-02-01T18:00:00Z",pin={lat:35,lon:-117};
  const create={schema:"mission/2",projectId:id(1),missionId:id(2),requestId:id(3),revision:1,messageId:id(4),createdAt:at,requestType:"booking",service:"media",requested:{date:"2027-02-08",window:"morning",alternateDate:null,timezone:"America/Los_Angeles",flexible:false},location:{launch:pin,area:{type:"circle",center:pin,radiusM:25},confirmed:true,confirmation:{actorId:id(9),at,gate:"G2"},locationLabel:"Synthetic test site"},siteNotes:null,missionStatus:"pending",authorizationStatus:"unset",plannedWindow:null,plannedAltitudeFtAgl:null,aircraftModel:null,handoffApproval:{actorId:id(9),at,gate:"G3"},action:"create",operationType:"part107",label:"Synthetic pending mission",deliverables:["photos"],estimatedOnSiteMinutes:50,parentMissionId:null};
  const {missionStatus,authorizationStatus,plannedWindow,plannedAltitudeFtAgl,aircraftModel,...request}=create;
@@ -48,8 +48,42 @@
   if(row.pendingReview){const command={action:"acknowledge",missionId:row.message.missionId,revision:row.message.revision,messageId:row.message.messageId},p=await ledger.preview(command);const cancel=row.message.action==="cancel";const {l,c}=confirmation(cancel?"I acknowledge cancellation of this non-operational sample draft only.":"I accept the reviewed requested data into a non-operational planning draft.");root.append(l,btn(cancel?"Acknowledge draft cancellation":"Accept into planning draft",async()=>{if(!c.checked)throw Error("Explicit review required.");await ledger.commit(command,confirmLedger(p));await refresh(row.message.missionId);status("Review recorded. No operational flight changed.");},"primary"))}
 
   renderBridge(root,row);
+  await renderStatusPreview(root,row);
   root.append(el("h3","Local review history"));for(const h of row.history)root.append(el("p",h.type+" · revision "+h.revision+" · "+(h.action||h.decision)+" · "+new Date(h.at).toLocaleString(),"subtle"));
  }
+ async function renderStatusPreview(root,row){
+  root.append(el("h3","Private status return rehearsal"),el("p","Synthetic only. A local outbox retains exact JSON and a matching receipt. No network transfer, authorization or customer publication."));
+  const body=el("div");root.append(body);
+  let state;try{state=await outbox.read()}catch(e){body.append(el("p",e.message,"notice"));return}
+  body.append(field("Pending status",state.pending?"Revision "+state.pending.status.revision+" · awaiting receipt":"None"));
+  for(const h of state.history)body.append(field("Status revision "+h.status.revision,h.receipt?"Private receipt recorded — not customer released":"Pending private receipt"));
+  function download(raw,name){const url=URL.createObjectURL(new Blob([raw],{type:"application/json"}));const a=el("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+  if(state.pending){
+   body.append(btn("Download exact pending synthetic status",async()=>{
+    const latest=await ledger.read(),p=await outbox.retry(latest,row.message.missionId);
+    download(p.body,"synthetic-status-r"+p.status.revision+".json");status("Synthetic status file downloaded; not transmitted.");
+   }));
+   const label=el("label","Load matching synthetic receipt JSON"),file=el("input");file.type="file";file.accept=".json,application/json";label.append(file);body.append(label);
+   const result=el("div");body.append(result);
+   file.addEventListener("change",()=>safe(async()=>{
+    result.replaceChildren();const f=file.files[0];if(!f)return;if(f.size>16000)throw Error("Receipt too large");
+    const receipt=JSON.parse(await f.text());file.value="";
+    result.append(field("Receipt status revision",receipt.statusRevision),field("Receipt disposition",receipt.disposition),field("Receipt SHA-256",receipt.bodySha256));
+    const c=confirmation("Record this synthetic receipt only. No customer release or flight approval.");result.append(c.l,btn("Record receipt",async()=>{if(!c.c.checked)throw Error("Review receipt first.");await outbox.acknowledge(receipt,{confirmed:true});await refresh(row.message.missionId);status("Matching private receipt recorded.");},"primary"));
+   }));
+   return;
+  }
+  body.append(btn("Preview next private status",async()=>{
+   const latest=await ledger.read(),current=latest.rows.find(r=>r.message.missionId===row.message.missionId);
+   if(!current||canon(current)!==canon(row))throw Error("Mission changed. Refresh and review it again.");
+   const meta={messageId:crypto.randomUUID(),actorId:id(9),createdAt:simulatedNow().toISOString()},p=await outbox.preview(latest,row.message.missionId,meta),s=p.status;
+   const result=el("div");result.append(field("Status / source revision",s.revision+" / "+s.sourceMissionRevision),field("Authorization",s.authorization.status),field("Checks",Object.keys(s.checks).length+" not checked"),field("Planned flight window",s.plan?s.plan.window.start+" → "+s.plan.window.end:"Not set"),field("SHA-256",p.bodySha256));
+   const details=el("details"),summary=el("summary","Inspect synthetic private JSON"),pre=el("pre",JSON.stringify(s,null,2));pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px";details.append(summary,pre);result.append(details);
+   const c=confirmation("Save this exact synthetic private status for manual file rehearsal.");result.append(c.l,btn("Queue synthetic status",async()=>{if(!c.c.checked)throw Error("Confirm reviewed status.");const current=await ledger.read();await outbox.queue(current,row.message.missionId,meta,{confirmed:true,generation:p.generation,confirmationKey:p.confirmationKey});await refresh(row.message.missionId);status("Status queued locally; no transmission.");},"primary"));
+   if(body.lastElementChild?.dataset.preview==="yes")body.lastElementChild.remove();result.dataset.preview="yes";body.append(result);
+  }));
+ }
+
  function renderBridge(root,row){
   root.append(el("h3","Flight-list sandbox"),el("p","Using a simulated Pacific-time device and aircraft catalog. Rebuilt from the separate local decision journal; real flight storage is never opened or saved."));
   const link=bridge.inspect(sandbox,row);root.append(field("Mission link",link.state.replaceAll("_"," ")));
