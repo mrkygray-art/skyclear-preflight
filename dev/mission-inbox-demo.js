@@ -4,7 +4,7 @@
  if(!["localhost","127.0.0.1","[::1]"].includes(location.hostname)||!["http:","https:"].includes(location.protocol)){$("blocked").hidden=false;return}
  $("workspace").hidden=false;
  const M=globalThis.PendingMissionJournal;
- let inbox;try{inbox=M.createPersistentInbox(M.indexedDBAdapter(globalThis.indexedDB))}catch(e){$("status").textContent=e.message;return}
+ let ledger,adapter;try{adapter=M.indexedDBAdapter(globalThis.indexedDB,{database:"skyclear.decision-rehearsal.v1"})}catch(e){$("status").textContent=e.message;return}
  const id=n=>"22222222-2222-4222-8222-"+String(n).padStart(12,"0"),at="2027-02-01T18:00:00Z",pin={lat:35,lon:-117};
  const create={schema:"mission/2",projectId:id(1),missionId:id(2),requestId:id(3),revision:1,messageId:id(4),createdAt:at,requestType:"booking",service:"media",requested:{date:"2027-02-08",window:"morning",alternateDate:null,timezone:"America/Los_Angeles",flexible:false},location:{launch:pin,area:{type:"circle",center:pin,radiusM:25},confirmed:true,confirmation:{actorId:id(9),at,gate:"G2"},locationLabel:"Synthetic test site"},siteNotes:null,missionStatus:"pending",authorizationStatus:"unset",plannedWindow:null,plannedAltitudeFtAgl:null,aircraftModel:null,handoffApproval:{actorId:id(9),at,gate:"G3"},action:"create",operationType:"part107",label:"Synthetic pending mission",deliverables:["photos"],estimatedOnSiteMinutes:50,parentMissionId:null};
  const {missionStatus,authorizationStatus,plannedWindow,plannedAltitudeFtAgl,aircraftModel,...request}=create;
@@ -14,10 +14,13 @@
  // Only an in-memory synthetic flight-list copy. No access to the real Store or profile.
  const simulatedNow=()=>new Date("2027-02-01T19:00:00Z"),syntheticAircraft=[{id:"synthetic-aircraft",model:"Synthetic aircraft"}];
  const B=globalThis.PendingMissionFlightBridge;
- const bridge=B.makeBridge({newFlight,parseFlightStore,FA_VERSION,FLIGHTS_VERSION},{deviceZone:"America/Los_Angeles",aircraft:syntheticAircraft,now:simulatedNow});
- const priorFlight=newFlight({name:"Synthetic existing flight",loc:{lat:35,lon:-117},start:"2027-02-04T10:00",durH:"0",durM:"20",ftype:"commercial",laanc:"SYNTHETIC-EXISTING"},simulatedNow());
- const R=globalThis.PendingMissionPilotReview,reviewer=R.makeReview(bridge,{now:simulatedNow});
- let sandbox=bridge.createSandbox(JSON.stringify({version:FLIGHTS_VERSION,activeId:priorFlight.id,flights:[priorFlight]}));
+ const R=globalThis.PendingMissionPilotReview;
+ const bridgeFactory=clock=>B.makeBridge({newFlight,parseFlightStore,FA_VERSION,FLIGHTS_VERSION},{deviceZone:"America/Los_Angeles",aircraft:syntheticAircraft,now:clock});
+ const bridge=bridgeFactory(simulatedNow);
+ ledger=globalThis.PendingMissionDecisionJournal.makeLedger(bridgeFactory,adapter,{now:simulatedNow});
+ let sandbox;
+ const confirmLedger=p=>({confirmed:true,generation:p.generation,confirmationKey:p.confirmationKey});
+ const decisionCommand=(row,input)=>({action:"decide",missionId:row.message.missionId,revision:row.message.revision,messageId:row.message.messageId,input});
 
  const canon=v=>JSON.stringify(v,(_,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
  const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
@@ -34,24 +37,25 @@
   if(typeof raw!=="string"||raw.length>32000)throw Error("Invalid sample file");
   let m;try{m=JSON.parse(raw)}catch{throw Error("Invalid JSON")}
   if(!Object.values(samples).some(x=>canon(x)===canon(m)))throw Error("This development demo accepts only the exact supplied synthetic messages.");
-  const p=await inbox.preview(raw);const box=$("preview");box.append(el("h3","Message preview"),messageFields(p.message),el("p",p.disposition==="duplicate"?"This exact message was already recorded.":"Review before adding to the separate local inbox."));
-  if(p.disposition==="duplicate")return;
+  const command={action:"stage",message:m},p=await ledger.preview(command);const box=$("preview");box.append(el("h3","Message preview"),messageFields(m),el("p","Review before adding to the separate local decision journal."));
   const {l,c}=confirmation("I reviewed this synthetic message. Save it to the pending inbox only.");
-  box.append(l,btn("Stage pending message",async()=>{if(!c.checked)throw Error("Confirm the reviewed message.");const result=await inbox.stage(raw,{confirmed:true,expectedGeneration:p.generation,confirmationKey:p.confirmationKey,journalKey:p.journalKey});box.replaceChildren();await refresh(m.missionId);status(result.disposition==="duplicate"?"Duplicate already recorded.":"Message recorded in local inbox. No flight changed.");},"primary"))
+  box.append(l,btn("Stage pending message",async()=>{if(!c.checked)throw Error("Confirm the reviewed message.");await ledger.commit(command,confirmLedger(p));box.replaceChildren();await refresh(m.missionId);status("Message recorded in local journal. No flight changed.");},"primary"))
+
  }
- async function refresh(preferred=selected){const rows=await inbox.list();const list=$("list");list.replaceChildren();for(const row of rows){const m=row.message,b=btn(row.draft?.label||m.label||"Cancellation request",()=>refresh(m.missionId));b.append(el("small","Revision "+m.revision+" · "+(row.pendingReview?"Pending review":row.draft?.state==="withdrawn"?"Draft withdrawn":"Planning draft"),"subtle"));list.append(b)}if(!rows.length)list.append(el("p","No pending missions."));selected=rows.some(x=>x.message.missionId===preferred)?preferred:null;await detail(rows.find(x=>x.message.missionId===selected))}
+ async function refresh(preferred=selected){const snapshot=await ledger.read(),rows=snapshot.rows;sandbox=snapshot.sandbox;const list=$("list");list.replaceChildren();for(const row of rows){const m=row.message,b=btn(row.draft?.label||m.label||"Cancellation request",()=>refresh(m.missionId));b.append(el("small","Revision "+m.revision+" · "+(row.pendingReview?"Pending review":row.draft?.state==="withdrawn"?"Draft withdrawn":"Planning draft"),"subtle"));list.append(b)}if(!rows.length)list.append(el("p","No pending missions."));selected=rows.some(x=>x.message.missionId===preferred)?preferred:null;await detail(rows.find(x=>x.message.missionId===selected))}
  async function detail(row){const root=$("detail");root.replaceChildren(el("h2","Mission review"));if(!row){root.append(el("p","Select a mission."));return}root.append(messageFields(row.message),el("p",row.pendingReview?"Pending review":"Reviewed local draft","notice"));
   if(row.draft){const d=row.draft;root.append(el("h3","Reviewed planning draft"),field("State",d.state==="withdrawn"?"Withdrawn — no operational flight":"Planning draft, not an operational flight"),field("Reviewed revision",d.reviewedRevision),field("Prior reviewed on-site estimate",d.estimatedOnSiteMinutes+" minutes"),field("Planned flight time / altitude / aircraft","Unset"),field("Authorization","Not assessed"))}
-  if(row.pendingReview){const review=await inbox.reviewPreview(row.message.missionId);if(review.message.messageId!==row.message.messageId||review.message.revision!==row.message.revision)throw Error("Inbox changed. Refresh before reviewing.");const decision=row.message.action==="cancel"?"acknowledge_cancel":"accept_draft";const {l,c}=confirmation(decision==="acknowledge_cancel"?"I acknowledge the cancellation of this non-operational sample draft only.":"I accept the reviewed requested data into a non-operational planning draft.");root.append(l,btn(decision==="acknowledge_cancel"?"Acknowledge draft cancellation":"Accept into planning draft",async()=>{if(!c.checked)throw Error("Explicit review required.");await inbox.review(row.message.missionId,{confirmed:true,journalKey:review.journalKey,revision:review.message.revision,messageId:review.message.messageId,decision});await refresh(row.message.missionId);status("Review recorded. No operational flight changed.");},"primary"))}
+  if(row.pendingReview){const command={action:"acknowledge",missionId:row.message.missionId,revision:row.message.revision,messageId:row.message.messageId},p=await ledger.preview(command);const cancel=row.message.action==="cancel";const {l,c}=confirmation(cancel?"I acknowledge cancellation of this non-operational sample draft only.":"I accept the reviewed requested data into a non-operational planning draft.");root.append(l,btn(cancel?"Acknowledge draft cancellation":"Accept into planning draft",async()=>{if(!c.checked)throw Error("Explicit review required.");await ledger.commit(command,confirmLedger(p));await refresh(row.message.missionId);status("Review recorded. No operational flight changed.");},"primary"))}
+
   renderBridge(root,row);
   root.append(el("h3","Local review history"));for(const h of row.history)root.append(el("p",h.type+" · revision "+h.revision+" · "+(h.action||h.decision)+" · "+new Date(h.at).toLocaleString(),"subtle"));
  }
  function renderBridge(root,row){
-  root.append(el("h3","Flight-list sandbox"),el("p","Using a simulated Pacific-time device and aircraft catalog. This copy is in memory; the real flight list and active flight are never opened or saved."));
+  root.append(el("h3","Flight-list sandbox"),el("p","Using a simulated Pacific-time device and aircraft catalog. Rebuilt from the separate local decision journal; real flight storage is never opened or saved."));
   const link=bridge.inspect(sandbox,row);root.append(field("Mission link",link.state.replaceAll("_"," ")));
   for(const f of sandbox.flightStore.flights)root.append(field(f.name,(f.id===sandbox.flightStore.activeId?"Simulated active flight · ":"")+f.start+" · "+f.durH+"h "+f.durM+"m"+(f.missionPlanningBlocked?" · blocked; not a flight approval":" · existing synthetic record preserved")));
-  root.append(el("h3","Pilot decision rehearsal"),el("p","Decisions and job holds are in memory for this session only. No real calendar, pilot identity, authorization, or customer appointment is verified."));
-  const state=reviewer.current(row);root.append(field("Decision",state.state.replaceAll("_"," ")));
+  root.append(el("h3","Pilot decision rehearsal"),el("p","Decisions and simulated job holds are saved in a separate local IndexedDB journal. No real calendar, pilot identity, authorization, or customer appointment is verified."));
+  const state=row.pilotDecision;root.append(field("Decision",state.state.replaceAll("_"," ")));
   if(state.receipt){const r=state.receipt;root.append(field("Last reviewed revision",r.revision),field("Decision",r.disposition.replaceAll("_"," ")));if(r.hold)root.append(field("Simulated door-to-door hold",r.hold.departureUTC+" → "+r.hold.returnUTC));}
   if(row.pendingReview){root.append(el("p","Acknowledge the latest requested data before deciding.","notice"));return}
   if(state.receipt?.revision===row.message.revision||state.state==="conflict"){root.append(el("p","This revision already has a decision or conflict. A new revision or approved reconciliation is required.","notice"));return}
@@ -80,10 +84,10 @@
       input.logistics=Object.fromEntries(logisticsFields.map(([key])=>[key,num(key)]));
       for(const [key,c] of Object.entries(confirmations))input[key]=c.checked;
     }else if(decision==="request_changes"||decision==="decline")input.reason=inputs.reason.value;
-    const latest=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");if(!latest||canon(latest)!==canon(row))throw Error("Inbox changed. Refresh and review the new revision.");const p=reviewer.preview(latest,sandbox,input);
+    const latest=(await ledger.read()).rows.find(r=>r.message.missionId===row.message.missionId);if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");if(!latest||canon(latest)!==canon(row))throw Error("Inbox changed. Refresh and review the new revision.");const command=decisionCommand(latest,input),preview=await ledger.preview(command),p=preview.result;if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");
     result.replaceChildren(el("p",p.disposition.replaceAll("_"," "),"notice"),field("Mission revision",latest.message.revision),field("Authorization","Unset; no operational release"));
     if(p.hold)result.append(field("Planning window starts (UTC)",p.hold.planningWindowStartsUTC),field("Depart (UTC)",p.hold.departureUTC),field("Return (UTC)",p.hold.returnUTC),field("Door-to-door hold",p.hold.travelAndSiteMinutes+" minutes"),field("Total site time",p.hold.siteMinutes+" minutes"),field("Airborne time",p.plan.explicitPlan.durationMinutes+" minutes"),field("Planned site-local start",p.plan.explicitPlan.localStart+" · "+p.plan.explicitPlan.timezone),field("Proposed altitude",p.plan.altitudeFtAgl+" ft AGL"),field("Aircraft",syntheticAircraft.find(a=>a.id===p.plan.aircraftId)?.model||"Unknown"),field("Purpose",p.plan.purpose));
-    const c=confirmation("Record this exact synthetic decision.");result.append(c.l,btn("Record decision",async()=>{if(!c.c.checked||previewGeneration!==formGeneration)throw Error("Confirm exact decision.");const current=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");const out=reviewer.decide(current,sandbox,input,{confirmed:true,confirmationKey:p.confirmationKey});sandbox=out.sandbox;await refresh(row.message.missionId);status("Synthetic decision recorded. No operational flight or customer status changed.");},"primary"));
+    const c=confirmation("Record this exact synthetic decision.");result.append(c.l,btn("Record decision",async()=>{if(!c.c.checked||previewGeneration!==formGeneration)throw Error("Confirm exact decision.");if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");await ledger.commit(command,confirmLedger(preview));await refresh(row.message.missionId);status("Synthetic decision saved to the local decision journal. No operational flight or customer status changed.");},"primary"));
   }),result);
   function reset(){formGeneration++;result.replaceChildren()}
   function toggle(){const decision=inputs.decision.value;for(const node of planFields)node.hidden=decision!=="accept_plan";reasonField.hidden=!["request_changes","decline"].includes(decision);reset()}
