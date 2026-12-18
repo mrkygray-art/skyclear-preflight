@@ -499,7 +499,7 @@ function wxPanel(D){
 
 /* ---- main render ---- */
 let LAST={};
-function render(){
+function render(){MissionGate.assertOperational();
   drTrack();faLiveQuery();
   const D=derived();const {C,controlled}=buildChecks(D);const ov=overall(C);LAST={D,C,ov,controlled};
   const loading=S.wx.mode==="loading";
@@ -570,7 +570,7 @@ function ahHTML(){
 function ahCopy(){const txt=ahData().text,b=$("#ahcopy"),done=()=>{const x=$("#ahcopy");if(x){x.textContent="Copied";setTimeout(()=>{const y=$("#ahcopy");if(y)y.textContent="Copy summary"},1600)}},
   sel=()=>{const t=$("#ahtext");if(!t)return;const rg=document.createRange();rg.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(rg);if(b)b.textContent="Selected: press Ctrl+C"};
   try{navigator.clipboard.writeText(txt).then(done).catch(sel)}catch(e){sel()}}
-function renderCard(){
+function renderCard(){MissionGate.assertOperational();
   const {D,C,ov}=LAST;const t=S.scanAt,L=S.loc;
   const local=t.getFullYear()+"-"+p(t.getMonth()+1)+"-"+p(t.getDate())+" "+p(t.getHours())+":"+p(t.getMinutes());
   const utc=p(t.getUTCHours())+":"+p(t.getUTCMinutes())+"Z";
@@ -618,7 +618,7 @@ function srcTimes(W){
     ["NOTAMs","not checked by SkyClear (NOTAM check in testing)"]];
 }
 function posSrc(L){return L.src==="gps"?"GPS ±"+Math.round(L.acc)+" m":L.pin?(L.pinOk?"pin, confirmed":"pin, not confirmed"):L.src}
-function recLines(ov,local,utc,W,D){ // the plain-text pre-flight record (Copy record text, the Flights tab record and its PDF)
+function recLines(ov,local,utc,W,D){MissionGate.assertOperational(); // the plain-text pre-flight record (Copy record text, the Flights tab record and its PDF)
   const L=S.loc;
   const lines=["PRE-FLIGHT RECORD "+(S.wx.mode==="live"?"":"(PREVIEW, SAMPLE WEATHER) ")+S.scanId,"Status: "+ov.t,"Pilot: "+(S.pilot||"-")+" | Remote Pilot Cert: "+(S.cert||"-"),"Aircraft: "+(S.model||"-")+" | Reg: "+(S.reg||"-")+(S.regExp?" (exp "+S.regExp+")":"")+" | Remote ID: "+(RIDNAME[S.ridType]||"-")+" "+(S.ridId||""),...(()=>{const a=acWxLine(D);return a?["Aircraft vs weather (advisory, not part of the status): "+a.txt+" ["+a.ac+"]"]:[]})(),"Position: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+" ("+posSrc(L)+") | Scanned "+local+" local ("+utc+")","Nearest Class B: "+(D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi":"n/a"),""].concat(LAST.C.map(c=>"["+c.status.toUpperCase()+"] "+c.label+": "+c.value));
   if(W&&W.raw){lines.push("","METAR: "+W.raw);if(W.tafRaw)lines.push("TAF: "+W.tafRaw.replace(/\n\s*/g," "))}
@@ -634,7 +634,7 @@ function copyText(ov,local,utc,W,D){
 }
 
 /* ---- data loading ---- */
-async function loadAll(){
+async function loadAll(){MissionGate.assertOperational();
   const tok=++S.token;S.scanAt=new Date();S.scanId=newId();
   S.tfr={state:"none"};S.obs={state:"none"};FA_LIVE.sig="";
   S.wx.mode="loading";S.elev={ft:null,src:""};S.place={text:"",src:""};S.faa={state:"none",surface:[],grid:null};
@@ -1298,7 +1298,7 @@ const PURPOSES=["Site survey","Roof inspection","Real estate photos","Constructi
 const dtLocal=d=>d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes());
 const parseDT=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d};
 function defaultStart(){return nextQuarter(new Date())} // review fix 4: the next quarter hour, local time
-function reqPlan(CS){
+function reqPlan(CS){MissionGate.assertOperational();
   const r=S.req,start=parseDT(r.start)||defaultStart(),durMin=(+r.durH||0)*60+(+r.durM||0);
   const RC=CS?reqCeil(CS):null,alt=r.alt!==""?+r.alt:(RC&&RC.ft>0?RC.ft:NaN);
   const purpose=r.purpose==="Other (type below)"?r.purposeOther:r.purpose;
@@ -1327,7 +1327,7 @@ function reqCtx(D,CS){
     lat:S.loc.lat,lon:S.loc.lon,groundFt:groundElev().ft,classes:statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes,
     ceil:(()=>{const RC=reqCeil(CS);return {k:RC.k,ft:RC.ft,src:RC.src,eff:SAVED&&SAVED.effTxt||""}})(),wxOk:S.wx.mode==="live"&&!!(currentWx(D)||{}).m,now:new Date(),sunrise:s.sunrise,sunset:s.sunset};
 }
-function reqText(D,CS,plan,v){
+function reqText(D,CS,plan,v){MissionGate.assertOperational();
   const nm=String(S.pilot||"").trim().split(/\s+/),given=nm.slice(0,-1).join(" "),family=nm.slice(-1)[0],L=S.loc,ge=groundElev().ft;
   const end=new Date(plan.start.getTime()+plan.durMin*60000),fac=[...new Set([...(S.faa.cells||[]).flatMap(c=>c.apts.map(a=>a.id)),...((CS.sv&&CS.sv.k==="ok"&&CS.sv.fac)||[]).map(f=>f[0])].map(id=>String(id).replace(/^K(?=[A-Z0-9]{3}$)/,"")))];
   const near=D.list.slice(0,3).map(a=>a.id+" "+fmt1(a.dist)+" mi "+compass(a.brg)).join(", ");
@@ -1400,7 +1400,7 @@ function laancReqHTML(D,controlled,CS){
     <div><label for="laancTo">Approved until</label><input id="laancTo" type="datetime-local" value="${esc(S.laancTo)}"></div>
    </div>${auTxt}</details>`;
 }
-function reqCopy(){
+function reqCopy(){MissionGate.assertOperational();
   const D=LAST.D,CS=ceilState(LAST.controlled),plan=reqPlan(CS),v=validateRequest(plan,reqCtx(D,CS));
   if(!v.ok)return;
   const txt=reqText(D,CS,plan,v),box=$("#reqcopybox"),show=()=>{box.style.display="block";box.textContent=txt};
@@ -2120,14 +2120,14 @@ function drReuseHTML(){
    fields back into S and re-checks (loadAll). Pilot profile and aircraft list keep their own keys. */
 const FL_STORE=Store.KEYS.flights;
 let FL={version:FLIGHTS_VERSION,activeId:null,flights:[]},FL_RO="",FL_OPEN=false,FL_VIEW="today",FL_UNDO=null,FL_DUP=null,FL_STALE=false;
-function flLoad(){const raw=Store.raw(FL_STORE),
+function flLoad(){MissionGate.assertOperational();const raw=Store.raw(FL_STORE),
   r=parseFlightStore(raw);if(!r.ok){FL_RO=r.reason;return false}if(r.data){FL=r.data;return FL.flights.some(f=>!f.archived)}return false}
-function flSave(){if(FL_RO)return;Store.putJSON(FL_STORE,FL)}
-function flById(id){return FL.flights.find(f=>f.id===id)||null}
-function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
+function flSave(){MissionGate.assertOperational();if(FL_RO)return;Store.putJSON(FL_STORE,FL)}
+function flById(id){MissionGate.assertOperational();const f=FL.flights.find(f=>f.id===id)||null;MissionGate.assertFlight(f);return f}
+function flActive(){MissionGate.assertOperational();const f=flById(FL.activeId);return f&&!f.archived?f:null}
 function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,altSrc:S.req.altSrc||"",purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
   loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo,area:S.area?JSON.parse(JSON.stringify(S.area)):null}}
-function flApply(f){
+function flApply(f){MissionGate.assertFlight(f);
   S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",altSrc:f.altSrc||"",altAsk:null,purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});
   if(f.ftype!=null)S.ftype=f.ftype;S.manual=Object.assign({},f.manual||{});S.laanc=f.laanc||"";S.laancAlt=f.laancAlt||"";S.laancFrom=f.laancFrom||"";S.laancTo=f.laancTo||"";S.reqOpen=null;
   const p=acById(f.acId);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}else{S.acId="";S.acMk=S.acMdl="";S.model=f.model||""}saveProfile();
@@ -2135,7 +2135,7 @@ function flApply(f){
   S.area=f.area?faParse(f.area):null;if(typeof faReset==="function")faReset();
 }
 // Copy the open flight's fields (and, once the scan has finished, its status and weather) into the saved list.
-function flSync(){
+function flSync(){MissionGate.assertOperational();
   const f=flActive();if(!f)return;const before=JSON.stringify(f);Object.assign(f,flFromS());
   if(S.wx.mode!=="loading"&&S.faa.state!=="none"&&LAST.ov&&LAST.D){const D=LAST.D,W=currentWx(D),CS=ceilState(LAST.controlled);
     f.check={at:S.scanAt.toISOString(),ov:{k:LAST.ov.k,t:LAST.ov.t},controlled:!!LAST.controlled,ceilFt:CS.ft!=null?CS.ft:null,
@@ -2145,23 +2145,23 @@ function flSync(){
     try{const s=recSnap();if(s){const old=f.rec;f.rec=(old&&old.at===s.at&&old.lines.join("\n")===s.lines.join("\n"))?old:s;if(!f.rec.fp)recFp(f.rec,true)}}catch(e){}}
   if(JSON.stringify(f)!==before){f.updatedAt=new Date().toISOString();flSave()}
 }
-function flOpen(id){const f=flById(id);if(!f||f.archived)return;flSync();FL.activeId=id;flSave();flApply(f);FL_DUP=null;loadAll()}
-function flRecheck(id){if(!id||id===FL.activeId){if(S.wx.mode==="loading")return;flSync();loadAll()}else flOpen(id)}
+function flOpen(id){MissionGate.assertOperational();const f=flById(id);if(!f||f.archived)return;flSync();FL.activeId=id;flSave();flApply(f);FL_DUP=null;loadAll()}
+function flRecheck(id){MissionGate.assertOperational();if(!id||id===FL.activeId){if(S.wx.mode==="loading")return;flSync();loadAll()}else flOpen(id)}
 function flActiveStale(){return S.wx.mode!=="loading"&&!!S.scanAt&&flightStale({at:S.scanAt.toISOString()},new Date())}
 function flNextStart(){return dtLocal(defaultStart())}
-function flAdd(){flSync();const f=newFlight({start:flNextStart(),loc:S.loc,acId:S.acId,model:S.model,alt:S.req.alt,ftype:S.ftype},new Date());FL.flights.push(f);flOpen(f.id)}
-function flDuplicate(id,start){const s=flById(id);if(!s||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start||""))return;flSync();const f=duplicateFlight(s,start,new Date());FL.flights.push(f);flOpen(f.id)}
-function flRemove(id){const f=flById(id);if(!f)return;flSync();const wasActive=FL.activeId===id;f.archived=true;f.archivedAt=new Date().toISOString();f.updatedAt=f.archivedAt;
+function flAdd(){MissionGate.assertOperational();flSync();const f=newFlight({start:flNextStart(),loc:S.loc,acId:S.acId,model:S.model,alt:S.req.alt,ftype:S.ftype},new Date());FL.flights.push(f);flOpen(f.id)}
+function flDuplicate(id,start){MissionGate.assertOperational();const s=flById(id);if(!s||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(start||""))return;flSync();const f=duplicateFlight(s,start,new Date());FL.flights.push(f);flOpen(f.id)}
+function flRemove(id){MissionGate.assertOperational();const f=flById(id);if(!f)return;flSync();const wasActive=FL.activeId===id;f.archived=true;f.archivedAt=new Date().toISOString();f.updatedAt=f.archivedAt;
   clearTimeout(FL_UNDO&&FL_UNDO.t);FL_UNDO={id,wasActive,t:setTimeout(()=>{FL_UNDO=null;flRender()},10000)};
   if(wasActive){const g=groupFlights(FL.flights,new Date()),next=g.today[0]||g.days.flatMap(d=>d.flights)[0]||g.later[0]||g.earlier[g.earlier.length-1];
     if(next)flOpen(next.id);else flAdd()}else{flSave();flRender()}}
-function flRestore(id,reopen){const f=flById(id);if(!f)return;f.archived=false;f.archivedAt=null;f.updatedAt=new Date().toISOString();flSave();if(reopen)flOpen(id);else flRender()}
-function flUndo(){if(!FL_UNDO)return;const u=FL_UNDO;clearTimeout(u.t);FL_UNDO=null;flRestore(u.id,u.wasActive)}
-function flPurge(id){const f=flById(id);if(!f||!f.archived)return;if(!confirm("Delete "+flName(f)+" for good? This can't be undone."))return;FL.flights=FL.flights.filter(x=>x.id!==id);flSave();flRender()}
+function flRestore(id,reopen){MissionGate.assertOperational();const f=flById(id);if(!f)return;f.archived=false;f.archivedAt=null;f.updatedAt=new Date().toISOString();flSave();if(reopen)flOpen(id);else flRender()}
+function flUndo(){MissionGate.assertOperational();if(!FL_UNDO)return;const u=FL_UNDO;clearTimeout(u.t);FL_UNDO=null;flRestore(u.id,u.wasActive)}
+function flPurge(id){MissionGate.assertOperational();const f=flById(id);if(!f||!f.archived)return;if(!confirm("Delete "+flName(f)+" for good? This can't be undone."))return;FL.flights=FL.flights.filter(x=>x.id!==id);flSave();flRender()}
 function flName(f){return f.name||(f.loc&&f.loc.label)||"Flight"}
 function flWhen(f,short){const d=parseDT(f.start);if(!d)return "time not set";return d.toLocaleDateString([],short?{weekday:"short"}:{weekday:"short",month:"short",day:"numeric"})+" "+d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}
 // Status badge: the open flight uses the live result; others use their last check. Old or never checked = STALE.
-function flBadge(f){
+function flBadge(f){MissionGate.assertFlight(f);
   const act=f.id===FL.activeId,now=new Date();
   const c=act&&LAST.ov&&S.wx.mode!=="loading"?{at:S.scanAt.toISOString(),ov:LAST.ov,wx:{mode:S.wx.mode}}:act&&S.wx.mode==="loading"?{loading:true}:f.check;
   if(c&&c.loading)return `<span class="fbdg k-info">Checking…</span>`;
@@ -2169,7 +2169,7 @@ function flBadge(f){
   const stale=flightStale(c,now),mins=Math.round((now-new Date(c.at))/60000);
   return `<span class="fbdg k-${esc(c.ov.k)}${stale?" stale":""}" title="Checked ${esc(agoTxt(mins))}">${stale?"Stale · ":""}${esc(c.ov.t)}${c.wx&&c.wx.mode!=="live"?" (sample)":""}</span>`;
 }
-function flRow(f){
+function flRow(f){MissionGate.assertFlight(f);
   const act=f.id===FL.activeId,c=act?null:f.check,mins=c&&c.at?Math.round((Date.now()-new Date(c.at))/60000):null;
   return `<li class="frow${act?" on":""}"><button type="button" class="fopen" data-flopen="${esc(f.id)}" ${act?'aria-current="true"':""}>
     <span class="ft">${esc(flWhen(f))}</span><span class="fn">${esc(flName(f))}${f.name&&f.loc&&f.loc.label?` <small>${esc(f.loc.label)}</small>`:""}${(act?S.ftype:f.ftype)?` <small class="ftype">${(act?S.ftype:f.ftype)==="recreational"?"Recreational":"Commercial"}</small>`:""}</span>
@@ -2206,19 +2206,19 @@ function flHTML(){
 }
 /* ---- Flights tab: the Pre-flight record of the selected flight, with a PDF ("Save as PDF" in the print dialog) ---- */
 let FL_REC=null,FP_CACHE={};
-function recSnap(){ // the record of the open flight as it stands now; null while a scan is running
+function recSnap(){MissionGate.assertOperational(); // the record of the open flight as it stands now; null while a scan is running
   if(!LAST||!LAST.ov||!LAST.D||S.wx.mode==="loading"||!S.scanAt)return null;
   const t=S.scanAt,local=t.getFullYear()+"-"+p(t.getMonth()+1)+"-"+p(t.getDate())+" "+p(t.getHours())+":"+p(t.getMinutes()),utc=p(t.getUTCHours())+":"+p(t.getUTCMinutes())+"Z",W=currentWx(LAST.D);
   const ah=LAST.controlled?(()=>{try{return ahData().text}catch(e){return ""}})():"";
   return {id:S.scanId,at:t.toISOString(),k:LAST.ov.k,status:LAST.ov.t,sample:S.wx.mode!=="live",lines:recLines(LAST.ov,local,utc,W,LAST.D),ah,fp:""};
 }
 function recFp(r,save){sha(r.lines.join("\n")).then(h=>{const v=h.slice(0,32).toUpperCase().replace(/(.{8})/g,"$1 ").trim();r.fp=v;FP_CACHE[r.lines.join("\n")]=v;const e=document.getElementById("flrecfp");if(e&&e.dataset.rid===r.id)e.textContent=v;if(save)flSave()})}
-function recFor(f){ // live record for the open flight, stored record for any other flight
+function recFor(f){MissionGate.assertFlight(f); // live record for the open flight, stored record for any other flight
   if(!f)return null;
   if(flActive()&&f.id===FL.activeId){const s=recSnap();if(s){s.fp=FP_CACHE[s.lines.join("\n")]||"";if(!s.fp)recFp(s,false);return s}}
   return f.rec||null;
 }
-function flRecRender(){
+function flRecRender(){MissionGate.assertOperational();
   const el=$("#flrecord");if(!el)return;
   const f=flById(FL_REC)||flActive();
   if(!f){el.innerHTML="";return}
@@ -2236,14 +2236,14 @@ function flRecRender(){
    <div class="actions rbtns"><button type="button" data-flrecact="pdf" class="pri">Save as PDF</button><button type="button" data-flrecact="copy">Copy record text</button>${r.ah?`<button type="button" data-flrecact="ah">Copy summary</button>`:""}</div>
    <p class="rnote">Save as PDF opens your phone or browser print window: choose <b>Save as PDF</b> as the printer. The PDF contains this record only.</p>`;
 }
-function flRecAct(a){
+function flRecAct(a){MissionGate.assertOperational();
   const f=flById(FL_REC)||flActive();const r=recFor(f);if(!r)return;
   if(a==="pdf"){const t=document.title;document.title="SkyClear pre-flight record "+(f?flName(f).replace(/[^\w ]+/g,""):"")+" "+(r.at||"").slice(0,10);const back=()=>{document.title=t;window.removeEventListener("afterprint",back)};window.addEventListener("afterprint",back);window.print();return}
   const txt=a==="ah"?r.ah:r.lines.join("\n")+(r.fp?"\nFingerprint: "+r.fp:"");
   const b=document.querySelector('[data-flrecact="'+a+'"]');const done=()=>{if(b){const o=b.textContent;b.textContent="Copied";setTimeout(()=>{b.textContent=o},1600)}};
   try{navigator.clipboard.writeText(txt).then(done).catch(()=>{const t=document.getElementById("flrectext");if(t){const rg=document.createRange();rg.selectNodeContents(t);const s=getSelection();s.removeAllRanges();s.addRange(rg)}})}catch(e){}
 }
-function flRender(){const el=$("#flightbar");if(!el)return;FL_OPEN=true;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML();flRecRender()}
+function flRender(){MissionGate.assertOperational();const el=$("#flightbar");if(!el)return;FL_OPEN=true;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;el.innerHTML=flHTML();flRecRender()}
 setInterval(()=>{if(!document.hidden)flRender()},60000);
 document.addEventListener("focusout",e=>{if(FL_STALE&&$("#flightbar").contains(e.target))setTimeout(()=>{if(FL_STALE&&!$("#flightbar").contains(document.activeElement))flRender()},0)});
 document.addEventListener("click",e=>{
@@ -2271,7 +2271,7 @@ document.addEventListener("input",e=>{const id=e.target.id;
 document.addEventListener("click",e=>{if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
 document.addEventListener("change",e=>{if(e.target.id==="pfStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
 // Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
-function flInit(){
+function flInit(){MissionGate.assertOperational();
   const had=flLoad();
   if(had){const f=flActive()||groupFlights(FL.flights,new Date()).today[0]||FL.flights.find(x=>!x.archived);FL.activeId=f.id;flApply(f);flSave();return f.loc.src==="preset"}
   const f=newFlight(Object.assign(flFromS(),{start:S.req.start||flNextStart(),loc:S.loc}),new Date());FL.flights.push(f);FL.activeId=f.id;S.req.start=f.start;flSave();return true;
@@ -2326,7 +2326,7 @@ async function xferReceive(t){
    ${r.dropped.length?`<p class="xfernote">Skipped because they didn't look right: ${esc(r.dropped.join(", "))}.</p>`:""}
    <div class="xferbtns"><button type="button" id="xferok" class="pri">Import</button><button type="button" id="xferclose">Cancel</button></div>`);
 }
-function xferApply(){
+function xferApply(){MissionGate.assertOperational();
   const X=XFER_IN;if(!X)return;XFER_IN=null;
   Store.putJSON(XFER_BACKUP,{at:new Date().toISOString(),profile:Store.raw(PROFILE_STORE),aircraft:Store.raw(AC_STORE),drones:Store.raw(DR_STORE),flights:FL_RO?undefined:Store.raw(FL_STORE)});
   XFER_P.forEach(k=>S[k]=X.p[k]||"");
