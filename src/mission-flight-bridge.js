@@ -37,7 +37,7 @@
    assert(PURPOSES.includes(plan.purpose),"Select a pilot-reviewed commercial purpose");
    assert(typeof plan.aircraftId==="string"&&plan.aircraftId.length>0,"Select an aircraft");
    const matches=catalog.filter(a=>a.id===plan.aircraftId&&typeof a.model==="string"&&a.model.trim());assert(matches.length===1,"Select an aircraft from the available catalog");const ac=matches[0];
-   const stamp=at.toISOString(),source={schema:"mission/2",missionId:m.missionId,projectId:m.projectId,requestId:m.requestId,sourceMissionRevision:m.revision,sourceMessageId:m.messageId};
+   const stamp=at.toISOString(),source={schema:m.schema,missionId:m.missionId,projectId:m.projectId,requestId:m.requestId,sourceMissionRevision:m.revision,sourceMessageId:m.messageId};
    const loc={lat:m.location.launch.lat,lon:m.location.launch.lon,src:"manual",label:m.location.locationLabel,pin:true,pinOk:false};
    const area={version:core.FA_VERSION,id:"mission-area-"+m.missionId,type:"circle",createdAt:stamp,updatedAt:stamp,center:clone(m.location.area.center),radiusM:m.location.area.radiusM};
    const flight=core.newFlight({name:m.label,start:t.localStart,durH:String(Math.floor(t.durationMinutes/60)),durM:String(t.durationMinutes%60),alt:String(plan.altitudeFtAgl),altSrc:"user",ftype:"commercial",purpose:plan.purpose,purposeOther:plan.purpose==="Other (type below)"?SERVICE[m.service]:"",near:"",loc,acId:ac.id,model:ac.model,manual:{},laanc:"",laancAlt:"",laancFrom:"",laancTo:"",area},at);

@@ -25,7 +25,7 @@
   let m;try{m=JSON.parse(raw)}catch{throw Error("Invalid JSON")}
   assert(m&&["create","update","cancel"].includes(m.action),"Unsupported command");
   assert(exact(m,[...keys,...(m.action==="cancel"?["reason"]:[...requestKeys,...(m.action==="create"?createKeys:[])])]),"Unexpected or missing mission fields");
-  assert(m.schema==="mission/2"&&["projectId","missionId","requestId","messageId"].every(k=>uuid(m[k])),"Unsupported schema or identifier");
+  assert(["mission/2","mission/3"].includes(m.schema)&&["projectId","missionId","requestId","messageId"].every(k=>uuid(m[k])),"Unsupported schema or identifier");
   assert(Number.isInteger(m.revision)&&m.revision>0&&m.revision<=2147483647&&(m.action==="create"?m.revision===1:m.revision>=2),"Invalid revision");
   assert(timestamp(m.createdAt)&&gate(m.handoffApproval,"G3")&&Date.parse(m.handoffApproval.at)<=Date.parse(m.createdAt),"Invalid handoff metadata");
   if(m.action==="cancel"){assert(["customer_request","schedule","weather","authorization","site","equipment","other"].includes(m.reason),"Unsupported cancellation reason");return m}
@@ -34,8 +34,13 @@
   assert(Array.isArray(m.deliverables)&&m.deliverables.length>=1&&m.deliverables.length<=4&&new Set(m.deliverables).size===m.deliverables.length&&m.deliverables.every(x=>["photos","video","raw","inspection"].includes(x)),"Unsupported deliverables");
   assert(Number.isInteger(m.estimatedOnSiteMinutes)&&m.estimatedOnSiteMinutes>=1&&m.estimatedOnSiteMinutes<=1440,"On-site estimate required; no duration default");
   assert(m.parentMissionId===null||uuid(m.parentMissionId)&&m.parentMissionId!==m.missionId,"Invalid parent mission");
-  const q=m.requested;
-  assert(exact(q,["date","window","alternateDate","timezone","flexible"])&&allowedZone.has(q.timezone)&&(q.date===null||date(q.date))&&(q.alternateDate===null||date(q.alternateDate)&&q.alternateDate!==q.date)&&(q.window===null||["sunrise","morning","midday","afternoon","sunset","twilight","flexible"].includes(q.window))&&(q.flexible===null||typeof q.flexible==="boolean"),"Invalid requested date/window/timezone");
+  const q=m.requested,v3=m.schema==="mission/3";
+  assert(exact(q,["date","window","alternateDate","timezone","flexible",...(v3?["preferenceTimezone"]:[])])&&allowedZone.has(q.timezone)&&(q.date===null||date(q.date))&&(q.alternateDate===null||date(q.alternateDate)&&q.alternateDate!==q.date)&&(q.window===null||(v3?["morning","midday","afternoon","evening"]:["sunrise","morning","midday","afternoon","sunset","twilight","flexible"]).includes(q.window))&&(q.flexible===null||typeof q.flexible==="boolean"),"Invalid requested date/window/timezone");
+  if(v3){
+   const empty=q.date===null&&q.window===null&&q.alternateDate===null&&q.preferenceTimezone===null&&q.flexible===null;
+   const specific=date(q.date)&&["morning","midday","afternoon","evening"].includes(q.window)&&q.preferenceTimezone==="America/Los_Angeles"&&q.flexible===false;
+   assert(specific||(empty&&m.requestType==="quote"),"Incomplete or unsupported v3 flight preference");
+  }
   const l=m.location;
   assert(exact(l,["launch","area","confirmed","confirmation","locationLabel"])&&point(l.launch)&&l.confirmed===true&&gate(l.confirmation,"G2")&&Date.parse(l.confirmation.at)<=Date.parse(m.handoffApproval.at)&&text(l.locationLabel,200),"Invalid location review metadata");
   const a=l.area;
@@ -57,6 +62,7 @@
     return {kind:"pending_create",m,sig,old};
    }
    assert(identity(old.latest,m),"Mission identity changed");
+   assert(old.latest.schema===m.schema,"Mission contract version changed; explicit migration required");
    assert(!old.cancellationRequested,"Cancellation already staged; manual reconciliation required");
    assert(m.action!=="create"&&m.revision===old.latest.revision+1,"Stale, duplicate revision or revision gap");
    assert(pilot&&identity(pilot,m)&&states.has(pilot.missionStatus)&&pilot.sourceMissionRevision===old.latest.revision,"Previous revision not reconciled by pilot");
