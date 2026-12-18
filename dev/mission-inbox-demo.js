@@ -16,6 +16,7 @@
  const B=globalThis.PendingMissionFlightBridge;
  const bridge=B.makeBridge({newFlight,parseFlightStore,FA_VERSION,FLIGHTS_VERSION},{deviceZone:"America/Los_Angeles",aircraft:syntheticAircraft,now:simulatedNow});
  const priorFlight=newFlight({name:"Synthetic existing flight",loc:{lat:35,lon:-117},start:"2027-02-04T10:00",durH:"0",durM:"20",ftype:"commercial",laanc:"SYNTHETIC-EXISTING"},simulatedNow());
+ const R=globalThis.PendingMissionPilotReview,reviewer=R.makeReview(bridge,{now:simulatedNow});
  let sandbox=bridge.createSandbox(JSON.stringify({version:FLIGHTS_VERSION,activeId:priorFlight.id,flights:[priorFlight]}));
 
  const canon=v=>JSON.stringify(v,(_,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
@@ -49,14 +50,45 @@
   root.append(el("h3","Flight-list sandbox"),el("p","Using a simulated Pacific-time device and aircraft catalog. This copy is in memory; the real flight list and active flight are never opened or saved."));
   const link=bridge.inspect(sandbox,row);root.append(field("Mission link",link.state.replaceAll("_"," ")));
   for(const f of sandbox.flightStore.flights)root.append(field(f.name,(f.id===sandbox.flightStore.activeId?"Simulated active flight · ":"")+f.start+" · "+f.durH+"h "+f.durM+"m"+(f.missionPlanningBlocked?" · blocked; not a flight approval":" · existing synthetic record preserved")));
-  if(row.pendingReview||row.cancellationRequested||row.draft?.state!=="planning_draft"||link.state!=="unlinked"){if(link.state.includes("review_required"))root.append(el("p","Revision or cancellation requires explicit future pilot reconciliation. Existing linked record has not changed.","notice"));return}
+  root.append(el("h3","Pilot decision rehearsal"),el("p","Decisions and job holds are in memory for this session only. No real calendar, pilot identity, authorization, or customer appointment is verified."));
+  const state=reviewer.current(row);root.append(field("Decision",state.state.replaceAll("_"," ")));
+  if(state.receipt){const r=state.receipt;root.append(field("Last reviewed revision",r.revision),field("Decision",r.disposition.replaceAll("_"," ")));if(r.hold)root.append(field("Simulated door-to-door hold",r.hold.departureUTC+" → "+r.hold.returnUTC));}
+  if(row.pendingReview){root.append(el("p","Acknowledge the latest requested data before deciding.","notice"));return}
+  if(state.receipt?.revision===row.message.revision||state.state==="conflict"){root.append(el("p","This revision already has a decision or conflict. A new revision or approved reconciliation is required.","notice"));return}
+  if(link.state==="conflicting_link"){root.append(el("p","Conflicting linked records require manual reconciliation.","notice"));return}
+  if(link.state.includes("review_required"))root.append(el("p","A prior linked record will remain unchanged. A reviewed replacement or cancellation is not an operational release.","notice"));
   const form=el("div"),inputs={};
-  function input(key,label,type,placeholder){const l=el("label",label),x=el("input");x.type=type;x.placeholder=placeholder||"";x.style.cssText="display:block;width:100%;margin:5px 0 10px;padding:9px;background:#0b1017;color:#e6edf3;border:1px solid #456275;border-radius:6px";l.append(x);form.append(l);inputs[key]=x}
+  function input(key,label,type,placeholder){const l=el("label",label),x=el("input");x.type=type;x.placeholder=placeholder||"";if(type==="number"){x.min="0";x.step="1"}x.style.cssText="display:block;width:100%;margin:5px 0 10px;padding:9px;background:#0b1017;color:#e6edf3;border:1px solid #456275;border-radius:6px";l.append(x);form.append(l);inputs[key]=x}
+  function select(key,label,items){const l=el("label",label),x=el("select");x.style.cssText="display:block;width:100%;margin:5px 0 10px;padding:9px;background:#0b1017;color:#e6edf3;border:1px solid #456275;border-radius:6px";const blank=el("option","Choose…");blank.value="";x.append(blank);for(const [value,label] of items){const o=el("option",label);o.value=value;x.append(o)}l.append(x);form.append(l);inputs[key]=x;return l}
+  const result=el("div"),cancel=row.cancellationRequested;
+  select("decision","Decision",cancel?[["acknowledge_cancel","Acknowledge cancellation (simulation)"]]:[["accept_plan","Accept reviewed plan (simulation)"],["request_changes","Request changes"],["decline","Decline"]]);
+  const reasonField=select("reason","Reason",R.REASONS.map(v=>[v,v.replaceAll("_"," ")]));
+  const planStart=form.children.length;
   input("start","Explicit planned local start with UTC offset","text","2027-02-08T10:00-08:00");input("durationMinutes","Planned airborne duration (whole minutes)","number");input("altitudeFtAgl","Proposed altitude (ft AGL; authorization not assessed)","number");
-  function select(key,label,items){const l=el("label",label),x=el("select");x.style.cssText="display:block;width:100%;margin:5px 0 10px;padding:9px;background:#0b1017;color:#e6edf3;border:1px solid #456275;border-radius:6px";const blank=el("option","Choose…");blank.value="";x.append(blank);for(const [value,label] of items){const o=el("option",label);o.value=value;x.append(o)}l.append(x);form.append(l);inputs[key]=x}
   select("purpose","Reviewed commercial purpose",B.PURPOSES.map(v=>[v,v]));select("aircraftId","Synthetic aircraft",syntheticAircraft.map(a=>[a.id,a.model]));
-  const c=confirmation("I reviewed these explicit synthetic planning inputs. They are not a go/no-go assessment or authorization.");
-  const result=el("div");form.append(c.l,btn("Preview simulated flight record",async()=>{if(!c.c.checked||!inputs.durationMinutes.value||!inputs.altitudeFtAgl.value)throw Error("Enter all planning inputs and confirm.");const p={confirmed:true,start:inputs.start.value,durationMinutes:Number(inputs.durationMinutes.value),altitudeFtAgl:Number(inputs.altitudeFtAgl.value),purpose:inputs.purpose.value,aircraftId:inputs.aircraftId.value};const candidate=bridge.prepare(row,p);result.replaceChildren(el("p","Candidate is blocked from operational use.","notice"),field("Estimated on-site operations",candidate.reviewed.onSiteEstimateMinutes+" minutes"),field("Explicit planned flight duration",candidate.reviewed.explicitPlan.durationMinutes+" minutes"),field("UTC start",candidate.reviewed.explicitPlan.startUTC),field("Authorization","Unset — no operational approval"));const confirm=confirmation("Add this exact candidate to the simulated flight-list copy only.");result.append(confirm.l,btn("Add to simulated flight list",async()=>{if(!confirm.c.checked)throw Error("Review the exact candidate.");const current=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);const out=bridge.insertIntoSandbox(sandbox,current,p,{confirmed:true,confirmationKey:candidate.confirmationKey});sandbox=out.sandbox;await refresh(row.message.missionId);status("Sandbox flight recorded. No real flight changed.");},"primary"))}),result);for(const input of Object.values(inputs))input.addEventListener("input",()=>{c.c.checked=false;result.replaceChildren()});root.append(form);
+  const logisticsFields=[["planningLeadMinutes","Planning and authorization lead time before departure"],["outboundMinutes","Drive to site"],["setupMinutes","Setup"],["onSiteWorkMinutes","On-site work including airborne time"],["packMinutes","Pack up"],["returnMinutes","Drive back"]];
+  for(const [key,label] of logisticsFields)input(key,label+" (minutes)","number");
+  const checks=[["scopeReviewed","I reviewed scope and deliverables."],["locationReviewed","I reviewed the launch pin and area (not an actual location validation)."],["preferenceReviewed","I reviewed the requested date/window against my proposed time; it is not a confirmed appointment."],["logisticsReviewed","I reviewed the full job estimates."]];
+  const confirmations={};for(const [key,label] of checks){const c=confirmation(label);form.append(c.l);confirmations[key]=c.c}
+  const planFields=Array.from(form.children).slice(planStart);
+  const boundary=confirmation("I understand this is a synthetic local decision only, not authorization, flight release, or a customer notification.");
+  form.append(boundary.l,btn("Preview decision",async()=>{
+    const decision=inputs.decision.value,input={decision,noApprovalAcknowledged:boundary.c.checked};
+    if(decision==="accept_plan"){
+      const num=k=>inputs[k].value.trim()===""?null:Number(inputs[k].value);
+      input.plan={confirmed:true,start:inputs.start.value,durationMinutes:num("durationMinutes"),altitudeFtAgl:num("altitudeFtAgl"),purpose:inputs.purpose.value,aircraftId:inputs.aircraftId.value};
+      input.logistics=Object.fromEntries(logisticsFields.map(([key])=>[key,num(key)]));
+      for(const [key,c] of Object.entries(confirmations))input[key]=c.checked;
+    }else if(decision==="request_changes"||decision==="decline")input.reason=inputs.reason.value;
+    const latest=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);if(!latest||canon(latest)!==canon(row))throw Error("Inbox changed. Refresh and review the new revision.");const p=reviewer.preview(latest,sandbox,input);
+    result.replaceChildren(el("p",p.disposition.replaceAll("_"," "),"notice"),field("Authorization","Unset; no operational release"));
+    if(p.hold)result.append(field("Planning window starts (UTC)",p.hold.planningWindowStartsUTC),field("Depart (UTC)",p.hold.departureUTC),field("Return (UTC)",p.hold.returnUTC),field("Door-to-door hold",p.hold.travelAndSiteMinutes+" minutes"),field("Total site time",p.hold.siteMinutes+" minutes"),field("Airborne time",p.plan.explicitPlan.durationMinutes+" minutes"));
+    const c=confirmation("Record this exact synthetic decision.");result.append(c.l,btn("Record decision",async()=>{if(!c.c.checked)throw Error("Confirm exact decision.");const current=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);const out=reviewer.decide(current,sandbox,input,{confirmed:true,confirmationKey:p.confirmationKey});sandbox=out.sandbox;await refresh(row.message.missionId);status("Synthetic decision recorded. No operational flight or customer status changed.");},"primary"));
+  }),result);
+  function reset(){result.replaceChildren()}
+  function toggle(){const decision=inputs.decision.value;for(const node of planFields)node.hidden=decision!=="accept_plan";reasonField.hidden=!["request_changes","decline"].includes(decision);reset()}
+  inputs.decision.addEventListener("change",toggle);for(const input of Object.values(inputs))input.addEventListener("input",reset);for(const c of [...Object.values(confirmations),boundary.c])c.addEventListener("change",reset);
+  toggle();root.append(form);
  }
  for(const action of Object.keys(samples))$("sample-"+action).addEventListener("click",()=>safe(()=>preview(JSON.stringify(samples[action]))));
  $("download").addEventListener("click",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(create,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="synthetic-pending-mission.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
