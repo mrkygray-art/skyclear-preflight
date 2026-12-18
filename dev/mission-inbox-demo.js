@@ -60,7 +60,7 @@
   const form=el("div"),inputs={};
   function input(key,label,type,placeholder){const l=el("label",label),x=el("input");x.type=type;x.placeholder=placeholder||"";if(type==="number"){x.min="0";x.step="1"}x.style.cssText="display:block;width:100%;margin:5px 0 10px;padding:9px;background:#0b1017;color:#e6edf3;border:1px solid #456275;border-radius:6px";l.append(x);form.append(l);inputs[key]=x}
   function select(key,label,items){const l=el("label",label),x=el("select");x.style.cssText="display:block;width:100%;margin:5px 0 10px;padding:9px;background:#0b1017;color:#e6edf3;border:1px solid #456275;border-radius:6px";const blank=el("option","Choose…");blank.value="";x.append(blank);for(const [value,label] of items){const o=el("option",label);o.value=value;x.append(o)}l.append(x);form.append(l);inputs[key]=x;return l}
-  const result=el("div"),cancel=row.cancellationRequested;
+  const result=el("div"),cancel=row.cancellationRequested;let formGeneration=0;
   select("decision","Decision",cancel?[["acknowledge_cancel","Acknowledge cancellation (simulation)"]]:[["accept_plan","Accept reviewed plan (simulation)"],["request_changes","Request changes"],["decline","Decline"]]);
   const reasonField=select("reason","Reason",R.REASONS.map(v=>[v,v.replaceAll("_"," ")]));
   const planStart=form.children.length;
@@ -73,19 +73,19 @@
   const planFields=Array.from(form.children).slice(planStart);
   const boundary=confirmation("I understand this is a synthetic local decision only, not authorization, flight release, or a customer notification.");
   form.append(boundary.l,btn("Preview decision",async()=>{
-    const decision=inputs.decision.value,input={decision,noApprovalAcknowledged:boundary.c.checked};
+    const previewGeneration=formGeneration,decision=inputs.decision.value,input={decision,noApprovalAcknowledged:boundary.c.checked};
     if(decision==="accept_plan"){
       const num=k=>inputs[k].value.trim()===""?null:Number(inputs[k].value);
       input.plan={confirmed:true,start:inputs.start.value,durationMinutes:num("durationMinutes"),altitudeFtAgl:num("altitudeFtAgl"),purpose:inputs.purpose.value,aircraftId:inputs.aircraftId.value};
       input.logistics=Object.fromEntries(logisticsFields.map(([key])=>[key,num(key)]));
       for(const [key,c] of Object.entries(confirmations))input[key]=c.checked;
     }else if(decision==="request_changes"||decision==="decline")input.reason=inputs.reason.value;
-    const latest=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);if(!latest||canon(latest)!==canon(row))throw Error("Inbox changed. Refresh and review the new revision.");const p=reviewer.preview(latest,sandbox,input);
-    result.replaceChildren(el("p",p.disposition.replaceAll("_"," "),"notice"),field("Authorization","Unset; no operational release"));
-    if(p.hold)result.append(field("Planning window starts (UTC)",p.hold.planningWindowStartsUTC),field("Depart (UTC)",p.hold.departureUTC),field("Return (UTC)",p.hold.returnUTC),field("Door-to-door hold",p.hold.travelAndSiteMinutes+" minutes"),field("Total site time",p.hold.siteMinutes+" minutes"),field("Airborne time",p.plan.explicitPlan.durationMinutes+" minutes"));
-    const c=confirmation("Record this exact synthetic decision.");result.append(c.l,btn("Record decision",async()=>{if(!c.c.checked)throw Error("Confirm exact decision.");const current=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);const out=reviewer.decide(current,sandbox,input,{confirmed:true,confirmationKey:p.confirmationKey});sandbox=out.sandbox;await refresh(row.message.missionId);status("Synthetic decision recorded. No operational flight or customer status changed.");},"primary"));
+    const latest=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");if(!latest||canon(latest)!==canon(row))throw Error("Inbox changed. Refresh and review the new revision.");const p=reviewer.preview(latest,sandbox,input);
+    result.replaceChildren(el("p",p.disposition.replaceAll("_"," "),"notice"),field("Mission revision",latest.message.revision),field("Authorization","Unset; no operational release"));
+    if(p.hold)result.append(field("Planning window starts (UTC)",p.hold.planningWindowStartsUTC),field("Depart (UTC)",p.hold.departureUTC),field("Return (UTC)",p.hold.returnUTC),field("Door-to-door hold",p.hold.travelAndSiteMinutes+" minutes"),field("Total site time",p.hold.siteMinutes+" minutes"),field("Airborne time",p.plan.explicitPlan.durationMinutes+" minutes"),field("Planned site-local start",p.plan.explicitPlan.localStart+" · "+p.plan.explicitPlan.timezone),field("Proposed altitude",p.plan.altitudeFtAgl+" ft AGL"),field("Aircraft",syntheticAircraft.find(a=>a.id===p.plan.aircraftId)?.model||"Unknown"),field("Purpose",p.plan.purpose));
+    const c=confirmation("Record this exact synthetic decision.");result.append(c.l,btn("Record decision",async()=>{if(!c.c.checked||previewGeneration!==formGeneration)throw Error("Confirm exact decision.");const current=(await inbox.list()).find(r=>r.message.missionId===row.message.missionId);if(previewGeneration!==formGeneration)throw Error("Inputs changed. Preview again.");const out=reviewer.decide(current,sandbox,input,{confirmed:true,confirmationKey:p.confirmationKey});sandbox=out.sandbox;await refresh(row.message.missionId);status("Synthetic decision recorded. No operational flight or customer status changed.");},"primary"));
   }),result);
-  function reset(){result.replaceChildren()}
+  function reset(){formGeneration++;result.replaceChildren()}
   function toggle(){const decision=inputs.decision.value;for(const node of planFields)node.hidden=decision!=="accept_plan";reasonField.hidden=!["request_changes","decline"].includes(decision);reset()}
   inputs.decision.addEventListener("change",toggle);for(const input of Object.values(inputs))input.addEventListener("input",reset);for(const c of [...Object.values(confirmations),boundary.c])c.addEventListener("change",reset);
   toggle();root.append(form);
