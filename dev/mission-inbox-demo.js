@@ -48,8 +48,22 @@
   if(row.pendingReview){const command={action:"acknowledge",missionId:row.message.missionId,revision:row.message.revision,messageId:row.message.messageId},p=await ledger.preview(command);const cancel=row.message.action==="cancel";const {l,c}=confirmation(cancel?"I acknowledge cancellation of this non-operational sample draft only.":"I accept the reviewed requested data into a non-operational planning draft.");root.append(l,btn(cancel?"Acknowledge draft cancellation":"Accept into planning draft",async()=>{if(!c.checked)throw Error("Explicit review required.");await ledger.commit(command,confirmLedger(p));await refresh(row.message.missionId);status("Review recorded. No operational flight changed.");},"primary"))}
 
   renderBridge(root,row);
+  renderStatusPreview(root,row);
   root.append(el("h3","Local review history"));for(const h of row.history)root.append(el("p",h.type+" · revision "+h.revision+" · "+(h.action||h.decision)+" · "+new Date(h.at).toLocaleString(),"subtle"));
  }
+ function renderStatusPreview(root,row){
+  root.append(el("h3","Private status return preview"),el("p","Synthetic planning summary only. Preview is not a sent message, flight approval or customer release. Compliance checks have not been assessed."));
+  const body=el("div");
+  root.append(btn("Preview private status",async()=>{
+   const latest=await ledger.read(),current=latest.rows.find(r=>r.message.missionId===row.message.missionId);
+   if(!current||canon(current)!==canon(row))throw Error("Mission changed. Refresh and review it again.");
+   const out=globalThis.PendingMissionStatusPreview.preview(latest,row.message.missionId,{messageId:crypto.randomUUID(),actorId:id(9),createdAt:simulatedNow().toISOString()});
+   const s=out.status;
+   body.replaceChildren(field("Mission state",s.missionStatus),field("Source mission revision",s.sourceMissionRevision),field("Authorization",s.authorization.status),field("Checks",Object.keys(s.checks).length+" not checked"),field("Planned flight window",s.plan?s.plan.window.start+" → "+s.plan.window.end:"Not set"),field("Operational release","Blocked"));
+   const details=el("details"),summary=el("summary","Inspect synthetic private JSON"),pre=el("pre",JSON.stringify(s,null,2));pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px";details.append(summary,pre);body.append(details);
+  }),body);
+ }
+
  function renderBridge(root,row){
   root.append(el("h3","Flight-list sandbox"),el("p","Using a simulated Pacific-time device and aircraft catalog. Rebuilt from the separate local decision journal; real flight storage is never opened or saved."));
   const link=bridge.inspect(sandbox,row);root.append(field("Mission link",link.state.replaceAll("_"," ")));
