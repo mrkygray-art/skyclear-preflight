@@ -28,29 +28,30 @@ function helpHTML(){
 
   <section class="hsec" id="help-flights" aria-labelledby="hh-flights"><h2 id="hh-flights"><span class="hnum">1</span>Add flights</h2>
    <p class="hsum">Plan one flight or a whole week. <b>Each flight has its own</b> place, time, flight type, altitude, drone, checklist, LAANC request and go / no-go status. Your pilot details are shared by all of them.</p>
-   ${helpFig("flights","The Flights panel, opened from the flight bar",[
-    "<b>Flight bar.</b> On the <b>Flights</b> tab: the open flight, its time and its status. The Flights panel below it is always open. Below the list is the <b>Pre-flight record</b> of the selected flight: tap <b>Record</b> on any flight, including ones in the Archive, to see its record, and <b>Save as PDF</b> to keep a copy.",
-    "<b>+ Add flight.</b> A new flight at the same place with the same drone. Change its name, time, type and altitude right here.",
-    "<b>Duplicate this flight.</b> Pick a new date and time and tap <b>Make the copy</b>. Same place, drone, altitude and purpose; the checklist, authorization and status start fresh.",
-    "<b>Remove this flight.</b> It moves to the Archive. Tap <b>Undo</b> within 10 seconds, or <b>Restore</b> it from the Archive later. Nothing is deleted unless you tap <b>Delete for good</b>.",
-    "<b>Today · Week · Archive.</b> Week lists only the days that have flights. The number is how many flights are in each list.",
-    "<b>Re-check.</b> Each flight shows when it was last checked. After an hour it turns <b>STALE</b> because weather, TFRs and LAANC change. Re-check runs every check again for that flight."])}
+   ${helpFig("flights","The flight list on the Flights tab",[
+    "<b>Today · Week · Archive.</b> Today lists today's flights; Week lists the next 7 days and later. The number is how many flights are in each list. Below the list is the <b>Pre-flight record</b> of the selected flight.",
+    "<b>Record.</b> Shows that flight's Pre-flight record below the list, even for flights in the Archive. <b>Save as PDF</b> keeps a copy.",
+    "<b>Re-check.</b> Each flight shows when it was last checked. After an hour it turns <b>STALE</b> because weather, TFRs and LAANC change. Re-check runs every check again for that flight.",
+    "<b>Duplicate.</b> Pick a new date and time and tap <b>Make the copy</b>. Same place, drone, altitude and purpose; the checklist, authorization and status start fresh.",
+    "<b>Remove.</b> The flight moves to the Archive. Tap <b>Undo</b> within 10 seconds, or <b>Restore</b> it from the Archive later. Nothing is deleted unless you tap <b>Delete for good</b>."])}
+   <p class="htip"><b>To add a flight</b>, tap <b>New flight</b> on the Pre-flight tab (next to the date and time). It starts at the same place with the same drone; set its address, client, date and time, then tap <b>Save flight</b>. Altitude and flight type are in the LAANC request on the Pilot &amp; LAANC tab.</p>
    <h3 class="hsub">The Pre-flight record and PDF</h3>
    <p class="hsum">Every check of a flight saves a record: status, pilot, aircraft, position, every check result, weather, data times and a fingerprint. Under the flight list on the <b>Flights</b> tab:</p>
    <ul class="hlist2"><li>The <b>open flight</b> shows its live record. Tap <b>Record</b> on any other flight, even one in the Archive, to see the record from its last check. A flight that was never checked has no record yet.</li>
    <li><b>Save as PDF</b> opens your print window: pick <b>Save as PDF</b> as the printer. The PDF has the record only. <b>Copy record text</b> and <b>Copy summary</b> (for the AirHub Portal) copy it as text.</li>
    <li>An old record shows the weather and TFRs <b>as they were at that check</b>. After an hour it is marked STALE: re-check before you fly.</li></ul>
-   <p class="htip">Tap a flight in the list to open it. The whole app (map, status, checklist, LAANC) switches to that flight.</p>
+   <p class="htip">Tap a flight in the list to open it. The whole app (map, status, checklist, LAANC) switches to that flight, and its name, date, time and address show under the tabs on every page (<b>Open flight</b>). <b>Change flight</b> takes you back to this list.</p>
   </section>
 
   <section class="hsec" id="help-location" aria-labelledby="hh-location"><h2 id="hh-location"><span class="hnum">2</span>GPS or manual entry</h2>
    <div class="hpair"><div class="hcard"><h3>Use my GPS</h3><p><b>Where you are standing right now.</b> Best at the launch site, on the day.</p><ul><li>Your phone asks to share your location. Allow it.</li><li>A GPS fix over 5 minutes old is a <b>no-go</b>. Tap Use my GPS again at the launch point.</li></ul></div>
-    <div class="hcard"><h3>Manual entry</h3><p><b>For planning ahead</b>, from home or the office, or when GPS isn't available.</p><ul><li>Address or place, a preset, latitude and longitude, or a pin on the map.</li><li>Before you launch, switch to GPS at the site.</li></ul></div></div>
+    <div class="hcard"><h3>Manual entry</h3><p><b>For planning ahead</b>, from home or the office, or when GPS isn't available.</p><ul><li>Project address, a preset, latitude and longitude, or a pin on the map.</li><li>Before you launch, switch to GPS at the site.</li></ul></div></div>
    ${helpFig("location","The location bar on the Pre-flight tab",[
     "<b>Use my GPS.</b> Your exact spot now.",
-    "<b>Address or place.</b> Type a street, city or place name and tap <b>Find</b>.",
+    "<b>Project Address.</b> Type a street, city or place name and tap <b>Find</b>. <b>Client name</b> next to it is optional and is saved with the flight.",
     "<b>Preset.</b> Ready-made spots at Los Angeles-area airports (LAX, Santa Monica, Van Nuys and more).",
-    "<b>Latitude and longitude.</b> Type exact numbers and tap <b>Go</b>."])}
+    "<b>Latitude and longitude.</b> Type exact numbers and tap <b>Go</b>.",
+    "<b>Flight date and time.</b> When you plan to fly. <b>New flight</b> starts another flight; <b>Save flight</b> saves this one (place, date and time, flight area). Both show up on the Flights tab."])}
    ${helpFig("map","The map with its buttons",[
     "<b>Drop pin.</b> Tap it, tap the map where you'll launch, then tap <b>Confirm pin</b>.",
     "<b>TFRs</b> switches the flight restriction areas on and off.",
@@ -78,7 +79,7 @@ function helpHTML(){
    <h3 class="hsub" id="help-area-rec">Where your flight area is recorded</h3>
    <p class="hsum">Draw it once. SkyClear saves it <b>right away</b>, with no Save button, and puts it everywhere the flight is written down:</p>
    <div class="hcard hwhat"><ol class="hlist">
-    <li><b>With the flight, on this device.</b> Each flight keeps its own area. Open another flight in the flight bar and its area comes up instead. <b>Duplicate</b> copies the area to the new flight; <b>Remove</b> keeps it in the Archive.</li>
+    <li><b>With the flight, on this device.</b> Each flight keeps its own area. Open another flight from the list on the Flights tab and its area comes up instead. <b>Duplicate</b> copies the area to the new flight; <b>Remove</b> keeps it in the Archive.</li>
     <li><b>Pre-flight, Flight area section</b> (the <b>Area</b> link in the section bar): the size, checks and every corner. Tap <b>Editing on the map</b> to change it.</li>
     <li><b>Pilot &amp; LAANC, LAANC request:</b> a <b>Flight area</b> row with a <b>See boundary</b> link. <b>Copy request details</b> adds every corner.</li>
     <li><b>Pre-flight record</b> (Flights tab): a <b>Flight area</b> line (picture below). <b>Copy record text</b> and <b>Save as PDF</b> include it.</li>

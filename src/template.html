@@ -43,6 +43,7 @@ header{border-bottom:1px solid var(--line);background:#0b141c}
 .locbar input,.locbar select{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:8px 10px;font-family:var(--mono);font-size:14px}
 .locbar input{width:128px}
 .locbar .addrf input{width:300px;max-width:calc(100vw - 120px)}
+.locbar .pfclient input{width:220px;max-width:calc(100vw - 40px)}
 #addrlist{display:grid;gap:6px;padding:4px 0 10px;max-width:760px}
 #addrlist p{margin:0;color:var(--muted);font-size:13px}
 #addrlist button{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 12px;cursor:pointer;color:var(--ink);font-size:14px}
@@ -169,6 +170,16 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 
 .tabbar{position:sticky;top:0;z-index:1100;background:#0b141c;border-bottom:1px solid var(--line)}
 .tabbar-in{display:flex;align-items:center;gap:10px}
+/* Open flight line (Ky, 2026-12-20): which flight every tab is showing */
+.flnow{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;padding:6px 0 7px;font-size:13.5px;line-height:1.3;border-top:1px solid var(--line)}
+.flnow .fnl{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);white-space:nowrap}
+.flnow .fnn{font-weight:700;color:var(--ink)}
+.flnow .fnw,.flnow .fna{color:var(--muted)}
+.flnow .fna{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:38ch}
+.flnow .fnc{margin-left:auto;background:none;border:1px solid var(--line);border-radius:6px;color:var(--accent);padding:5px 10px;font-weight:600;cursor:pointer;white-space:nowrap}
+.flnow .fnbr{display:none}
+@media(max-width:620px){.flnow{font-size:13px;padding:5px 6px 6px;gap:3px 8px;flex-wrap:wrap}.flnow .fbdg{display:none}.flnow .fnbr{display:block;flex-basis:100%;height:0;order:4}
+ .flnow .fna{flex:1 1 0;max-width:none;order:5}.flnow .fnc{order:6;margin-left:auto;min-height:32px;padding:3px 10px;font-size:13px}}
 .tabs{display:flex;flex-wrap:nowrap;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
 .tabs::-webkit-scrollbar{display:none}
 .tabs button{min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
@@ -193,6 +204,21 @@ table.bd{width:calc(100% - 32px);margin:2px 16px 4px;border-collapse:collapse;fo
 .rq-edit{color:var(--accent);font-size:12px;margin-left:6px}
 .precsum{display:none}
 .nearnav{margin:0 0 12px;font-size:14px;line-height:2}
+#spotter-toggle{display:inline-flex;align-items:center;gap:5px;margin-left:8px;color:#69d6ff;vertical-align:middle}
+#spotter-toggle[aria-expanded=true]{border-color:#53cef5;background:#14354a}
+#spotter-toggle svg{width:20px;height:18px;fill:currentColor}
+.spotter-body{padding:16px}
+.spotter-controls{display:flex;flex-wrap:wrap;gap:8px}
+#spotter-identify{background:#53cef5;color:#091d2b;font-weight:700}
+#spotter-view{position:relative;margin:12px 0;background:#0c151e}
+#spotter-video{display:block;width:100%;height:clamp(220px,48vw,420px);object-fit:contain}
+#spotter-view span{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:82px;height:68px;border:2px solid white;border-radius:10px;box-shadow:0 0 0 1px #14252e}
+#spotter-results button{display:block;margin:6px 0;text-align:left}
+#spotter-map{height:300px;margin:12px 0}
+.spotter-alt{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+.spotter-alt div{padding:10px 14px;background:#0f1c27;border:1px solid #39546b;border-radius:8px}
+.spotter-alt strong{display:block;color:#69d6ff;font-size:23px}
+
 @media (max-width:960px){body.tab-pilot #card{display:none}.precsum{display:block;margin:8px 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:8px;color:var(--ink)}}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:8px 14px;cursor:pointer;font-family:var(--display);font-weight:600;font-size:18px;letter-spacing:.05em;text-transform:uppercase}
 .tabs button[aria-current="page"]{color:var(--ink);border-bottom-color:var(--accent)}
@@ -478,12 +504,15 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
  .tabbar .tabs button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#04202f}
  .tabbar .schip{grid-column:2;grid-row:1;align-self:stretch;min-height:46px;display:flex;align-items:center;justify-content:center}
  .tabbar .helpbtn{grid-column:2;grid-row:2;min-height:46px}
+ .pfclient{flex:1 1 100%}.locbar .pfclient input{width:100%;max-width:none;font-size:15px}
  .pfwhen{flex:1 1 100%}.pfrow{flex-wrap:wrap}.pfwhen input{flex:1 1 100%;width:auto;min-width:0;font-size:15px}.pfrow button{flex:1 1 0;min-height:44px}
 }
 
 /* The Pre-flight record lives on the Flights tab only (Ky, 2026-12-08). The card stays in the page as the data source but is not shown. */
 #card{display:none!important}main{grid-template-columns:minmax(0,1fr)}
 #flrecord .ahsum{margin-top:14px}#flrecord .ahsum h4{margin:0 0 4px;font-family:var(--display);letter-spacing:.05em;text-transform:uppercase;font-size:18px}#flrecord .ahtext{background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:6px;padding:12px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.fedit.project-fields{grid-template-columns:1fr 2fr;margin:10px 0}
+@media(max-width:620px){.fedit.project-fields{grid-template-columns:1fr}}
 /* Flights tab: pre-flight record of the selected flight (+ print = PDF) */
 #flrecord{margin:18px 0 30px;max-width:760px}#flrecord .rhead h2{margin:0;font-family:var(--display);letter-spacing:.05em;text-transform:uppercase}#flrecord .rsub{margin:2px 0 10px;color:var(--muted)}
 #flrecord .rcard{background:var(--paper);color:var(--paper-ink);border:1px solid var(--paper-line);border-radius:8px;overflow:hidden}
@@ -506,17 +535,19 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
   <nav class="tabs" role="tablist" aria-label="Sections"><button role="tab" data-tab="pre" aria-current="page" aria-selected="true">Pre-flight</button><button role="tab" data-tab="pilot" aria-current="false" aria-selected="false" tabindex="-1">Pilot &amp; LAANC <span id="pdot" class="tcount" hidden></span></button><button role="tab" data-tab="fl" aria-current="false" aria-selected="false" tabindex="-1">Flights</button><button role="tab" data-tab="wx" aria-current="false" aria-selected="false" tabindex="-1">Weather</button><button role="tab" data-tab="near" aria-current="false" aria-selected="false" tabindex="-1">Near You</button><button role="tab" data-tab="req" aria-current="false" aria-selected="false" tabindex="-1">Requirements</button><button role="tab" data-tab="res" aria-current="false" aria-selected="false" tabindex="-1">Resources</button></nav>
   <button type="button" class="schip s-info" id="schip" data-tab="pre" aria-label="Status. Go to the Pre-flight tab">…</button>
   <button type="button" class="helpbtn" id="helpbtn" aria-label="How to use SkyClear" title="How to use SkyClear" aria-pressed="false">?</button>
-</div></div>
+</div>
+<div class="wrap"><div id="flnow" class="flnow" role="status" aria-live="polite" hidden></div></div></div>
 <div class="wrap prewrap">
     <div class="locbar">
       <button class="pri" id="gps">Use my GPS</button>
-      <div class="addrf"><label for="addr">Address or place</label><input id="addr" type="search" autocomplete="street-address" placeholder="Street address, city, or a place name" enterkeyhint="search"></div>
+      <div class="addrf"><label for="addr">Project Address</label><input id="addr" type="search" autocomplete="street-address" placeholder="Street address, city, or a place name" enterkeyhint="search"></div>
       <button id="find">Find</button>
+      <div class="pfclient"><label for="pfClient">Client name (optional)</label><input id="pfClient" autocomplete="off" maxlength="160" title="Saved with this flight"></div>
       <div><label for="preset">Preset</label><select id="preset"></select></div>
       <div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div>
       <div><label for="lon">Longitude</label><input id="lon" inputmode="decimal"></div>
       <button id="go">Go</button>
-      <div class="pfwhen"><label for="pfStart">Flight date and time</label><div class="pfrow"><input id="pfStart" type="datetime-local"><button type="button" id="pfNow">Now</button><button type="button" id="pfSave" class="pfsave" title="Save this flight: location, date and time, and flight area">Save flight</button></div></div>
+      <div class="pfwhen"><label for="pfStart">Flight date and time</label><div class="pfrow"><input id="pfStart" type="datetime-local"><button type="button" id="pfNow">Now</button><button type="button" id="pfNew" title="Start another flight at the same place with the same drone">New flight</button><button type="button" id="pfSave" class="pfsave" title="Save this flight: location, date and time, and flight area">Save flight</button></div></div>
     </div>
     <div id="gpsmsg" role="status"></div>
     <div id="pfSaveMsg" class="pfsavemsg" role="status" aria-live="polite" hidden></div>
@@ -539,8 +570,36 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 </main>
 <div id="view-wx" hidden><div id="wxdyn"></div>
 </div>
-<div id="view-fl" hidden><div id="flightbar" class="flightbar"></div><section id="flrecord" aria-label="Pre-flight record"></section></div>
-<div id="view-near" hidden><div id="neardyn"></div></div>
+<div id="view-fl" hidden><div style="margin:8px 0;padding:14px;border:1px solid #38546e;background:#102436;border-radius:10px">
+<strong id="pilotState" role="status">Checking flight sync…</strong>
+<button type="button" id="pilotRefresh" hidden>Refresh now</button>
+<details id="pilotLinkBox"><summary style="cursor:pointer;padding:10px 0;color:#69d6ff">Link this device</summary>
+<p>In KyDog Owner → Calendar, choose Get SkyClear device code. Use a new code on each device. No dashboard login inside SkyClear.</p>
+<p>Only link your private devices. This merges your flight plans, client names, locations and archive with your private list. Pilot credentials, preflight records and safety checks stay on this device. Access lasts 30 days.</p>
+<form id="pilotPair" class="fbtns"><label>Device code <input id="pilotCode" required type="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="xxxx xxxx xxxx xxxx" maxlength="24" style="max-width:100%;padding:9px"></label><button type="submit" class="pri">Link &amp; merge flights</button></form></details></div>
+<div id="kySchedule"></div><span class="fnote" role="status" id="kySyncNote"></span><details id="kyImport"><summary style="cursor:pointer;padding:10px 0;color:#69d6ff">Add one booking only (no list sync)</summary><form id="kyLinkForm" class="fbtns"><label>Private SkyClear flight link <input type="url" id="kyLinkInput" required autocomplete="off" style="max-width:100%;width:100%;padding:9px"></label><button class="pri" type="submit">Show flight</button></form></details><div id="flightbar" class="flightbar"></div><details id="kyTools" hidden><summary>Flight sync settings</summary><button type="button" id="kyConnect">Refresh flights</button><button type="button" id="kyForget">Disconnect</button></details><section id="flrecord" aria-label="Pre-flight record"></section></div>
+<div id="view-near" hidden>
+<div class="reqhead"><h1>Near You</h1><p>Where you are, what is around you, nearby towers and the California TFR list. For reference: these never change your GO / HOLD / NO-GO status.</p></div>
+<nav class="nearnav" aria-label="Near You sections"><a href="#nearyou:where" data-goto="near:where">Where you are standing</a> · <a href="#nearyou:around" data-goto="near:around">Around you</a> · <a href="#nearyou:towers" data-goto="near:towers">Nearby towers</a> · <a href="#nearyou:catfr" data-goto="near:catfr">California TFRs</a>
+<button type="button" id="spotter-toggle" aria-expanded="false" aria-controls="spotter-panel">
+<svg viewBox="0 0 48 36" aria-hidden="true"><path d="M24 2l4 9 18 10v4l-18-5v7l6 5v3l-10-3-10 3v-3l6-5v-7L2 25v-4l18-10z"/></svg>
+<svg viewBox="0 0 48 36" aria-hidden="true"><path d="M17 12h20l6 6-4 5H19l-6-6L2 13v-3l13 3 2-1zm8-4H9V6h34v2H28v5h-3zM16 26h23v2H16z"/></svg>
+Aircraft Spotter</button>
+</nav>
+<div id="neardyn"></div>
+<section id="spotter-panel" class="grp" hidden aria-labelledby="spotter-title">
+<h2 id="spotter-title" tabindex="-1">Aircraft Spotter</h2>
+<div class="spotter-body">
+<div class="spotter-controls"><button type="button" id="spotter-camera">Enable camera &amp; direction</button>
+<button type="button" id="spotter-identify">Identify aircraft</button></div>
+<div id="spotter-view" hidden><video id="spotter-video" playsinline muted autoplay></video><span aria-hidden="true"></span></div>
+<p id="spotter-direction"></p>
+<p id="spotter-status" role="status">Point your camera at an aircraft, then tap Identify aircraft. You can also search nearby tracks using GPS alone.</p>
+<div id="spotter-results"></div>
+<div id="spotter-map" hidden aria-label="Aircraft track map"></div>
+<p class="muted">Live tracks by <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol contributors</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>). Use Spotter for observation. The feed can miss aircraft.</p>
+</div></section>
+</div>
 <div id="view-req" hidden></div>
 <div id="view-res" hidden></div>
 <div id="view-help" hidden aria-labelledby="helptitle"></div>
@@ -559,6 +618,9 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 </script>
 <script>
 /*UI*/
+/*KYDOG*/
+  /*PILOT_SYNC*/
+  /*SPOTTER*/
 </script>
 </body>
 </html>
