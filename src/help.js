@@ -18,7 +18,7 @@ function helpHTML(){
   <p class="hdisc"><b>Planning aid only.</b> SkyClear is not an FAA authorization. You, the pilot, are responsible for the flight. Check the official FAA sources before you fly.</p>
 
   <div class="hcard hmap"><h3>The seven tabs</h3><ul>
-   <li><b>Pre-flight:</b> Use my GPS or an address, the flight date and time (with a <b>Now</b> button), the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
+   <li><b>Pre-flight:</b> The Flight Readiness Summary shows the latest checks and outstanding actions below the flight controls. Open Decision details for the full explanation and chart references. Use my GPS or an address, the flight date and time (with a <b>Now</b> button), the map, your GO / HOLD / NO-GO status, flight area, airspace, altitude and chart.</li>
    <li><b>Pilot &amp; LAANC:</b> your pilot and aircraft details, the checklist, your LAANC request and links to Aloft Air Control and AirHub Portal.</li>
    <li><b>Flights:</b> add, copy, remove and re-check flights, and switch between them. It also holds the <b>Pre-flight record</b> and the AirHub <b>record summary</b> of the selected flight, with <b>Save as PDF</b> for your records.</li>
    <li><b>Weather:</b> the weather reports and forecast for your spot.</li>
