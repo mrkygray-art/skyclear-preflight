@@ -503,6 +503,14 @@ function qrefTile(C,id,label,loading){
   if(!r)return `<div class="qref"><span>${label}</span><b class="qwarn">${loading?"Loading…":"Not reported"}</b><small>${loading?"Getting the latest METAR":"No METAR for this spot yet"}</small></div>`;
   const cls=r.status==="fail"?" qstop":r.status==="caution"?" qwarn":"";
   return `<div class="qref"><span>${label}</span><b class="${cls.trim()}">${esc(r.value||"Not reported")}</b><small>${esc((r.status!=="pass"&&r.detail?r.detail+" ":"")+r.src)}</small></div>`}
+// Match the displayed overlay, independent of GPS accuracy adjustments and flight area.
+function pinGridTile(sv){
+  const known=sv.k==="ok";
+  const value=known?sv.ceil+" ft AGL":sv.k==="loading"?"Loading…":sv.k==="nogrid"?"No grid":"Unavailable";
+  const note=known?"Saved FAA map ("+(SAVED.effTxt||"date unknown")+"). "+(sv.ceil===0?"No automatic LAANC.":"Authorization still required in controlled airspace."):
+    sv.k==="loading"?"Loading FAA map":sv.k==="outside"?"Outside saved map":"Check your LAANC app";
+  return `<div class="qref" id="pinGrid"><span>Grid ceiling at pin</span><b class="${!known?"qwarn":sv.ceil===0?"qstop":""}">${value}</b><small>${esc(note)}</small></div>`;
+}
 /* ---- main render ---- */
 let LAST={};
 function render(){
@@ -513,7 +521,7 @@ function render(){
   const flyTxt=CS0.k==="ok"||CS0.k==="saved"?cap0+" ft AGL":CS0.k==="zero"?"0 ft AGL":CS0.k==="checking"?"Checking…":CS0.k==="nogrid"?"No grid here":"Not confirmed",flyCls=CS0.k==="ok"&&!CS0.mm?"":CS0.k==="zero"?" ceil-zero":" ceil-unk",flySrc=ceilSrcTxt(CS0);
   const savedNote=ceilNotes(CS0).length&&CS0.k!=="unk"?`<p class="altwarn">${esc(ceilNotes(CS0).join(" "))}</p>`:"";
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
-  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Fly up to</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div><div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
+  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const pf=$("#pfStart");if(pf&&document.activeElement!==pf&&S.req.start)pf.value=S.req.start}
   {const ad=$("#addr"),fid=FL.activeId||"",v=flActive()?projectDetails(flLive(flActive())).address:"";if(ad&&(ad.dataset.fid!==fid||ad.dataset.v!==v)&&(document.activeElement!==ad||ad.dataset.fid!==fid)){ad.value=v;ad.dataset.fid=fid;ad.dataset.v=v}}
@@ -521,7 +529,7 @@ function render(){
   {const pc=$("#pfClient"),fid=FL.activeId||"";if(pc&&(document.activeElement!==pc||pc.dataset.fid!==fid)){const v=projectDetails(flActive()).client;if(pc.value!==v)pc.value=v;pc.dataset.fid=fid}}
   {const nd=$("#neardyn");if(nd)nd.innerHTML=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+stateTfrHTML()}
   {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
-  $("#banner").innerHTML=loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
+  $("#banner").innerHTML=S.loc.src==="pending"?'<div class="banner b-info"><div class="big">Choose a launch location</div><p>Use GPS, find an address, select a preset, enter coordinates or drop a pin.</p></div>':loading?`<div class="banner b-info"><div class="big">Scanning…</div><p>Reading position, airspace and weather.</p></div>`:(()=>{const X=explainStatus(statusState(D,C,ov,controlled));return `<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`})()+altl;
   $("#badge").textContent=S.wx.mode==="live"?"Live weather":S.wx.mode==="loading"?"Loading":"Preview · sample weather";
   $("#badge").className="badge "+(S.wx.mode==="live"?"ok":"");
   // Page order matches the section links (PRE_NAV): one Weather section (summary card + checks), then the aircraft section.
@@ -728,10 +736,11 @@ async function loadAll(){
 function syncPreset(){const sel=$("#preset");if(!sel)return;const x=S.loc.src==="preset"&&PRESETS.find(z=>z.name===S.loc.label);sel.value=x?x.k:"";}
 function setLoc(lat,lon,src,label,extra){S.loc=Object.assign({lat,lon,acc:null,alt:null,src,label,presetElev:null},extra||{});$("#lat").value=lat.toFixed(5);$("#lon").value=lon.toFixed(5);S.wxSel=0;syncPreset();loadAll()}
 function useGps(auto){
+  const flight=FL.activeId;
   const st=$("#gpsmsg");
   if(!navigator.geolocation){st.textContent="This browser has no GPS access. Pick a preset or type coordinates.";return}
   st.textContent="Waiting for GPS…";
-  try{navigator.geolocation.getCurrentPosition(pos=>{const c=pos.coords;st.textContent="GPS fix ±"+Math.round(c.accuracy)+" m"+(c.accuracy>GPS_GOOD_M?". "+gpsAccWarn(c.accuracy).txt:"");setLoc(c.latitude,c.longitude,"gps","My position",{acc:c.accuracy,alt:c.altitude,fixAt:pos.timestamp||Date.now()})},err=>{st.textContent=(auto?"Showing "+S.loc.label+" (default). ":"")+(err.code===1?"GPS is blocked or was refused here.":"No GPS fix.")+" Pick a preset, tap the map, or type coordinates."},{enableHighAccuracy:true,timeout:12000,maximumAge:0})}
+  try{navigator.geolocation.getCurrentPosition(pos=>{if(flight!==FL.activeId)return;const c=pos.coords;st.textContent="GPS fix ±"+Math.round(c.accuracy)+" m"+(c.accuracy>GPS_GOOD_M?". "+gpsAccWarn(c.accuracy).txt:"");setLoc(c.latitude,c.longitude,"gps","My position",{acc:c.accuracy,alt:c.altitude,fixAt:pos.timestamp||Date.now()})},err=>{if(flight!==FL.activeId)return;st.textContent=(auto?"Showing "+S.loc.label+" (default). ":"")+(err.code===1?"GPS is blocked or was refused here.":"No GPS fix.")+" Pick a preset, tap the map, or type coordinates."},{enableHighAccuracy:true,timeout:12000,maximumAge:0})}
   catch(e){st.textContent="GPS is not available here. Pick a preset or type coordinates."}
 }
 
@@ -1690,7 +1699,7 @@ const LAANC_APPS=[
   web:["air.aloft.ai","https://air.aloft.ai"],site:["aloft.ai","https://www.aloft.ai"],help:["Aloft help center","https://www.aloft.ai/help-category/air-control-for-individual-pilots"],
   email:"support@aloft.ai",phone:null,phoneNote:"Aloft does not publish a support phone number. Use email or the Get Support button in its help center.",
   apps:"iPhone and Android: search \"Aloft Air Control\" in the App Store or Google Play.",
-  steps:["Install Aloft Air Control and create a free account.","Open your profile and add your phone number. Part 107 pilots also add their certificate number.","Search for your launch location, or use your current position on the map.","Draw the flight area and set the maximum altitude. Stay at or below the grid number (SkyClear shows it as Fly up to).","Choose the date, start time and how long you will fly, then submit the LAANC request.","Approval inside the grid usually comes back within seconds. Copy the authorization number shown on the approved request."]},
+  steps:["Install Aloft Air Control and create a free account.","Open your profile and add your phone number. Part 107 pilots also add their certificate number.","Search for your launch location, or use your current position on the map.","Draw the flight area and set the maximum altitude. Stay at or below the grid number (see Grid ceiling at pin and check the whole flight area).","Choose the date, start time and how long you will fly, then submit the LAANC request.","Approval inside the grid usually comes back within seconds. Copy the authorization number shown on the approved request."]},
  {name:"AirHub Portal",by:"Airspace Link",cost:"Free Personal plan (includes LAANC)",
   web:["portal.airspacelink.com","https://portal.airspacelink.com"],site:["airspacelink.com","https://airspacelink.com"],help:["Airspace Link support","https://support.airspacelink.com"],
   email:"helpdesk@airspacelink.com",phone:"(800) 783-3712",phoneNote:"Main company line from the Airspace Link contact page. For app help, the helpdesk email or support case form is the official route.",
@@ -2071,19 +2080,21 @@ $("#gps").onclick=useGps;
 function pickAddr(r){$("#addrlist").hidden=true;$("#addrlist").innerHTML="";setLoc(r.lat,r.lon,"address",r.label,{geoSrc:r.src});
   $("#gpsmsg").textContent="Found: "+r.label+" · "+(r.src==="OpenStreetMap"?"© OpenStreetMap contributors":"US Census Bureau")+". Check the pin on the map.";}
 async function findAddr(){
+  const flight=FL.activeId;
   const q=$("#addr").value.trim(),msg=$("#gpsmsg"),list=$("#addrlist"),btn=$("#find");
   list.hidden=true;list.innerHTML="";
   if(q.length<3){msg.textContent="Type a street address, city, or place name, then press Find.";return}
   btn.disabled=true;msg.textContent="Looking up the address…";
   try{
     const j=await fetchJson("/api/geo?q="+encodeURIComponent(q),12000);
+    if(flight!==FL.activeId)return;
     const rs=(j&&j.results)||[];
     if(!rs.length){msg.textContent="No match in the United States. Add the city and state, or use GPS or coordinates.";return}
     if(rs.length===1){pickAddr(rs[0]);return}
     window.__addr=rs;msg.textContent="Several matches. Pick the right one:";
     list.innerHTML=rs.map((r,i)=>`<button type="button" data-ai="${i}">${esc(r.label)}<small>${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} · ${r.src==="OpenStreetMap"?"© OpenStreetMap contributors":"US Census Bureau"}</small></button>`).join("");
     list.hidden=false;
-  }catch(e){msg.textContent="Address search is unavailable right now. Use GPS, a preset, or type coordinates."}
+  }catch(e){if(flight!==FL.activeId)return;msg.textContent="Address search is unavailable right now. Use GPS, a preset, or type coordinates."}
   finally{btn.disabled=false}
 }
 $("#find").onclick=findAddr;
@@ -2152,10 +2163,13 @@ function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
 function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,altSrc:S.req.altSrc||"",purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
   loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo,area:S.area?JSON.parse(JSON.stringify(S.area)):null}}
 function flApply(f){
+  $("#addrlist").hidden=true;$("#addrlist").replaceChildren();$("#gpsmsg").textContent="";
+  $("#pfSaveMsg").hidden=true;
   S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",altSrc:f.altSrc||"",altAsk:null,purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});
   if(f.ftype!=null)S.ftype=f.ftype;S.manual=Object.assign({},f.manual||{});S.laanc=f.laanc||"";S.laancAlt=f.laancAlt||"";S.laancFrom=f.laancFrom||"";S.laancTo=f.laancTo||"";S.reqOpen=null;
   const p=acById(f.acId);if(p){S.acId=p.id;S.acMk=p.manufacturer;S.acMdl=acModelKey(p);S.model=p.aircraft}else{S.acId="";S.acMk=S.acMdl="";S.model=f.model||""}saveProfile();
   S.loc=Object.assign({acc:null,alt:null,presetElev:null},f.loc);$("#lat").value=S.loc.lat.toFixed(5);$("#lon").value=S.loc.lon.toFixed(5);S.wxSel=0;syncPreset();
+  if(S.loc.src==="pending")$("#lat").value=$("#lon").value="";
   S.area=f.area?faParse(f.area):null;if(typeof faReset==="function")faReset();
 }
 // Copy the open flight's fields (and, once the scan has finished, its status and weather) into the saved list.
@@ -2280,7 +2294,8 @@ function flRecAct(a){
 function flLive(f){return Object.assign({},f,{start:S.req.start||f.start,loc:S.loc||f.loc})} // the open flight as it is on screen now (flSync saves it after render)
 function flNowRender(){ // Ky, 2026-12-20: the open flight is named under the tabs on every tab
   const el=$("#flnow");if(!el)return;const f0=flActive(),f=f0&&flLive(f0);
-  const html=f?`<span class="fnl">Open flight</span><span class="fnn">${esc(flName(f))}</span><span class="fnw">${esc(flWhen(f))}</span><span class="fnbr"></span>${(()=>{const a=projectDetails(f).address;return a&&a!==flName(f)?`<span class="fna" title="${esc(a)}">${esc(a)}</span>`:""})()}${flBadge(f0)}<button type="button" class="fnc" data-tab="fl">Change flight</button>`:"";
+  $("#pfNew").disabled=S.loc.src==="pending";
+  const html=f?.clearDraft?`<span class="fnl">Unsaved pre-flight</span><span class="fnn">${S.loc.src==="pending"?"Choose a location. Map and checks show a sample location.":esc(S.loc.label)}</span><button type="button" class="fnc" data-tab="fl">Change flight</button>`:f?`<span class="fnl">Open flight</span><span class="fnn">${esc(flName(f))}</span><span class="fnw">${esc(flWhen(f))}</span><span class="fnbr"></span>${(()=>{const a=projectDetails(f).address;return a&&a!==flName(f)?`<span class="fna" title="${esc(a)}">${esc(a)}</span>`:""})()}${flBadge(f0)}<button type="button" class="fnc" data-tab="fl">Change flight</button>`:"";
   if(el.innerHTML!==html){el.innerHTML=html;el.hidden=!f;if(typeof preSizes==="function")preSizes()}
 }
 function flRender(){flNowRender();const el=$("#flightbar");if(!el)return;FL_OPEN=true;if(el.contains(document.activeElement)&&/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)){FL_STALE=true;return}FL_STALE=false;$("#kySchedule").hidden=FL_VIEW!=="today";el.innerHTML=flHTML();flRecRender()}
@@ -2313,7 +2328,7 @@ document.addEventListener("click",e=>{
   if((b=T("[data-flview]"))){FL_REC=null;FL_VIEW=b.dataset.flview;flRender();return}
 });
 document.addEventListener("input",e=>{const id=e.target.id;
-  if(id?.startsWith("fl")&&flActive())delete flActive().localDraft;
+  if(id?.startsWith("fl")&&flActive()&&!flActive().clearDraft)delete flActive().localDraft;
   if(id==="flClient"||id==="flAddress"||id==="pfClient"){
     const f=flActive();if(!f)return;
     f[id==="flAddress"?"projectAddress":"clientName"]=e.target.value;
@@ -2324,6 +2339,20 @@ document.addEventListener("input",e=>{const id=e.target.id;
   if(id==="flDupStart"&&FL_DUP){FL_DUP.start=e.target.value;return}});
 // Save flight button (Pre-flight bar): saves the open flight (location, date and time, flight area) and says what was kept.
 let PF_SAVE_T=null;
+function pfClearFlight(){
+  const m=$("#pfSaveMsg");
+  clearTimeout(PF_SAVE_T);
+  if(FL_RO){m.className="pfsavemsg warn";m.textContent="Cannot start a draft while saved flights are unavailable.";m.hidden=false;return}
+  // Use a valid map center for the chart, but never save it as the launch point.
+  const {lat,lon}=PRESETS[0];
+  const f=newFlight({start:flNextStart(),loc:{lat,lon,src:"pending",label:"Sample location"},acId:S.acId,model:S.model,ftype:S.ftype});
+  f.localDraft=true;f.clearDraft=true;
+  FL.flights=FL.flights.filter(x=>!x.clearDraft);
+  FL.flights.push(f);flOpen(f.id);
+  m.className="pfsavemsg";m.textContent="Pre-flight cleared. Choose a location, then use Save flight to add a new flight.";m.hidden=false;
+  PF_SAVE_T=setTimeout(()=>{m.hidden=true},12000);
+  $("#addr").focus();
+}
 function pfNewFlight(){ // Ky, 2026-12-20: adding a flight lives on Pre-flight (was "+ Add flight" on the Flights tab)
   const m=$("#pfSaveMsg");if(!m)return;clearTimeout(PF_SAVE_T);
   if(FL_RO){m.className="pfsavemsg warn";m.innerHTML="Not added. SkyClear couldn't use your saved flights ("+esc(FL_RO)+"), so changes are not being kept.";m.hidden=false;PF_SAVE_T=setTimeout(()=>{m.hidden=true},12000);return}
@@ -2334,13 +2363,13 @@ function pfSaveFlight(){
   const m=$("#pfSaveMsg");if(!m)return;clearTimeout(PF_SAVE_T);
   const show=(html,warn)=>{m.className="pfsavemsg"+(warn?" warn":"");m.innerHTML=html;m.hidden=false;PF_SAVE_T=setTimeout(()=>{m.hidden=true},12000)};
   if(FL_RO){show("Not saved. SkyClear couldn't use your saved flights ("+esc(FL_RO)+"), so changes are not being kept.",true);return}
-  if(!S.loc||!isFinite(S.loc.lat)||!isFinite(S.loc.lon)){show("Not saved. Pick a location first: Use my GPS, an address, a pin, or Go.",true);return}
+  if(!S.loc||S.loc.src==="pending"||!isFinite(S.loc.lat)||!isFinite(S.loc.lon)){show("Not saved. Pick a location first: Use my GPS, an address, a pin, or Go.",true);return}
   let f=flActive();if(!f){f=newFlight({start:S.req.start||flNextStart(),loc:S.loc,acId:S.acId,model:S.model,alt:S.req.alt,ftype:S.ftype},new Date());FL.flights.push(f);FL.activeId=f.id}
-  delete f.localDraft;flSync();flSave();if(typeof flRender==="function")flRender();
+  delete f.clearDraft;delete f.localDraft;flSync();flSave();if(typeof flRender==="function")flRender();
   const d=parseDT(f.start);
   show("<b>Flight saved:</b> "+esc(flName(f))+" · "+esc(flWhen(f))+" · "+(f.area?"flight area drawn":"no flight area drawn yet")+(d?"":" · <b>time not set</b>")+". <a data-tab=\"fl\" href=\"#flights\">View in Flights</a>",!d)
 }
-document.addEventListener("click",e=>{if(e.target.id==="pfSave"){pfSaveFlight();return}if(e.target.id==="pfNew"){pfNewFlight();return}if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
+document.addEventListener("click",e=>{if(e.target.id==="pfClear"){pfClearFlight();return}if(e.target.id==="pfSave"){pfSaveFlight();return}if(e.target.id==="pfNew"){pfNewFlight();return}if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
 document.addEventListener("change",e=>{if(e.target.id==="pfStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
 // Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
 function flInit(){

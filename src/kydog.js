@@ -64,7 +64,7 @@ function kyDisplay(){
   if(!Store.putJSON("skyclear.scheduled.v1",kyPending))throw Error("storage");
 }
 function kyCombined(){
-  return FL.flights.filter(f=>!f.localDraft||!window.sharedPilot).concat(kyPending.filter(r=>!FL.flights.some(f=>f.kyId===r.id)).map(r=>({...r,kyPendingRow:true,start:dtLocal(new Date(r.start))})));
+  return FL.flights.filter(f=>!f.clearDraft&&(!f.localDraft||!window.sharedPilot)).concat(kyPending.filter(r=>!FL.flights.some(f=>f.kyId===r.id)).map(r=>({...r,kyPendingRow:true,start:dtLocal(new Date(r.start))})));
 }
 function kyScheduledRow(f){
   const i=kyPending.findIndex(r=>r.id===f.id);

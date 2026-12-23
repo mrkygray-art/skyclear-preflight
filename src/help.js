@@ -51,6 +51,7 @@ function helpHTML(){
     "<b>Project Address.</b> Type a street, city or place name and tap <b>Find</b>. <b>Client name</b> next to it is optional and is saved with the flight.",
     "<b>Preset.</b> Ready-made spots at Los Angeles-area airports (LAX, Santa Monica, Van Nuys and more).",
     "<b>Latitude and longitude.</b> Type exact numbers and tap <b>Go</b>.",
+    "<b>Clear.</b> Start a blank pre-flight without deleting saved flights. Choose a location and tap Save flight to add it. Clear replaces your unsaved draft.",
     "<b>Flight date and time.</b> When you plan to fly. <b>New flight</b> starts another flight; <b>Save flight</b> saves this one (place, date and time, flight area). Both show up on the Flights tab."])}
    ${helpFig("map","The map with its buttons",[
     "<b>Drop pin.</b> Tap it, tap the map where you'll launch, then tap <b>Confirm pin</b>.",
@@ -137,7 +138,8 @@ function helpHTML(){
     ${helpBox("stop","No-go","Something blocks the flight. The banner says what.")}</div>
    ${helpFig("status","The status banner and altitude line on Pre-flight",[
     "<b>Status</b>, with what to do and why. When there's something to fix, a button takes you there.",
-    "<b>Fly up to.</b> The highest you can fly here, in feet above the ground. In controlled airspace it's the FAA LAANC grid ceiling; elsewhere 400 ft. 0 ft means no automatic LAANC here.",
+    "<b>Planning limit.</b> SkyClear’s estimate at the launch point. Check your whole flight area and follow the altitude in your authorization.",
+    "<b>Grid ceiling at pin.</b> The saved FAA map value in feet above ground at the pin. It does not grant permission to fly. Zero means no automatic LAANC approval.",
     "<b>Equals.</b> The same height above sea level (MSL), the way charts show it.",
     "<b>Ground here.</b> The ground's height above sea level.",
     "<b>Authorization.</b> <b>LAANC needed</b> in controlled airspace near airports, until you enter an approved LAANC number. <b>None needed</b> elsewhere."])}
