@@ -1907,7 +1907,7 @@ function helpHTML(){
     "<b>Planning limit.</b> SkyClear’s estimate at the launch point. Check your whole flight area and follow the altitude in your authorization.",
     "<b>Grid ceiling at pin.</b> The saved FAA map value in feet above ground at the pin. It does not grant permission to fly. Zero means no automatic LAANC approval.",
     "<b>Equals.</b> The same height above sea level (MSL), the way charts show it.",
-    "<b>Ground here.</b> USGS estimates ground height at the pin. Add 58 ft of ground elevation to a 200 ft AGL request for 258 ft MSL at that pin. Terrain can change across the flight area. Enter AGL in your LAANC app.",
+    "<b>Ground here.</b> USGS estimates ground height at the pin. If that lookup fails, SkyClear tries Open Topo Data once and labels the backup result. Add 58 ft of ground elevation to a 200 ft AGL request for 258 ft MSL at that pin. Terrain can change across the flight area. Enter AGL in your LAANC app.",
     "<b>Authorization.</b> <b>LAANC needed</b> in controlled airspace near airports, until you enter an approved LAANC number. <b>None needed</b> elsewhere."])}
    <div class="hpair"><div class="hcard"><h3><span class="hico hico-tfr" aria-hidden="true"></span>TFRs</h3><p>Temporary flight restrictions: areas closed for a while (VIP visits, fires, stadium events). Inside an active one is <b>no-go</b>; within 5 miles is a caution. Red within 5 mi, orange to 10 mi, dotted = not active during your flight.</p></div>
     <div class="hcard"><h3><span class="hico hico-obs" aria-hidden="true"></span>Obstacles</h3><p>Towers, buildings, poles and wind turbines from the FAA list, drawn as triangles. Tap one for its height and distance. Trees and most cranes aren't in it. A note only: they never change the status.</p></div></div>
@@ -2278,8 +2278,7 @@ function currentWx(D){
   const raw=S.wx.metar[st.icao];if(!raw)return {st,m:null};
   return {st,m:decodeMetar(raw),raw,tafRaw:S.wx.taf[st.icao]};
 }
-/* Review fix 5: ground elevation comes from the USGS lookup only. If it fails or returns nothing it is Unknown (amber, Retry),
-   never 0 and never a stand-in (the preset's airport elevation or the phone's GPS height are not the ground at the launch point). */
+// Use terrain at the pin. Never substitute the GPS sensor height or an airport elevation.
 function groundElev(){const v=elevView(S.elev);return {ft:v.ft,src:v.k==="ok"?S.elev.src:v.k==="unk"?"unknown: "+S.elev.err:"loading",k:v.k,txt:v.txt}}
 function elevHTML(){const v=elevView(S.elev);return v.k==="ok"?esc(v.txt):v.k==="unk"?`<span class="elev-unk">Unknown</span> <button type="button" class="elevretry" data-elevretry="1">Retry</button>`:`<span class="muted">Loading…</span>`}
 // Terrain is stable. Reuse only successful results at the exact same pin in this page.
@@ -2288,14 +2287,25 @@ async function elevationAt(L){
   const key=L.lon+","+L.lat;
   if(elevationCache.has(key))return elevationCache.get(key);
   if(elevationRequests.has(key))return elevationRequests.get(key);
-  const lookup=fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false",25000).then(j=>{
-    const value=parseElev(j);
-    if(value==null)throw new Error("no value");
-    const result={ft:Math.round(value),src:"USGS Elevation Point Query Service",at:new Date()};
+  const lookup=(async()=>{
+    let ft,backup=false;
+    try{
+      const j=await fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false",25000);
+      ft=parseElev(j);
+      if(ft==null)throw new Error("no value");
+    }catch{
+      // A slow response for a previous location must not spend a backup request.
+      if(S.loc.src==="pending"||S.loc.lon!==L.lon||S.loc.lat!==L.lat)throw new Error("location changed");
+      backup=true;
+      const j=await fetchJson("/api/elevation?lat="+L.lat.toFixed(5)+"&lon="+L.lon.toFixed(5),10000);
+      ft=parseElev(j);
+      if(ft==null)throw new Error("no value");
+    }
+    const result={ft:Math.round(ft),backup,src:backup?"Open Topo Data (USGS NED 10 m backup)":"USGS Elevation Point Query Service",at:new Date()};
     elevationCache.set(key,result);
     if(elevationCache.size>32)elevationCache.delete(elevationCache.keys().next().value);
     return result;
-  }).finally(()=>elevationRequests.delete(key));
+  })().finally(()=>elevationRequests.delete(key));
   elevationRequests.set(key,lookup);
   return lookup;
 }
@@ -2626,7 +2636,7 @@ function buildChecks(D){
   // altitude
   const ge=groundElev();const gridUse=effGrid();const CS=ceilState(controlled),cap=CS.ft;
   add("Altitude","elev","Ground elevation (MSL)",ge.ft==null?"caution":"pass",ge.txt,
-    (ge.k==="unk"?"The USGS lookup failed ("+S.elev.err+"), so heights above sea level (MSL) are unavailable. Press Retry in Where you are, or Refresh. ":"")+(S.loc.alt!=null&&ge.ft!=null?"Device GPS reports "+Math.round(S.loc.alt*3.281)+" ft. ":"")+"AGL is height above the ground at your feet. MSL is height above sea level.",ge.src);
+    (ge.k==="unk"?"USGS and backup elevation unavailable ("+S.elev.err+"), so heights above sea level (MSL) are unavailable. Press Retry in Where you are, or Refresh. ":"")+(S.loc.alt!=null&&ge.ft!=null?"Device GPS reports "+Math.round(S.loc.alt*3.281)+" ft. ":"")+"AGL is height above the ground at your feet. MSL is height above sea level.",ge.src);
   const haveAuth=authNow(CS).state==="ok";
   if(CS.k==="checking")add("Altitude","ceil","Maximum legal altitude","caution","Checking the FAA UAS Facility Map…","","FAA UAS Facility Map");
   else if(CS.k==="nogrid")add("Altitude","ceil","Maximum legal altitude","caution","No UAS Facility Map grid here","The FAA lookup worked but has no LAANC grid cell at this point inside controlled airspace, so LAANC can't approve it automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.","FAA UAS Facility Map");
@@ -2825,7 +2835,7 @@ function showAdvice(CS,controlled){
   const ground=groundElev(),hasAltitude=Number.isFinite(a.ft);
   const msl=ground.k==="loading"?"MSL loading…":mslTxt(a.ft,ground.ft);
   const altitude=hasAltitude?a.label+" · "+msl:a.label;
-  const source=!hasAltitude?"":ground.k==="ok"?"USGS ground at pin "+ground.ft+" ft MSL. ":ground.k==="unk"?"USGS "+S.elev.err+". ":"";
+  const source=!hasAltitude?"":ground.k==="ok"?(S.elev.backup?"Open Topo Data backup":"USGS")+" ground at pin "+ground.ft+" ft MSL. ":ground.k==="unk"?"Both elevation sources unavailable. ":"";
   const retry=hasAltitude&&ground.k==="unk"?'<button type="button" class="elevretry" data-elevretry="1">Retry elevation</button>':"";
   const html=`<strong>Standard LAANC request</strong><b>${esc(altitude)}</b>${retry}<span>${esc(source+a.msg)}</span>${controlled&&S.loc.src!=="pending"?'<a href="#pilot:laanc" data-goto="pilot:laanc">Adjust altitude</a>':""}`;
   if(el.innerHTML!==html)el.innerHTML=html;
@@ -2840,7 +2850,7 @@ function render(){
   const flyTxt=CS0.k==="ok"||CS0.k==="saved"?cap0+" ft AGL":CS0.k==="zero"?"0 ft AGL":CS0.k==="checking"?"Checking…":CS0.k==="nogrid"?"No grid here":"Not confirmed",flyCls=CS0.k==="ok"&&!CS0.mm?"":CS0.k==="zero"?" ceil-zero":" ceil-unk",flySrc=ceilSrcTxt(CS0);
   const savedNote=ceilNotes(CS0).length&&CS0.k!=="unk"?`<p class="altwarn">${esc(ceilNotes(CS0).join(" "))}</p>`:"";
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
-  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
+  const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b>${S.elev.backup?"<small>Open Topo Data · backup</small>":""}</div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
   showAdvice(CS0,controlled);
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const pf=$("#pfStart");if(pf&&document.activeElement!==pf)pf.value=S.req.start||""}
@@ -2949,7 +2959,7 @@ function srcTimes(W){
   const gridTxt=S.faa.state==="none"?"loading":S.faa.state==="error"||S.faa.gridErr?"not confirmed"+faaWhy():c.length?Math.min(...c.map(x=>x.ceil))+" ft"+(c.length>1?" (lowest of "+c.length+" cells)":"")+" · "+[...new Set(c.flatMap(x=>x.apts.map(a=>a.id)))].join(", ")+" · FAA UAS Facility Map, map effective "+eff+", fetched "+stamp(S.faa.at)+(S.faa.viaRelay?" via SkyClear relay":""):"no UAS Facility Map grid here · checked "+stamp(S.faa.at);
   return [["LAANC grid used",CSr.ft!=null?CSr.ft+" ft AGL · "+(ceilSrcTxt(CSr)||"FAA"):CSr.k==="nogrid"?"no grid here":"not confirmed"],["LAANC grid (live)",gridTxt],["LAANC grid (saved)",savedLine],["METAR",S.wx.mode==="live"?(oi?"observed "+stamp(oi.at)+" ("+agoTxt(oi.min)+")":"time not reported")+", fetched "+stamp(S.wx.at):S.wx.mode==="loading"?"loading":"SAMPLE, not live"],
     ["Airspace",S.faa.state==="live"?"FAA Class Airspace layer, fetched "+stamp(S.faa.at)+(S.faa.viaRelay?" via SkyClear relay":""):S.faa.state==="error"?"FAA, could not load at "+stamp(S.faa.at)+faaWhy():"loading"],
-    ["Ground elevation",S.elev.at?"USGS, fetched "+stamp(S.elev.at):S.elev.err?"Unknown: USGS "+S.elev.err+" (MSL heights unavailable)":"not loaded"],
+    ["Ground elevation",S.elev.at?S.elev.src+", fetched "+stamp(S.elev.at):S.elev.err?"Unknown: backup "+S.elev.err+" (MSL heights unavailable)":"not loaded"],
     ["Obstacles",S.obs&&S.obs.state==="live"?"FAA Digital Obstacle File, current "+S.obs.currency+", "+obsSummaryLine():S.obs&&S.obs.state==="outside"?"outside SkyClear's obstacle data":S.obs&&S.obs.state==="error"?"not loaded":"loading"],
     ["TFR",S.tfr&&S.tfr.state==="live"?"FAA tfr.faa.gov (may be incomplete), "+S.tfr.total+" TFR"+(S.tfr.total===1?"":"s")+" checked, "+(S.tfr.matches.length?S.tfr.matches.length+" within "+TFR_AWARE_MI+" mi":"none found within "+TFR_AWARE_MI+" mi")+", "+tfrUpdated(S.tfr).toLowerCase()+(tfrIsStale(S.tfr)?" (STALE)":""):S.tfr&&S.tfr.state==="error"?"not checked ("+S.tfr.reason+")":"loading"],
     ["NOTAMs","not checked by SkyClear (NOTAM check in testing)"]];
@@ -3603,7 +3613,7 @@ function reqHTML(){
   ${card("Drone registration and Remote ID",`<p>The drone is registered on the FAA DroneZone site, and the Remote ID rules apply. The registration number goes on the outside of the aircraft, and the aircraft broadcasts Remote ID (built in, with an attached module, or inside an FRIA).</p><p class="note">In this app: registration number and expiry, the Remote ID method and ID (Pilot &amp; LAANC tab), and a broadcast check in the Pre-flight checklist.</p>`)}
   ${card("Airspace authorization",`<p>In controlled airspace (Class B, C, D or E surface areas) the pilot gets approval through LAANC. LAANC is built into approved apps and is also available through DroneZone. Much of the LA basin is controlled airspace near LAX, Hawthorne and Torrance, so this comes up often.</p><p class="note">In this app: the airspace checks tell you when authorization is needed, the LAANC request on the Pilot &amp; LAANC tab prepares it, and the record keeps the LAANC number.</p>`)}
   ${card("Waivers",`<p>Night flights are allowed with the right training and lighting. Flying over people, beyond line of sight, or multiple aircraft at once may need a waiver or specific compliance. Those requests go through DroneZone, not a FSDO.</p>`)}
-  ${card("Data sources",`<ul><li><b>Airspace, towers and frequencies:</b> ${esc(CHART.name)}, effective ${esc(CHART.from)} to ${esc(CHART.to)}. Map layers: the full Los Angeles, Las Vegas and Phoenix Sectionals from the FAA's georeferenced chart files (FAA digital VFR charts, same edition), plus the San Francisco Sectional and San Diego Terminal Area Chart from the FAA PDFs.</li><li><b>METAR and TAF:</b> aviationweather.gov data API. It is free with no key, limited to 100 requests a minute, and it does not allow calls straight from a web page, so the live app needs a small server-side proxy. Until then the weather shows labeled sample text.</li><li><b>Ground elevation:</b> USGS elevation service. <b>Place name:</b> National Weather Service.</li><li><b>Address search:</b> OpenStreetMap (Nominatim, © OpenStreetMap contributors), then the US Census Bureau geocoder if OpenStreetMap finds nothing. The address you type is sent to them through SkyClear's server to look it up and is not stored by SkyClear.</li><li><b>TFRs:</b> FAA tfr.faa.gov (active list, TFR shapes and details) through SkyClear's server; TFRs within 5 miles are drawn on the map. Nationwide TFRs without a map shape are listed, not placed.</li><li><b>Not read by this app:</b> NOTAMs (a NOTAM check is in testing and not used yet) and special use airspace. Use the FAA NOTAM Search and the sectional chart.</li></ul>`)}
+  ${card("Data sources",`<ul><li><b>Airspace, towers and frequencies:</b> ${esc(CHART.name)}, effective ${esc(CHART.from)} to ${esc(CHART.to)}. Map layers: the full Los Angeles, Las Vegas and Phoenix Sectionals from the FAA's georeferenced chart files (FAA digital VFR charts, same edition), plus the San Francisco Sectional and San Diego Terminal Area Chart from the FAA PDFs.</li><li><b>METAR and TAF:</b> aviationweather.gov data API. It is free with no key, limited to 100 requests a minute, and it does not allow calls straight from a web page, so the live app needs a small server-side proxy. Until then the weather shows labeled sample text.</li><li><b>Ground elevation:</b> USGS Elevation Point Query Service, with <a href="https://www.opentopodata.org/datasets/ned/" target="_blank" rel="noopener">Open Topo Data (USGS NED 10 m)</a> as backup. <b>Place name:</b> National Weather Service.</li><li><b>Address search:</b> OpenStreetMap (Nominatim, © OpenStreetMap contributors), then the US Census Bureau geocoder if OpenStreetMap finds nothing. The address you type is sent to them through SkyClear's server to look it up and is not stored by SkyClear.</li><li><b>TFRs:</b> FAA tfr.faa.gov (active list, TFR shapes and details) through SkyClear's server; TFRs within 5 miles are drawn on the map. Nationwide TFRs without a map shape are listed, not placed.</li><li><b>Not read by this app:</b> NOTAMs (a NOTAM check is in testing and not used yet) and special use airspace. Use the FAA NOTAM Search and the sectional chart.</li></ul>`)}
   <section class="grp"><h2>FAA offices, Southern California<small>reference only</small></h2><p class="pad muted" style="padding-bottom:0">Flight Standards District Offices. A drone pilot does not check in with them for a flight. They are listed here so you have the contact details.</p><div class="scroll"><table class="tb"><thead><tr><th>Office</th><th>Address</th><th>Phone</th><th>Fax</th></tr></thead><tbody>${offices.map(o=>`<tr><td><b>${esc(o[0])}</b></td><td>${esc(o[1])}</td><td class="n">${esc(o[2])}</td><td class="n">${esc(o[3])}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
@@ -4131,8 +4141,8 @@ function howHTML(){
     st("ok","Built in · LA, Las Vegas and Phoenix valid "+CHART.from+" to "+CHART.to),
     "The FAA's Los Angeles, San Francisco, Las Vegas and Phoenix sectional charts and the San Diego terminal chart, on top of an Esri street map. The Los Angeles, Las Vegas and Phoenix charts are the current FAA edition; the San Francisco and San Diego charts come from earlier FAA chart files."],
    ["Ground elevation and place name",
-    S.elev&&S.elev.at?st("ok","Working"):S.elev&&S.elev.err?st("warn","USGS "+S.elev.err+" · ground elevation Unknown"):st("wait","Loading"),
-    "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. SkyClear adds the USGS terrain estimate at the pin to the recommended AGL height. If USGS is unavailable, use Retry elevation. MSL stays unavailable until the lookup succeeds."],
+    S.elev&&S.elev.at?st("ok",S.elev.src):S.elev&&S.elev.err?st("warn","Backup "+S.elev.err+" · ground elevation Unknown"):st("wait","Loading"),
+    "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. SkyClear adds the USGS terrain estimate at the pin to the recommended AGL height. Only if the USGS point lookup fails, SkyClear tries Open Topo Data’s 10 m USGS terrain dataset. If both fail, use Retry elevation. MSL stays unavailable until the lookup succeeds."],
    ["Obstacles",
     S.obs&&S.obs.state==="live"?(obsOld(S.obs)?st("warn","Older than the 56-day cycle · "+S.obs.currency):st("ok","Built in · FAA file current "+S.obs.currency)):S.obs&&S.obs.state==="error"?st("bad","Not loaded"):S.obs&&S.obs.state==="outside"?st("info","Not covered here"):st("wait","Loading"),
     "Towers, buildings, poles, wind turbines and other structures from the FAA Digital Obstacle File (new edition every 56 days), kept inside SkyClear for the chart area. They're drawn on the map and counted within your Around you radius. Trees and most cranes aren't in the file, and obstacles never change the GO / HOLD / NO-GO call."],
@@ -4142,7 +4152,7 @@ function howHTML(){
   ];
   return `<section class="grp" id="res-how"><h2>Where SkyClear gets its information<small>status for this visit</small></h2>
    <ul class="howlist">${items.map(([h,s,d,x])=>`<li><div class="howh"><b>${esc(h)}</b>${s}</div><p>${esc(d)}</p>${x||""}</li>`).join("")}</ul>
-   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
+   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, to Open Topo Data only if the USGS elevation lookup fails, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
 }
 function howUpdate(){const el=$("#res-how-wrap");if(el)el.innerHTML=howHTML()}
 
