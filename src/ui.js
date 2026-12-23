@@ -342,6 +342,7 @@ function buildChecks(D){
     else{clsTxt="No controlled surface area in the approximate model";clsStatus="caution";clsDetail="Rings are approximate. Confirm on the sectional chart or the FAA UAS Facility Map before flying.";}
     src="Approximate rings from the chart airport list";
   }
+  enforceRequestLimit(ceilState(controlled));
   add("Airspace","class","Airspace at launch point",clsStatus,clsTxt,clsDetail,src);
   if(controlled){
     const au=authNow(ceilState(controlled)),have=au.state==="ok";
@@ -420,6 +421,8 @@ function keepField(old){
   if(old.tagName==="SELECT"||n.tagName!==old.tagName||n.type!==old.type){n.focus({preventScroll:true});return} // a dropdown may have new choices: use the new one
   [...old.attributes].forEach(a=>{if(!n.hasAttribute(a.name))old.removeAttribute(a.name)});
   [...n.attributes].forEach(a=>{if(a.name!=="value"&&old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value)});
+  // The focused number field survives a render. Apply any cap to that node too.
+  if(old.id==="reqAlt"&&(n.disabled||+old.value>+n.max||capNotice))old.value=n.value;
   n.replaceWith(old);old.focus({preventScroll:true});
 }
 
@@ -734,7 +737,7 @@ async function loadAll(){
   await Promise.all(jobs);
 }
 function syncPreset(){const sel=$("#preset");if(!sel)return;const x=S.loc.src==="preset"&&PRESETS.find(z=>z.name===S.loc.label);sel.value=x?x.k:"";}
-function setLoc(lat,lon,src,label,extra){S.loc=Object.assign({lat,lon,acc:null,alt:null,src,label,presetElev:null},extra||{});$("#lat").value=lat.toFixed(5);$("#lon").value=lon.toFixed(5);S.wxSel=0;syncPreset();loadAll()}
+function setLoc(lat,lon,src,label,extra){coordinationScope=null;capNotice="";S.loc=Object.assign({lat,lon,acc:null,alt:null,src,label,presetElev:null},extra||{});$("#lat").value=lat.toFixed(5);$("#lon").value=lon.toFixed(5);S.wxSel=0;syncPreset();loadAll()}
 function useGps(auto){
   const flight=FL.activeId;
   const st=$("#gpsmsg");
@@ -1330,11 +1333,41 @@ const PURPOSES=["Site survey","Roof inspection","Real estate photos","Constructi
 const dtLocal=d=>d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes());
 const parseDT=v=>{if(!v)return null;const d=new Date(v);return isNaN(d)?null:d};
 function defaultStart(){return nextQuarter(new Date())} // review fix 4: the next quarter hour, local time
+// Never persist an override or carry it to a different flight, location or grid.
+let coordinationScope=null,capNotice="";
+function requestGuard(CS){
+  const rc=reqCeil(CS);
+  const valid=!rc.nogrid&&S.loc.src!=="pending"&&(!S.area||rc.basis==="area");
+  const grid=valid?requestLimit(rc,S.ftype,false):null;
+  const scope=S.ftype==="commercial"&&grid!=null&&grid<400?
+    JSON.stringify([FL.activeId,S.loc.lat,S.loc.lon,faSig(S.area),grid]):null;
+  const enabled=!!scope&&coordinationScope===scope;
+  return {grid,scope,enabled,max:enabled?400:grid};
+}
+function enforceRequestLimit(CS){
+  const g=requestGuard(CS),r=S.req;
+  if(!g.enabled)coordinationScope=null;
+  if(g.max==null||+r.alt!==g.max)capNotice="";
+  if(g.max==null)return;
+  if(+r.alt>g.max){
+    r.alt=g.max?String(g.max):"";
+    r.altSrc="user";r.altAsk=null;
+    capNotice=g.max?"Altitude reduced to "+g.max+" ft AGL.":"";
+  }
+}
+function limitHTML(g){
+  const msg=capNotice||(g.max==null?"Request locked until the grid and location are confirmed.":
+    g.enabled?"Further Coordination on. FAA review required. Maximum 400 ft AGL.":
+    g.grid===0?"0 ft grid. No automatic LAANC request.":"Request limit "+g.grid+" ft AGL.");
+  return `<small class="fldnote" role="status">${esc(msg)}</small>`+
+    (g.scope?`<label class="fc-choice"><input type="checkbox" id="reqFC" ${g.enabled?"checked":""}> Request Further Coordination (Part 107 only)</label>`:"");
+}
 function reqPlan(CS){
   const r=S.req,start=parseDT(r.start)||defaultStart(),durMin=(+r.durH||0)*60+(+r.durM||0);
-  const RC=CS?reqCeil(CS):null,alt=r.alt!==""?+r.alt:(RC&&RC.ft>0?RC.ft:NaN);
+  const g=requestGuard(CS),target=r.alt!==""?+r.alt:g.grid;
+  const alt=g.max>0&&target>0?Math.min(target,g.max):NaN;
   const purpose=r.purpose==="Other (type below)"?r.purposeOther:r.purpose;
-  return {start,durMin,alt,purpose,ftype:S.ftype,phone:S.phone,email:S.email,startIsDefault:!r.start,altIsDefault:r.alt===""};
+  return {start,durMin,alt,furtherCoordination:g.enabled,purpose,ftype:S.ftype,phone:S.phone,email:S.email,startIsDefault:!r.start,altIsDefault:r.alt===""};
 }
 function authNow(CS){return authState({num:S.laanc,alt:+S.laancAlt,from:parseDT(S.laancFrom),to:parseDT(S.laancTo)},reqPlan(CS),new Date())}
 function causeAirports(D){
@@ -1383,6 +1416,7 @@ function reqText(D,CS,plan,v){
 function laancReqHTML(D,controlled,CS){
   if(!controlled)return "";
   const plan=reqPlan(CS),v=validateRequest(plan,reqCtx(D,CS)),au=authNow(CS);
+  const guard=requestGuard(CS);
   const holdLaanc=LAST.C&&LAST.C.some(c=>c.id==="laanc"&&c.status==="hold");
   const open=S.reqOpen==null?holdLaanc:S.reqOpen;
   const ge=groundElev().ft,L=S.loc;
@@ -1416,7 +1450,7 @@ function laancReqHTML(D,controlled,CS){
     <div><label for="reqType">Flight type</label><select id="reqType"><option value="">Choose…</option><option value="recreational" ${S.ftype==="recreational"?"selected":""}>Recreational (49 U.S.C. 44809)</option><option value="commercial" ${S.ftype==="commercial"?"selected":""}>Commercial (Part 107)</option></select></div>
     <div><label for="reqStart">Planned start</label><input id="reqStart" type="datetime-local" value="${esc(S.req.start||dtLocal(plan.start))}">${startNoteHTML("req")}</div>
     <div><label>Duration</label><div class="rq-dur"><input id="reqDurH" type="number" min="0" max="23" value="${esc(S.req.durH)}" aria-label="Hours"><span>h</span><input id="reqDurM" type="number" min="0" max="59" step="5" value="${esc(S.req.durM)}" aria-label="Minutes"><span>min</span></div></div>
-    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="400" placeholder="${reqCeil(CS).ft>0?reqCeil(CS).ft:""}" value="${esc(S.req.alt!==""?S.req.alt:(reqCeil(CS).ft>0?reqCeil(CS).ft:""))}">${altFieldNote(CS)}${altSrcHTML("req")}</div>
+    <div><label for="reqAlt">Requested altitude (ft AGL)</label><input id="reqAlt" type="number" min="1" max="${guard.max??0}" ${guard.max>0?"":"disabled"} value="${Number.isFinite(plan.alt)?plan.alt:""}">${limitHTML(guard)}${guard.max>0?altFieldNote(CS)+altSrcHTML("req"):""}</div>
     <div><label for="reqPurpose">Purpose</label><select id="reqPurpose"><option value="">Choose…</option>${PURPOSES.map(x=>`<option ${S.req.purpose===x?"selected":""}>${esc(x)}</option>`).join("")}</select></div>
     ${S.req.purpose==="Other (type below)"?`<div><label for="reqPurposeOther">Purpose (your words)</label><input id="reqPurposeOther" value="${esc(S.req.purposeOther)}" autocomplete="off"></div>`:""}
     <div><label for="reqNear">Near (street or landmark, for the AirHub summary)</label><input id="reqNear" value="${esc(S.req.near)}" placeholder="${esc(ahAutoNear()||"e.g. W 142nd St, Hawthorne")}" autocomplete="off"></div>
@@ -1467,7 +1501,7 @@ function altBoxHTML(controlled,CS,cls){if(!controlled||authNow(CS).state==="ok")
 /* Review fix 3: where the requested altitude came from. One value (S.req.alt) + its source (S.req.altSrc: "map" | "user" | "" = default,
    the lowest ceiling). The map only ever writes TO the altitude (faAltAfterEdit), nothing writes back to the map, so there is no loop. */
 function altSrcHTML(where){const r=S.req,ask=r.altAsk;
-  const lbl=r.alt===""?"Default: the lowest ceiling":r.altSrc==="map"?"Set from map":"Set by you";
+  const lbl=capNotice?"Grid limiter applied":r.alt===""?"Default: the lowest ceiling":r.altSrc==="map"?"Set from map":"Set by you";
   return `<small class="altsrc altsrc-${r.alt===""?"def":r.altSrc==="map"?"map":"user"}" id="${where}AltSrc">${lbl}</small>`+(ask?altAskHTML(where):"")}
 function altAskHTML(where){const a=S.req.altAsk;if(!a)return "";
   return `<div class="altask" role="alertdialog" aria-label="Replace the altitude?" id="${where}AltAsk"><span>Replace your ${a.from} ft with the map's value (${a.to} ft)?</span><span class="altask-b"><button type="button" class="pri" data-altask="yes">Replace with ${a.to} ft</button><button type="button" data-altask="no">Keep ${a.from} ft</button></span></div>`}
@@ -2112,10 +2146,14 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{if(e.target.matches("input[data-id]")){S.manual[e.target.dataset.id]=e.target.checked;render()}});
 const REQ_IN={reqDurH:"durH",reqDurM:"durM",reqAlt:"alt",reqPurposeOther:"purposeOther",reqNear:"near"},REQ_CHG={reqStart:"start",reqPurpose:"purpose"};
 document.addEventListener("input",e=>{const id=e.target.id;
-  if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;if(id==="reqAlt"){S.req.altSrc="user";S.req.altAsk=null}render();if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();return}
+  if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;if(id==="reqAlt"){capNotice="";S.req.altSrc="user";S.req.altAsk=null}render();if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();return}
   if(id==="reqPhone"||id==="reqEmail"){S[id==="reqPhone"?"phone":"email"]=e.target.value;saveProfile();render();return}
   if(id==="laancAlt"){S.laancAlt=e.target.value;render();return}});
 document.addEventListener("change",e=>{const id=e.target.id;
+  if(id==="reqFC"){
+    coordinationScope=e.target.checked?requestGuard(ceilState(LAST.controlled)).scope:null;
+    capNotice="";S.reqOpen=true;render();return;
+  }
   if(REQ_CHG[id]){S.req[REQ_CHG[id]]=e.target.value;render();if(id==="reqStart")tfrWindowChanged();return}
   if(id==="laancFrom"||id==="laancTo"){S[id]=e.target.value;render();return}
   if(id==="reqType"){S.ftype=e.target.value;saveProfile();render();return}});
@@ -2163,6 +2201,7 @@ function flActive(){const f=flById(FL.activeId);return f&&!f.archived?f:null}
 function flFromS(){return {ftype:S.ftype,start:S.req.start,durH:S.req.durH,durM:S.req.durM,alt:S.req.alt,altSrc:S.req.altSrc||"",purpose:S.req.purpose,purposeOther:S.req.purposeOther,near:S.req.near,
   loc:flightLoc(S.loc),acId:S.acId,model:S.model,manual:Object.assign({},S.manual),laanc:S.laanc,laancAlt:S.laancAlt,laancFrom:S.laancFrom,laancTo:S.laancTo,area:S.area?JSON.parse(JSON.stringify(S.area)):null}}
 function flApply(f){
+  coordinationScope=null;capNotice="";
   $("#addrlist").hidden=true;$("#addrlist").replaceChildren();$("#gpsmsg").textContent="";
   $("#pfSaveMsg").hidden=true;
   S.req=Object.assign({},S.req,{start:f.start||"",durH:f.durH||"1",durM:f.durM||"0",alt:f.alt||"",altSrc:f.altSrc||"",altAsk:null,purpose:f.purpose||"",purposeOther:f.purposeOther||"",near:f.near||""});

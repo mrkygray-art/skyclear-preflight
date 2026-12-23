@@ -1,6 +1,6 @@
 // Tests for explainStatus, validateRequest and authState (src/core.js). Run: node tools/tests/status.test.js
 const assert = require("assert");
-const { explainStatus, validateRequest, authState } = require("../../src/core.js");
+const { requestLimit, areaCeil, explainStatus, validateRequest, authState } = require("../../src/core.js");
 
 let n = 0;
 const t = (name, fn) => { fn(); n++; console.log("ok  " + name); };
@@ -62,13 +62,29 @@ t("Incomplete and Go with cautions both give a why line", () => {
 const ctx = { pilot: "Sample Pilot", cert: "1234567", certDate: "2026-01-02", model: "Quad", reg: "FA3TEST", ridType: "std", lat: 33.9, lon: -118.3, groundFt: 77, classes: ["B"], ceil: { k: "ok", ft: 200, src: "live" }, wxOk: true, now };
 const req = { start: new Date(now.getTime() + 10 * 60000), durMin: 60, alt: 200, purpose: "Roof inspection", ftype: "commercial", phone: "310 555 0100" };
 t("a complete request at the ceiling is OK", () => { const v = validateRequest(req, ctx); assert.ok(v.ok, JSON.stringify(v)); assert.equal(v.fc, false); });
+t("the launch grid and lowest area cell constrain the request", () => {
+  const area=areaCeil([{k:"ok",ft:100}],ctx.ceil);
+  assert.strictEqual(requestLimit(ctx.ceil,"commercial",false),200);
+  assert.strictEqual(requestLimit(area,"commercial",false),100);
+  assert.strictEqual(requestLimit(area,"commercial",true),400);
+  assert.strictEqual(requestLimit(area,"recreational",true),100);
+  assert.strictEqual(requestLimit({k:"zero",ft:0},"commercial",false),0);
+  assert.strictEqual(requestLimit({k:"unk",ft:null},"commercial",true),null);
+  assert.ok(!validateRequest({...req,alt:401,furtherCoordination:true},ctx).ok);
+});
+t("above-grid requests require explicit Part 107 opt-in", () => {
+  const v = validateRequest({...req, alt:400},ctx);
+  assert.ok(!v.ok && !v.fc);
+  assert.ok(!validateRequest({...req,alt:300,furtherCoordination:true,ftype:"recreational"},ctx).ok);
+  for(const k of ["nogrid","unk","checking"])assert.ok(!validateRequest({...req,furtherCoordination:true},{...ctx,ceil:{k,ft:null}}).ok);
+});
 t("above the ceiling becomes Further Coordination (LAANC file), not instant, with the 48 h warning", () => {
-  const v = validateRequest({ ...req, alt: 300 }, ctx);
+  const v = validateRequest({ ...req, alt: 300, furtherCoordination:true }, ctx);
   assert.ok(v.fc); assert.ok(v.ok);
   assert.ok(v.warnings.some(w => /Further Coordination request/.test(w) && /not instant/.test(w)));
   assert.ok(v.warnings.some(w => /48 hours/.test(w)));
 });
-t("0 ft grid: only Further Coordination applies", () => { const v = validateRequest({ ...req, alt: 100 }, { ...ctx, ceil: { k: "zero", ft: 0, src: "live" } }); assert.ok(v.fc); assert.ok(v.warnings.some(w => /only a Further Coordination request applies/.test(w))); });
+t("0 ft grid: only Further Coordination applies", () => { const v = validateRequest({ ...req, alt: 100, furtherCoordination:true }, { ...ctx, ceil: { k: "zero", ft: 0, src: "live" } }); assert.ok(v.fc); assert.ok(v.warnings.some(w => /only a Further Coordination request applies/.test(w))); });
 t("over 400 ft is an error", () => { assert.ok(validateRequest({ ...req, alt: 450 }, ctx).errors.some(e => /400 ft/.test(e))); });
 t("past start and more than 90 days ahead are errors", () => {
   assert.ok(validateRequest({ ...req, start: new Date(now.getTime() - 3600000) }, ctx).errors.some(e => /in the past/.test(e)));
@@ -186,7 +202,7 @@ t("flight type is required", () => { const v = validateRequest({ ...req, ftype: 
 t("recreational: TRUST certificate, no issue date needed", () => { const v = validateRequest({ ...req, ftype: "recreational" }, { ...ctx, certDate: "" }); assert.ok(v.ok, JSON.stringify(v)); });
 t("recreational above the grid is an error, not Further Coordination", () => { const v = validateRequest({ ...req, ftype: "recreational", alt: 300 }, ctx); assert.ok(!v.ok); assert.ok(!v.fc); assert.ok(v.errors.some(e => /Recreational flights can't use Further Coordination\. Lower the altitude to 200 ft/.test(e))); });
 t("recreational on a 0 ft grid is an error", () => { const v = validateRequest({ ...req, ftype: "recreational", alt: 100 }, { ...ctx, ceil: { k: "zero", ft: 0, src: "live" } }); assert.ok(v.errors.some(e => /grid is 0 ft/.test(e))); });
-t("commercial above the grid stays a Further Coordination warning", () => { const v = validateRequest({ ...req, alt: 300 }, ctx); assert.ok(v.fc && v.ok); });
+t("commercial pilot opts into Further Coordination", () => { const v = validateRequest({ ...req, alt: 300, furtherCoordination:true }, ctx); assert.ok(v.fc && v.ok); });
 t("summary matches Ky's example", () => {
   const a = airhubSummary({ ftype: "recreational", purpose: "Testing and training", model: "DJI Flip", reg: "FA3999999", ridType: "std", ridId: "4564654654", light: "Daytime", alt: 200, near: "W 142nd St, Hawthorne", lat: 33.902071, lon: -118.366981, pilot: "Sample Pilot", cert: "TRST00000000000" });
   assert.equal(a.text, "FLIGHT TYPE: Recreational flight (49 U.S.C. 44809) for testing and training. DRONE: DJI Flip, Reg FA3999999, Remote ID 4564654654. FLIGHT: Daytime, visual line of sight, max 200 ft AGL. LOCATION: within the area shown near W 142nd St, Hawthorne. GPS: 33.90207, -118.36698. PILOT: Sample Pilot, CERT NUMBER: TRST00000000000.");

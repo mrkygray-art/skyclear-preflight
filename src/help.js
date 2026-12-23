@@ -138,6 +138,7 @@ function helpHTML(){
     ${helpBox("stop","No-go","Something blocks the flight. The banner says what.")}</div>
    ${helpFig("status","The status banner and altitude line on Pre-flight",[
     "<b>Status</b>, with what to do and why. When there's something to fix, a button takes you there.",
+    "<b>Request limit.</b> SkyClear caps the requested altitude at the lowest ceiling for the pin and drawn area. For a higher Part 107 request, select Further Coordination and enter the altitude. FAA review is required. Changing the pin or area resets this choice.",
     "<b>Planning limit.</b> SkyClear’s estimate at the launch point. Check your whole flight area and follow the altitude in your authorization.",
     "<b>Grid ceiling at pin.</b> The saved FAA map value in feet above ground at the pin. It does not grant permission to fly. Zero means no automatic LAANC approval.",
     "<b>Equals.</b> The same height above sea level (MSL), the way charts show it.",

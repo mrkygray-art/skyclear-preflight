@@ -352,6 +352,11 @@ function pilotIssues(p,laanc,extra){
 
 /* LAANC request rules (LAANC-claude.md sections 6-8). req: {start:Date|null, durMin, alt, purpose, phone, email}
    ctx: {pilot, cert, certDate, trnDate, model, reg, regExp, ridType, ridId, lat, lon, groundFt, classes, ceil:{k,ft,src,eff}, wxOk, now, sunrise, sunset} */
+// A missing ceiling cannot be overridden. Further Coordination is explicit per request.
+function requestLimit(ceil,ftype,override){
+  if(!ceil||!["ok","saved","zero"].includes(ceil.k)||!Number.isFinite(ceil.ft)||ceil.ft<0)return null;
+  return ftype==="commercial"&&override===true?400:Math.min(400,ceil.ft);
+}
 function validateRequest(req,ctx){
   const missing=[],errors=[],warnings=[],now=ctx.now||new Date();
   const need=(ok,field,where)=>{if(!ok)missing.push({field,where})};
@@ -380,11 +385,14 @@ function validateRequest(req,ctx){
   }
   if(req.alt>400)errors.push("LAANC covers flights at or below 400 ft AGL.");
   let fc=false;const c=ctx.ceil||{};
+  const limit=requestLimit(c,req.ftype,req.furtherCoordination);
+  if(limit==null)errors.push("A confirmed grid ceiling is required to copy a LAANC request.");
   if(c.k==="nogrid")warnings.push("LAANC isn't available at this spot (no FAA grid). Use the FAA DroneZone manual airspace authorization instead, and apply well ahead: the FAA asks for about 60 days.");
   if(rec&&c.ft!=null&&req.alt>0&&req.alt<=400&&req.alt>c.ft){
     errors.push(c.ft===0?"Recreational flights can't get LAANC approval here: the grid is 0 ft and Further Coordination is for Part 107 pilots only.":"Recreational flights can't use Further Coordination. Lower the altitude to "+c.ft+" ft AGL or less (the grid here).");
   }else if(c.ft!=null&&req.alt>0&&req.alt<=400&&req.alt>c.ft){
-    fc=true;
+    fc=req.ftype==="commercial"&&req.furtherCoordination===true;
+    if(!fc)errors.push("Reduce the altitude or explicitly select Further Coordination for a Part 107 request.");
     warnings.push(c.ft===0?"Automatic approval isn't available here: the grid is 0 ft, so only a Further Coordination request applies. It is reviewed by FAA air traffic, is not instant, and is for Part 107 pilots only.":"LAANC can approve up to "+c.ft+" ft here automatically. "+req.alt+" ft would be a Further Coordination request: reviewed by FAA air traffic, not instant, and for Part 107 pilots only.");
     if(req.start instanceof Date&&req.start.getTime()<now.getTime()+48*3600000)warnings.push("Further Coordination requests should be sent at least 48 hours before the flight.");
   }
@@ -1092,4 +1100,4 @@ function uasfmCheck(doc,acc,old){
   if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
   return {ok:true,n,eff:ne};
 }
-if(typeof module!=="undefined")module.exports={uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
