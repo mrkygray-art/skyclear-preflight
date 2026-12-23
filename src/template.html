@@ -462,6 +462,27 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .fa-ok{border-color:var(--go)!important}.fa-ok .fa-ck{background:var(--go)}.fa-note{border-color:var(--warn)!important}.fa-note .fa-ck{background:var(--warn)}.fa-unk .fa-ck{background:var(--muted)}
 .fa-tag{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .fa-suggest{margin:0 0 8px}.fa-launch{margin:0 0 10px;color:var(--muted);font-size:14px}
+#terrainJump:not([hidden]){display:block;margin:9px 16px 0;color:var(--accent);font-size:14px}
+#terrainJump.atRisk:not([hidden]){color:#ffadad;font-weight:700}
+.terrainPoint button{padding:6px 10px;background:#102338;color:var(--accent);border:1px solid var(--accent);border-radius:5px;cursor:pointer;margin-left:8px}
+#terrainPanel{scroll-margin-top:calc(var(--tabh,48px) + var(--navh,52px) + 8px);border-block:1px solid var(--line);padding:14px 16px;background:var(--panel);font-size:14px}
+#terrainPanel h2{font:700 23px var(--display);margin:0}
+.terrainTop,.terrainKey{display:flex;gap:8px 16px;align-items:center;flex-wrap:wrap}
+.terrainTop{justify-content:space-between;margin-bottom:12px;color:var(--accent)}
+.terrainTop button{font:600 14px var(--body);border:0;background:var(--accent);color:#04202f;border-radius:6px;min-height:44px;padding:8px 15px;cursor:pointer}
+.terrainTop button:disabled{opacity:.6;cursor:wait}
+.terrainMaps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.terrainMaps>div{background:#0d1a28;border:1px solid var(--line);border-radius:7px;text-align:center;padding:12px;display:flex;flex-direction:column;align-items:center}
+.terrainMaps svg{display:block;width:100%;max-width:440px;font:700 12px var(--mono)}
+.terrainMaps g[role=button]{cursor:pointer}
+.terrainMaps g[role=button]:hover circle,.terrainMaps g[role=button]:focus circle{stroke:white;stroke-width:3}
+.terrainMaps p{margin:auto;padding:16px 8px;color:#bad0e3;max-width:36ch;line-height:1.6}
+.terrainKey{justify-content:center;font-size:13px;margin-bottom:6px}
+.terrainKey i{display:inline-block;border-radius:3px;width:14px;height:14px;vertical-align:middle;margin-right:5px}
+#terrainPanel small{color:#acc5d8;font-size:12px}
+.terrainPoint,.terrainRisk{padding:10px;margin:10px 0 0;background:var(--panel2);border-left:3px solid var(--accent);font-variant-numeric:tabular-nums}
+.terrainRisk{border-color:var(--stop);background:#411e29;color:#ffcecd}
+@media(max-width:680px){.terrainMaps{grid-template-columns:1fr}#terrainPanel{padding:10px}.terrainMaps>div{padding:8px}}
 .fa-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.fa-actions button{min-height:42px;padding:6px 14px;border-radius:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);cursor:pointer;font-weight:600}.fa-actions button.pri{background:var(--accent);color:#04121c;border-color:var(--accent)}.fa-actions button:disabled{opacity:.45;cursor:default}
 .fa-bound summary{cursor:pointer;color:var(--accent);min-height:34px;display:flex;align-items:center}.fa-tb td,.fa-tb th{font:13px var(--mono)}
 #rq-area.flash td,#rq-ceilarea.flash td{animation:faflash 1.6s ease-out}@keyframes faflash{from{background:rgba(76,195,255,.35)}to{background:transparent}}
@@ -589,12 +610,14 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
     <div class="readyHead"><h2 id="readyTitle">Flight Readiness Summary</h2><strong id="readyCall" role="status"></strong><small id="readyTime"></small></div>
     <div id="readyAdvice"></div>
     <div id="readyChecks"></div>
+    <a id="terrainJump" href="#terrainPanel" hidden></a>
     <details id="readyMore"><summary>Decision details, altitude and chart references</summary><div id="readyDetail"></div></details>
   </section>
    <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button><button id="fabtn" type="button" aria-pressed="false">Draw flight area</button>
     <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Obstacles <input type="checkbox" id="obsvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
     <div id="fapanel" class="fapanel" hidden></div>
     <div id="map" role="application" aria-label="Map of your position on the sectional chart"></div>
+    <section id="terrainPanel" aria-label="Terrain and grid ceilings" hidden></section>
     <div class="maplegend ceillegend" id="ceillegend" hidden></div>
     <div class="maplegend" id="obslegend" hidden></div>
     <div class="maplegend"><span><i style="background:#12b76a"></i>You</span><span><i style="background:#1a9bff"></i>Class D, about 4 NM</span><span><i style="background:#c04bff"></i>Class C, about 5 NM</span><span><i style="background:#7b5cff"></i>Class B, near LAX, about 6 NM</span><span><i class="lg-tfr"></i>TFR: red within 5 mi, orange to 10 mi; dotted = not active during your flight; tap the TFR button or the area</span><span>Dotted ring = search radius. Tap your pin or a TFR for details. Pinch, scroll or use + / − to zoom.</span></div>

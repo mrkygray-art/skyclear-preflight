@@ -1,35 +1,45 @@
-// Backup only. Open Topo Data does not support direct cross-origin requests.
+// Single-pin backup or an explicitly requested terrain batch. Both share one rate limit.
 // Cache by coordinates, share identical requests, and pace misses per warm instance.
 const pending = new Map();
 let nextCall = 0;
 module.exports = async function elevation(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "GET") return res.status(405).json({error:"GET only"});
-  const {lat,lon} = req.query || {};
+  const {lat,lon,points} = req.query || {};
+  const batch = points !== undefined;
   const valid = v => typeof v === "string" && /^-?\d{1,3}(\.\d{1,5})?$/.test(v);
-  if (!valid(lat) || !valid(lon) || +lat < 24 || +lat > 50 || +lon < -126 || +lon > -66)
-    return res.status(400).json({error:"Expected a continental US pin"});
-  const key = Number(lat)+","+Number(lon);
+  if (batch && (typeof points !== "string" || points.length > 600 || lat!=null || lon!=null))
+    return res.status(400).json({error:"Invalid terrain batch"});
+  const coords = batch ? points.split("|").map(pair=>pair.split(",")) : [[lat,lon]];
+  if (coords.length>25 || coords.some(pair=>pair.length!==2 || !pair.every(valid) ||
+      +pair[0]<24 || +pair[0]>50 || +pair[1]<-126 || +pair[1]>-66))
+    return res.status(400).json({error:"Expected 1-25 continental US points"});
+  const key = coords.map(pair=>pair.map(Number).join(",")).join("|");
   if (!pending.has(key)) {
     if (Date.now() < nextCall) return res.status(429).json({error:"Backup busy"});
     nextCall = Date.now()+1000;
     const lookup = async () => {
-      const response = await fetch("https://api.opentopodata.org/v1/ned10m?locations="+key,
+      const response = await fetch("https://api.opentopodata.org/v1/ned10m?locations="+key.replaceAll("|","%7C"),
         {signal:AbortSignal.timeout(8000),redirect:"error"});
       if (!response.ok) throw new Error("Backup unavailable");
-      const j = await response.json(), p = j.results?.[0];
-      if (j.status !== "OK" || p?.dataset !== "ned10m" || p.location?.lat !== +lat ||
-          p.location?.lng !== +lon || !Number.isFinite(p.elevation)) throw new Error("Missing terrain");
-      const feet = p.elevation / 0.3048;
-      if (feet <= -500 || feet >= 30000) throw new Error("Invalid terrain");
-      return feet;
+      const j = await response.json();
+      if(j.status!=="OK" || !Array.isArray(j.results) || j.results.length!==coords.length)
+        throw new Error("Incomplete response");
+      return j.results.map((p,i)=>{
+        const [y,x]=coords[i];
+        if(p?.location?.lat!==+y || p.location.lng!==+x)throw new Error("Mismatched point");
+        if(p.dataset!=="ned10m" || !Number.isFinite(p.elevation))return null;
+        const feet=p.elevation/0.3048;
+        return feet > -500 && feet < 30000 ? feet : null;
+      });
     };
     pending.set(key,lookup().finally(()=>pending.delete(key)));
   }
   try {
-    const value = await pending.get(key);
+    const values = await pending.get(key);
+    if (!values.some(Number.isFinite)) throw new Error("No terrain");
     res.setHeader("Cache-Control","public, max-age=86400, s-maxage=604800");
-    return res.status(200).json({value});
+    return res.status(200).json(batch ? {values} : {value:values[0]});
   } catch {
     return res.status(502).json({error:"Backup elevation unavailable"});
   }

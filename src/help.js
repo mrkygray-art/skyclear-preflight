@@ -73,6 +73,7 @@ function helpHTML(){
    <p class="htip">Have exact numbers? Open <b>Type coordinates instead</b> under the shape buttons: a circle's center and radius in feet, or one corner per line as latitude, longitude. A shape whose sides cross each other can't be used; SkyClear says so in red.</p>
    ${helpFig("areainfo","The Flight area section on Pre-flight",[
     "<b>The numbers.</b> Shape, center, corner count, size in acres and square feet, and the distance around it. An amber note appears if the area is over 640 acres or reaches more than a mile from your launch point: hard to keep a small drone in sight.",
+    "<b>Terrain and grid ceilings.</b> Draw an area and look below the map. The colored cells show grid ceilings in feet AGL. Check terrain sends one batch of up to 25 sample locations to Open Topo Data. Select a point to compare the grid with the estimated height above ground if you hold a constant altitude above launch. Red rings identify possible grid exceedances or ground contact. Samples can miss terrain changes and obstacles.",
     "<b>Area checks.</b> Any TFR that overlaps the area, the lowest LAANC ceiling anywhere inside it, and FAA obstacles inside it.",
     "<b>Area grid limit.</b> The lowest ceiling the area touches, so the whole flight stays under it.",
     "<b>Buttons.</b> <b>Copy coordinates</b> as text; <b>Export GeoJSON</b> for other mapping apps; <b>Use in LAANC request</b> fills in the request on Pilot &amp; LAANC (it <b>never sends anything</b>: you still file it with your LAANC app).",
