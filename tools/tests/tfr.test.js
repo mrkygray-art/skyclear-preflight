@@ -89,9 +89,53 @@ t("checkPoint: active at the time, inside", () => {
   assert.equal(checkPoint([DIS], 33.746, -117.867, now).length, 0);
 });
 
+const { tfrWindow } = require("../../src/core");
+t("expired and invalid flight times are skipped locally", () => {
+  const now = Date.parse("2026-12-23T12:00:00Z");
+  for (const [start, minutes] of [[now-H,60],[now-24*H,30],[NaN,60],[now,0],[now,10081],[now+2400*H,1]]) {
+    assert.ok(tfrWindow(start,minutes,now).reason);
+  }
+});
+t("the remaining flight window keeps the original end and never reverses", () => {
+  const now = Date.parse("2026-12-23T12:03:00Z");
+  const w = tfrWindow(now-2*H,125,now);
+  assert.equal(Date.parse(w.from),now-3*60000);
+  assert.equal(Date.parse(w.to),now+5*60000);
+  const future = tfrWindow(now+H,60,now);
+  assert.equal(Date.parse(future.from),now+H);
+  assert.equal(Date.parse(future.to),now+2*H);
+});
+
 // ---- store: stale and failure ----
 function fakeSource(seq) { let i = 0; return { fetchList: async () => { const v = seq[Math.min(i++, seq.length - 1)]; if (v instanceof Error) throw v; return v; }, fetchShapes: async () => ({ type: "FeatureCollection", features: [] }), fetchDetail: async () => ({ name: "", areas: [] }) }; }
 const LIST = (k) => Array.from({ length: k }, (_, j) => ({ notam_id: "6/" + (100 + j), type: "HAZARDS", facility: "", state: "CA", description: "x", creation_date: "" }));
+t("overlapping requests share downloads and respect the five-minute cooldown", async () => {
+  resetForTests();
+  let clock = 0, lists = 0, details = 0;
+  const source = fakeSource([]);
+  source.fetchList = async () => { lists++; return LIST(1); };
+  source.fetchDetail = async () => { details++; return { areas: [] }; };
+  const st = makeStore(source, () => clock);
+  const [a,b] = await Promise.all([st.dataset(),st.dataset()]);
+  await Promise.all([st.detailFor(a.list[0]),st.detailFor(b.list[0])]);
+  clock = 299999;
+  await st.dataset();
+  assert.equal(lists, 1);
+  assert.equal(details, 1);
+  clock++;
+  await st.dataset();
+  assert.equal(lists, 2);
+});
+t("a failed first download cannot cause a retry storm", async () => {
+  resetForTests();
+  let clock = 0;
+  const st = makeStore(fakeSource([new Error("down"),LIST(1)]), () => clock);
+  assert.equal((await st.dataset()).list, null);
+  clock = 299999;
+  assert.equal((await st.dataset()).list, null);
+  clock++;
+  assert.equal((await st.dataset()).list.length, 1);
+});
 t("fetch failure keeps the last good copy and flags stale", async () => {
   resetForTests(); let clock = 0; const st = makeStore(fakeSource([LIST(10), new Error("FAA TFR server HTTP 503")]), () => clock);
   let d = await st.dataset(); assert.equal(d.list.length, 10); assert.equal(d.stale, false);

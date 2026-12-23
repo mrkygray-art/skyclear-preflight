@@ -352,6 +352,17 @@ function pilotIssues(p,laanc,extra){
 
 /* LAANC request rules (LAANC-claude.md sections 6-8). req: {start:Date|null, durMin, alt, purpose, phone, email}
    ctx: {pilot, cert, certDate, trnDate, model, reg, regExp, ridType, ridId, lat, lon, groundFt, classes, ceil:{k,ft,src,eff}, wxOk, now, sunrise, sunset} */
+// Keep the planned end fixed. Only the unexpired part of an active flight needs checking.
+function tfrWindow(start,minutes,now){
+  if(!Number.isFinite(start))return {reason:"Set the flight date and time first."};
+  if(!Number.isInteger(minutes)||minutes<1||minutes>7*1440)return {reason:"Set a duration between one minute and seven days."};
+  const end=start+minutes*60000;
+  if(end<=now)return {reason:"This flight has ended. Choose a new flight time or select Now to check again."};
+  if(end>now+100*86400000)return {reason:"Check when the flight ends within the next 100 days."};
+  const from=Math.max(start,Math.floor(now/300000)*300000);
+  return {from:new Date(from).toISOString(),to:new Date(end).toISOString()};
+}
+
 // A missing ceiling cannot be overridden. Further Coordination is explicit per request.
 function requestLimit(ceil,ftype,override){
   if(!ceil||!["ok","saved","zero"].includes(ceil.k)||!Number.isFinite(ceil.ft)||ceil.ft<0)return null;
@@ -1100,4 +1111,4 @@ function uasfmCheck(doc,acc,old){
   if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
   return {ok:true,n,eff:ne};
 }
-if(typeof module!=="undefined")module.exports={requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

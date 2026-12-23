@@ -7,7 +7,14 @@ const REFRESH_MS = 5 * 60 * 1000;
 const state = { list: null, shapes: null, fetchedAt: 0, lastTryAt: 0, error: null, details: new Map(), lastCount: null };
 
 function makeStore(source, now = () => Date.now()) {
-  async function refresh() {
+  // Concurrent nearby and statewide requests can land on the same warm instance.
+  let refreshing;
+  const pendingDetails = new Map();
+  function refresh() {
+    if (!refreshing) refreshing = refreshOnce().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  async function refreshOnce() {
     state.lastTryAt = now();
     try {
       const [list, shapes] = await Promise.all([source.fetchList(), source.fetchShapes()]);
@@ -23,7 +30,14 @@ function makeStore(source, now = () => Date.now()) {
     }
   }
   // detail for one TFR, cached until its list entry changes (creation_date)
-  async function detailFor(item) {
+  function detailFor(item) {
+    const key = JSON.stringify([item.notam_id, item.creation_date]);
+    if (!pendingDetails.has(key)) {
+      pendingDetails.set(key, readDetail(item).finally(() => pendingDetails.delete(key)));
+    }
+    return pendingDetails.get(key);
+  }
+  async function readDetail(item) {
     const c = state.details.get(item.notam_id);
     if (c && c.version === item.creation_date) return c;
     const out = { version: item.creation_date, detail: null, error: null };
@@ -32,9 +46,8 @@ function makeStore(source, now = () => Date.now()) {
     return out.detail ? out : c && c.detail ? c : out;
   }
   async function dataset() {
-    if (!state.list || now() - state.fetchedAt > REFRESH_MS) {
-      if (now() - state.lastTryAt > 20000 || !state.list) await refresh(); // don't hammer the FAA after a failure
-    }
+    if (refreshing) await refreshing;
+    else if ((!state.list && !state.error) || now() - state.lastTryAt >= REFRESH_MS) await refresh();
     return { list: state.list, shapes: state.shapes, fetchedAt: state.fetchedAt || null, error: state.error,
       stale: !state.list || !!state.error || now() - state.fetchedAt > 15 * 60 * 1000 };
   }

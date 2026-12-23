@@ -55,6 +55,7 @@ function helpHTML(){
     "<b>Flight date and time.</b> When you plan to fly. <b>New flight</b> starts another flight; <b>Save flight</b> saves this one (place, date and time, flight area). Both show up on the Flights tab."])}
    ${helpFig("map","The map with its buttons",[
     "<b>Drop pin.</b> Tap it, tap the map where you'll launch, then tap <b>Confirm pin</b>.",
+    "<b>Check TFRs.</b> Nearby restrictions are checked automatically for upcoming and active flights. Under Airspace, use Check TFRs to check again. Matching results are reused for up to five minutes. For an ended flight, set a new time or use Now. Use Clear first to keep an older flight unchanged.",
     "<b>TFRs</b> switches the flight restriction areas on and off.",
     "<b>Obstacles</b> switches the towers and buildings on and off.",
     "<b>The map.</b> Pinch or use + / − to zoom. Tap your pin or a TFR for details. <b>Draw flight area</b> is explained in <a href=\"#help:area\" data-help=\"area\">guide 3</a>."])}
@@ -154,7 +155,7 @@ function helpHTML(){
     "<b>The numbers:</b> visibility, cloud ceiling, temperature, dew point, altimeter (air pressure) and the flight category (VFR, MVFR, IFR, LIFR).",
     "<b>Raw METAR</b>, the original report. A plain-English reading is just above it."])}
    <h3 class="hsub">The Near You tab</h3>
-   <p class="hsum">Reference only, so it never changes your status. <b>Where you are standing</b> shows your position and ground height. <b>Around you</b> lists airports and airspace within your search radius. <b>Nearby towers</b> shows the 3 nearest towers and frequencies. <b>California TFRs</b> lists every TFR in the FAA list for the state. Tap a name in the row at the top to jump to it.</p>
+   <p class="hsum">Reference only, so it never changes your status. <b>Where you are standing</b> shows your position and ground height. <b>Around you</b> lists airports and airspace within your search radius. <b>Nearby towers</b> shows the 3 nearest towers and frequencies. <b>California TFRs</b> loads the statewide list when you tap Check California TFRs. Tap a name in the row at the top to jump to it.</p>
    <p class="htip">Need to ask for LAANC? Open <b>Pilot &amp; LAANC</b> and tap Aloft Air Control or AirHub Portal. For costs, phone apps, support and the step-by-step guide, open <a href="#resources:guides" data-goto="res:guides">Resources</a>.</p>
    <p class="htip">Further down: the <b>forecast (TAF)</b> for your planned flight time, an <b>outbound heading</b> tool for headwind and tailwind, and the full report line by line. The Weather tab is for reading; the weather checks on the Pre-flight tab are what count toward the status.</p>
   </section>

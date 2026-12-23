@@ -186,6 +186,7 @@ function tfrSummary(t,ge){
 function tfrCheck(ge){
   const T=S.tfr;
   if(!T||T.state==="none")return {s:"caution",v:"Checking FAA TFRs…",d:""};
+  if(T.skipped)return {s:"caution",v:"Not checked",d:T.reason};
   if(T.state==="error")return {s:"caution",v:"Not checked",d:"The FAA TFR data could not be loaded ("+T.reason+"). Check tfr.faa.gov or B4UFLY before flying."};
   const sum=T.matches.map(t=>tfrSummary(t,ge)),age=tfrUpdated(T),stale=tfrIsStale(T);
   const staleTxt=stale?" WARNING: this TFR data is "+(T.error?"not current (the last FAA fetch failed: "+T.error+")":"more than "+TFR_STALE_MIN+" minutes old")+".":"";
@@ -212,24 +213,62 @@ function tfrBannerNote(){
 function tfrStaleNote(){const T=S.tfr;if(!T||T.state==="none")return null;
   if(T.state==="error")return {notChecked:true};
   return tfrIsStale(T)?{min:tfrAgeMin(T),failed:!!T.error}:null}
-function tfrQuery(L){
-  const pl=reqPlan(ceilState(LAST.controlled)),r5=d=>new Date(Math.floor(d.getTime()/300000)*300000);
-  let from=r5(pl.start),to=new Date(Math.max(from.getTime()+300000,pl.start.getTime()+Math.max(pl.durMin||60,5)*60000));
-  if(from.getTime()<Date.now()-3600000)from=r5(new Date());
-  return "/api/tfr?lat="+L.lat.toFixed(4)+"&lon="+L.lon.toFixed(4)+"&r="+TFR_AWARE_MI+"&from="+from.toISOString().slice(0,16)+":00Z&to="+to.toISOString().slice(0,16)+":00Z";
+function tfrPlan(){
+  const L=S.loc,r=S.req;
+  if(L.src==="pending")return {reason:"Choose a launch location first."};
+  const w=tfrWindow(parseDT(r.start)?.getTime(),Number(r.durH)*60+Number(r.durM),Date.now());
+  if(w.reason)return w;
+  return {url:"/api/tfr?lat="+L.lat.toFixed(4)+"&lon="+L.lon.toFixed(4)+"&r="+TFR_AWARE_MI+"&from="+w.from+"&to="+w.to};
 }
-let TFR_TOK=0;
-async function loadTfr(){
-  const L=S.loc,tok=++TFR_TOK;
-  try{
-    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);let r,j;
-    try{r=await fetch(tfrQuery(L),{signal:ac.signal});j=await r.json().catch(()=>null)}finally{clearTimeout(to)}
-    if(tok!==TFR_TOK)return;
-    if(!r.ok||!j||!j.checked||!Array.isArray(j.matches))throw new Error(j&&j.error||"server HTTP "+r.status);
-    S.tfr={state:"live",at:new Date(),fetchedAt:j.fetchedAt?new Date(j.fetchedAt):null,stale:!!j.stale,error:j.error||null,total:j.total,matches:j.matches,unknownArea:j.unknownArea||[],disclaimer:j.disclaimer||""};
-  }catch(e){if(tok!==TFR_TOK)return;S.tfr={state:"error",at:new Date(),reason:e&&e.name==="AbortError"?"timed out":String(e&&e.message||e)}}
-  render();mapUpdate(false);
+// Share in-flight work and keep a small per-page cache. Never write flight coordinates to storage.
+const tfrCache=new Map(),tfrPending=new Map(),TFR_CACHE_MS=300000;
+async function tfrRead(url,list=false){
+  const hit=tfrCache.get(url);
+  if(hit&&Date.now()<hit.until)return {...hit.value,cached:true};
+  if(tfrPending.has(url))return tfrPending.get(url);
+  const job=(async()=>{
+    const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),25000);
+    try{
+      const res=await fetch(url,{signal:ac.signal}),j=await res.json().catch(()=>null);
+      if(!res.ok||!(list?j?.list&&Array.isArray(j.items):j?.checked&&Array.isArray(j.matches)))
+        throw new Error(j?.error||"server HTTP "+res.status);
+      const value={...j,state:"live",at:new Date(),fetchedAt:j.fetchedAt?new Date(j.fetchedAt):null,unknownArea:j.unknownArea||[]};
+      const until=Math.min(Date.now()+TFR_CACHE_MS,Number(value.fetchedAt)+TFR_CACHE_MS);
+      if(!tfrIsStale(value)&&until>Date.now()){
+        tfrCache.set(url,{value,until});
+        if(tfrCache.size>20)tfrCache.delete(tfrCache.keys().next().value);
+      }
+      return value;
+    }catch(e){return {state:"error",reason:e.name==="AbortError"?"timed out":String(e.message||e)}}
+    finally{clearTimeout(timer)}
+  })();
+  tfrPending.set(url,job);
+  try{return await job}finally{tfrPending.delete(url)}
 }
+let TFR_TOK=0,TFR_DEB=0;
+function scheduleTfr(manual=false){
+  clearTimeout(TFR_DEB);
+  const tok=++TFR_TOK,plan=tfrPlan();
+  S.tfr=plan.reason?{state:"error",skipped:true,reason:plan.reason}:{state:"none"};
+  if(plan.reason)return;
+  const run=async()=>{
+    const current=tfrPlan();
+    if(current.reason){S.tfr={state:"error",skipped:true,reason:current.reason}}
+    else{
+      const result=await tfrRead(current.url);
+      if(tok!==TFR_TOK)return;
+      const after=tfrPlan();
+      S.tfr=after.reason?{state:"error",skipped:true,reason:after.reason}:result;
+    }
+    render();mapUpdate(false);
+  };
+  if(manual)run();else TFR_DEB=setTimeout(run,700);
+}
+function tfrWindowChanged(manual=false){scheduleTfr(manual);render();mapUpdate(false)}
+document.addEventListener("click",e=>{
+  if(e.target.closest("[data-check-tfr]"))tfrWindowChanged(true);
+  if(e.target.closest("[data-state-tfr]"))loadStateTfrs();
+});
 /* All California TFRs (Ky, 2026-12-07): a small Pre-flight section listing every TFR the FAA files under CA, plus the
    nationwide ("USA") ones, nearest first. Reference only: it never changes a check row or the status (tfrCheck does that).
    Border TFRs are filed under one state only, so one just across the line can be missing here; the radius check still sees it.
@@ -238,20 +277,19 @@ const TFR_LIST_STATE="CA",TFR_LIST_STATE_NAME="California",TFR_LIST_SHOW=5;
 let TFRL_TOK=0,TFRL_OPEN=false;
 async function loadStateTfrs(){
   const L=S.loc,tok=++TFRL_TOK;
-  try{
-    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r,j;
-    try{r=await fetch("/api/tfr?state="+TFR_LIST_STATE+(L?"&lat="+L.lat.toFixed(3)+"&lon="+L.lon.toFixed(3):""),{signal:ac.signal});j=await r.json().catch(()=>null)}finally{clearTimeout(to)}
-    if(tok!==TFRL_TOK)return;
-    if(!r.ok||!j||!j.list||!Array.isArray(j.items))throw new Error(j&&j.error||"server HTTP "+r.status);
-    S.tfrList={state:"live",fetchedAt:j.fetchedAt?new Date(j.fetchedAt):null,stale:!!j.stale,error:j.error||null,items:j.items};
-  }catch(e){if(tok!==TFRL_TOK)return;S.tfrList={state:"error",reason:e&&e.name==="AbortError"?"timed out":String(e&&e.message||e)}}
-  render();
+  if(L.src==="pending")return;
+  S.tfrList={state:"loading"};render();
+  const result=await tfrRead("/api/tfr?state="+TFR_LIST_STATE+"&lat="+L.lat.toFixed(3)+"&lon="+L.lon.toFixed(3),true);
+  if(tok!==TFRL_TOK)return;
+  S.tfrList=result;render();
 }
 function stateTfrHTML(){
   const T=S.tfrList,head=sub=>`<h2>${TFR_LIST_STATE_NAME} TFRs<small>${sub}</small></h2>`;
   const links=`<a href="https://tfr.faa.gov/tfr3/?page=list" target="_blank" rel="noopener">FAA TFR list ↗</a> · <a href="https://www.faa.gov/uas/getting_started/b4ufly" target="_blank" rel="noopener">B4UFLY ↗</a>`;
-  if(!T)return `<section class="grp" id="sec-catfr">${head("loading")}<p class="pad muted">Loading ${TFR_LIST_STATE_NAME} TFRs from the FAA list…</p></section>`;
-  if(T.state==="error")return `<section class="grp" id="sec-catfr">${head("not loaded")}<p class="pad tfr-stale"><b>TFR data unavailable</b> (${esc(T.reason)}). This is not the same as "no TFRs". Check ${links} before flying.</p></section>`;
+  const button=`<button type="button" data-state-tfr ${S.loc.src==="pending"?"disabled":""}>Check California TFRs</button>`;
+  if(!T)return `<section class="grp" id="sec-catfr">${head("on request")}<p class="pad">${button} The nearby flight check runs separately.</p></section>`;
+  if(T.state==="loading")return `<section class="grp" id="sec-catfr">${head("loading")}<p class="pad muted">Loading ${TFR_LIST_STATE_NAME} TFRs from the FAA list…</p></section>`;
+  if(T.state==="error")return `<section class="grp" id="sec-catfr">${head("not loaded")}${button}<p class="pad tfr-stale"><b>TFR data unavailable</b> (${esc(T.reason)}). This is not the same as "no TFRs". Check ${links} before flying.</p></section>`;
   const stale=tfrIsStale(T),upd=tfrUpdated(T);
   const rank=x=>x.state==="USA"?1e6:x.mi==null?1e5:x.mi;
   const items=T.items.slice().sort((a,b)=>rank(a)-rank(b)||String(a.description).localeCompare(String(b.description)));
@@ -264,19 +302,19 @@ function stateTfrHTML(){
     :`<p class="pad">The FAA list has no ${TFR_LIST_STATE_NAME} or nationwide TFRs right now. That is not a clearance to fly: check ${links}.</p>`;
   return `<section class="grp" id="sec-catfr">${head(items.length+" in the FAA list · "+esc(upd||"time unknown")+(stale?" · STALE":""))}
    <p class="pad muted">Every TFR the FAA files under ${TFR_LIST_STATE_NAME}, plus nationwide ones, nearest to your spot first. For reference: the TFR row under Airspace is what checks your flight. A TFR just across the state line is filed under the other state and won't show here.</p>
-   ${body}
+   ${body}${button}
    <div class="tfrlinks"><p>${stale?`<b class="tfr-stale">WARNING: this list is ${T.error?"not current (the last FAA fetch failed: "+esc(T.error)+")":"more than "+TFR_STALE_MIN+" minutes old"}.</b> `:""}${esc(TFR_DISCLAIMER)} Verify with official FAA sources before flight: ${links} · <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a></p></div></section>`;
 }
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="catfrmore")TFRL_OPEN=e.target.open},true);
-let TFR_DEB=0;function tfrWindowChanged(){clearTimeout(TFR_DEB);TFR_DEB=setTimeout(loadTfr,700)}
+
 /* The supplemental NOTAM check never changes the GO / HOLD / NO-GO call. */
 let nmsRequested=false;
 try{nmsRequested=sessionStorage.getItem("skyclear:notam-requested")==="1"}catch{}
-const nmsQuery=()=>tfrQuery(S.loc).replace("/api/tfr?","/api/airspace-check?");
+const nmsQuery=()=>tfrPlan().url?.replace("/api/tfr?","/api/airspace-check?");
 document.addEventListener("click",e=>{if(e.target.closest("[data-notam-check]"))loadNms()});
 async function loadNms(){
   if(nmsRequested)return;
-  const query=nmsQuery();
+  const query=nmsQuery();if(!query)return;
   nmsRequested=true;
   try{sessionStorage.setItem("skyclear:notam-requested","1")}catch{}
   S.nms={state:"loading",query};
@@ -293,7 +331,7 @@ function nmsHTML(){
   const N=S.nms;
   const head=`<div class="nmsbox"><p><b>Supplemental NOTAM check</b></p>`;
   const faa=`<p><a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a></p></div>`;
-  if(!nmsRequested)return head+`<button type="button" data-notam-check>Check NOTAMs</button>`+faa;
+  if(!nmsRequested)return head+`<button type="button" data-notam-check ${nmsQuery()?"":"disabled"}>Check NOTAMs</button>`+faa;
   if(N?.state==="loading")return head+`<p role="status">Checking airspace notices…</p>`+faa;
   if(!N||N.query!==nmsQuery())return head+`<p>This session’s check was for a different flight or page view. Check the FAA for this flight.</p>`+faa;
   if(N.state==="error")return head+`<p role="status">Check unavailable. ${esc(N.reason)}</p>`+faa;
@@ -311,7 +349,7 @@ function nmsHTML(){
 const TFR_DISCLAIMER="TFR data from tfr.faa.gov may be incomplete; the FAA says not to rely on it alone for flight planning.";
 function tfrLinksHTML(){
   const T=S.tfr,stale=T&&T.state==="live"&&tfrIsStale(T);
-  return `<div class="tfrlinks"><p>${T&&T.state==="live"?`<b class="${stale?"tfr-stale":""}">TFRs: ${esc(tfrUpdated(T))}${stale?" · STALE":""}</b> · `:T&&T.state==="error"?`<b class="tfr-stale">TFRs not checked</b> · `:""}${esc(TFR_DISCLAIMER)} Check before you fly:
+  return `<div class="tfrlinks"><button type="button" data-check-tfr ${T?.state==="none"||T?.skipped?"disabled":""}>Check TFRs</button> <span role="status">${T?.state==="none"?"Checking nearby restrictions…":T?.skipped?esc(T.reason):T?.cached?"Using the recent check for this location and time.":"Nearby results are reused for up to five minutes."}</span><p>${T&&T.state==="live"?`<b class="${stale?"tfr-stale":""}">TFRs: ${esc(tfrUpdated(T))}${stale?" · STALE":""}</b> · `:T&&T.state==="error"?`<b class="tfr-stale">TFRs not checked</b> · `:""}${esc(TFR_DISCLAIMER)} Check before you fly:
    <a href="https://tfr.faa.gov/" target="_blank" rel="noopener">FAA TFR list ↗</a> · <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a> · <a href="https://www.faa.gov/uas/getting_started/b4ufly" target="_blank" rel="noopener">B4UFLY ↗</a> · <a href="tel:+18009927433">1-800-WX-BRIEF</a></p>
    ${T&&T.matches&&T.matches.length?`<p>TFRs within ${TFR_AWARE_MI} mi: ${T.matches.map(t=>`<a href="${esc(t.link)}" target="_blank" rel="noopener">${esc(t.notamId)} ${esc(tfrName(t))} (${t.inside?"you are inside":t.mi+" mi"}) ↗</a>`).join(" · ")}</p>`:""}</div>`;
 }
@@ -526,7 +564,7 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
-  {const pf=$("#pfStart");if(pf&&document.activeElement!==pf&&S.req.start)pf.value=S.req.start}
+  {const pf=$("#pfStart");if(pf&&document.activeElement!==pf)pf.value=S.req.start||""}
   {const ad=$("#addr"),fid=FL.activeId||"",v=flActive()?projectDetails(flLive(flActive())).address:"";if(ad&&(ad.dataset.fid!==fid||ad.dataset.v!==v)&&(document.activeElement!==ad||ad.dataset.fid!==fid)){ad.value=v;ad.dataset.fid=fid;ad.dataset.v=v}}
   flNowRender();
   {const pc=$("#pfClient"),fid=FL.activeId||"";if(pc&&(document.activeElement!==pc||pc.dataset.fid!==fid)){const v=projectDetails(flActive()).client;if(pc.value!==v)pc.value=v;pc.dataset.fid=fid}}
@@ -669,7 +707,7 @@ function copyText(ov,local,utc,W,D){
 /* ---- data loading ---- */
 async function loadAll(){
   const tok=++S.token;S.scanAt=new Date();S.scanId=newId();
-  S.tfr={state:"none"};S.obs={state:"none"};FA_LIVE.sig="";
+  ++TFRL_TOK;S.tfrList=null;scheduleTfr();S.obs={state:"none"};FA_LIVE.sig="";
   S.wx.mode="loading";S.elev={ft:null,src:""};S.place={text:"",src:""};S.faa={state:"none",surface:[],grid:null};
   const D=derived();render();mapUpdate(true);
   const L=S.loc;
@@ -733,7 +771,7 @@ async function loadAll(){
       }
     }catch(e){if(tok!==S.token)return;S.faa={state:"error",surface:[],grid:null,cells:[],reason:String(e&&e.message||e),at:new Date()};render()}
   })());
-  loadTfr();loadObstacles();loadStateTfrs();
+  loadObstacles();
   await Promise.all(jobs);
 }
 function syncPreset(){const sel=$("#preset");if(!sel)return;const x=S.loc.src==="preset"&&PRESETS.find(z=>z.name===S.loc.label);sel.value=x?x.k:"";}
@@ -925,7 +963,7 @@ function tfrPopup(t,areas,g){
 function aroundHereTiles(){
   const T=S.tfr,CS=ceilState(LAST.controlled);let tv,td;
   if(!T||T.state==="none"){tv="Checking…";td="Reading the FAA TFR list."}
-  else if(T.state==="error"){tv="Not checked";td="The FAA TFR data couldn't be loaded. Check tfr.faa.gov."}
+  else if(T.state==="error"){tv="Not checked";td=T.skipped?esc(T.reason):"The FAA TFR data couldn't be loaded. Check tfr.faa.gov."}
   else{const ins=T.matches.filter(m=>m.inside),n5=T.matches.filter(m=>!m.inside&&m.mi<=TFR_NOTE_MI),n10=T.matches.filter(m=>!m.inside&&m.mi>TFR_NOTE_MI);
     tv=ins.length?"Inside "+ins.length:n5.length?n5.length+" within "+TFR_NOTE_MI+" mi":n10.length?n10.length+" within "+TFR_AWARE_MI+" mi":"None found";
     td=(T.matches.length?"Nearest: "+esc(tfrName(T.matches[0]))+(T.matches[0].inside?", you are inside":", "+T.matches[0].mi+" mi")+". ":"No TFRs found in our data within "+TFR_AWARE_MI+" mi. ")+esc(tfrUpdated(T))+(tfrIsStale(T)?" · STALE":"")+". Tap a TFR on the map for details."}
@@ -1802,7 +1840,7 @@ function howHTML(){
     savedOK?(savedOld?st("warn","Older than "+SAVED_MAX_DAYS+" days · "+SAVED.effTxt):st("ok","Ready · dated "+SAVED.effTxt))+(SAVED.src==="device"?" "+st("info","Refreshed on this device"):""):SAVED&&SAVED.err?st("bad","Not loaded"):st("wait","Loading"),
     "A copy of the FAA ceiling grid for California, western Nevada and the edges of Arizona and Oregon, kept inside SkyClear (and on your phone for offline use). It is also what the \"Ceiling grid\" map layer shows. When both are available, SkyClear compares them and uses the lower ceiling. Refresh downloads the FAA grid again (several MB, so use Wi-Fi if you can) and keeps it on this device only.",savedRefreshHTML()],
    ["Temporary flight restrictions (TFRs)",
-    T.state==="live"?(tfrIsStale(T)?st("warn","Stale · "+tfrUpdated(T)):st("ok","Working · "+T.total+" TFRs checked · "+tfrUpdated(T).toLowerCase())):T.state==="error"?st("bad","Not reachable"):st("wait","Loading"),
+    T.state==="live"?(tfrIsStale(T)?st("warn","Stale · "+tfrUpdated(T)):st("ok","Working · "+T.total+" TFRs checked · "+tfrUpdated(T).toLowerCase())):T.skipped?st("warn","Not checked"):T.state==="error"?st("bad","Not reachable"):st("wait","Loading"),
     "Checked against the FAA's TFR list (tfr.faa.gov) for your planned flight time: inside an active TFR is NO-GO, a TFR within 5 miles is a caution named in the status banner, and any TFR within 10 miles is listed. The FAA's TFR site may be incomplete, so SkyClear says how old the data is, warns when it is more than 15 minutes old, and points you to the official sources."],
    ["NOTAMs",
     st("info","In testing · not used yet"),
@@ -2146,7 +2184,7 @@ document.addEventListener("click",e=>{
 document.addEventListener("change",e=>{if(e.target.matches("input[data-id]")){S.manual[e.target.dataset.id]=e.target.checked;render()}});
 const REQ_IN={reqDurH:"durH",reqDurM:"durM",reqAlt:"alt",reqPurposeOther:"purposeOther",reqNear:"near"},REQ_CHG={reqStart:"start",reqPurpose:"purpose"};
 document.addEventListener("input",e=>{const id=e.target.id;
-  if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;if(id==="reqAlt"){capNotice="";S.req.altSrc="user";S.req.altAsk=null}render();if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();return}
+  if(REQ_IN[id]){S.req[REQ_IN[id]]=e.target.value;if(id==="reqAlt"){capNotice="";S.req.altSrc="user";S.req.altAsk=null}if(id==="reqDurH"||id==="reqDurM")tfrWindowChanged();else render();return}
   if(id==="reqPhone"||id==="reqEmail"){S[id==="reqPhone"?"phone":"email"]=e.target.value;saveProfile();render();return}
   if(id==="laancAlt"){S.laancAlt=e.target.value;render();return}});
 document.addEventListener("change",e=>{const id=e.target.id;
@@ -2154,7 +2192,7 @@ document.addEventListener("change",e=>{const id=e.target.id;
     coordinationScope=e.target.checked?requestGuard(ceilState(LAST.controlled)).scope:null;
     capNotice="";S.reqOpen=true;render();return;
   }
-  if(REQ_CHG[id]){S.req[REQ_CHG[id]]=e.target.value;render();if(id==="reqStart")tfrWindowChanged();return}
+  if(REQ_CHG[id]){S.req[REQ_CHG[id]]=e.target.value;if(id==="reqStart")tfrWindowChanged();else render();return}
   if(id==="laancFrom"||id==="laancTo"){S[id]=e.target.value;render();return}
   if(id==="reqType"){S.ftype=e.target.value;saveProfile();render();return}});
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="reqsec")S.reqOpen=e.target.open},true);
@@ -2408,8 +2446,8 @@ function pfSaveFlight(){
   const d=parseDT(f.start);
   show("<b>Flight saved:</b> "+esc(flName(f))+" · "+esc(flWhen(f))+" · "+(f.area?"flight area drawn":"no flight area drawn yet")+(d?"":" · <b>time not set</b>")+". <a data-tab=\"fl\" href=\"#flights\">View in Flights</a>",!d)
 }
-document.addEventListener("click",e=>{if(e.target.id==="pfClear"){pfClearFlight();return}if(e.target.id==="pfSave"){pfSaveFlight();return}if(e.target.id==="pfNew"){pfNewFlight();return}if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());render();tfrWindowChanged()}});
-document.addEventListener("change",e=>{if(e.target.id==="pfStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flStart"){S.req.start=e.target.value;render();tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
+document.addEventListener("click",e=>{if(e.target.id==="pfClear"){pfClearFlight();return}if(e.target.id==="pfSave"){pfSaveFlight();return}if(e.target.id==="pfNew"){pfNewFlight();return}if(e.target.id==="pfNow"){S.req.start=dtLocal(new Date());tfrWindowChanged()}});
+document.addEventListener("change",e=>{if(e.target.id==="pfStart"){S.req.start=e.target.value;tfrWindowChanged()}if(e.target.id==="flStart"){S.req.start=e.target.value;tfrWindowChanged()}if(e.target.id==="flType"){S.ftype=e.target.value;saveProfile();render()}});
 // Start-up: open the last flight, or turn what is on screen into Flight 1 (the old single record was never saved, so nothing is lost).
 function flInit(){
   const had=flLoad();
