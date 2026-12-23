@@ -1,10 +1,9 @@
-// Tests for the NMS token manager, store/sync, point check, endpoints and QStash signature check.
+// Tests for the NMS token manager, store/sync, point check, on-demand refresh and retired scheduler.
 // No network: the FAA and Upstash are replaced by fakes. Fixtures: real staging samples (tools/tests/fixtures/nms).
 // Run: node tools/tests/nms-sync.test.js
 const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
 const { makeSource } = require("../../api/_nms/source");
 const { makeKv, sync, status, load } = require("../../api/_nms/store");
 const { check } = require("../../api/_nms/check");
@@ -188,20 +187,65 @@ t("/api/airspace-check: data, data age, test-data flag and disclaimer links; 502
   assert.equal(cp, 404); assert.equal(op.enabled, false); assert.equal(op.matches, undefined);
   delete ep._vercelEnv; delete ep._kv;
 });
-t("/api/nms-sync accepts only QStash-signed requests", async () => {
-  const { verify } = require("../../api/nms-sync.js");
-  const key = "sig_test_key", body = "";
-  const b64u = (b) => Buffer.from(b).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-  const mk = (claims, k = key) => { const h = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" })), p = b64u(JSON.stringify(claims)); return h + "." + p + "." + b64u(crypto.createHmac("sha256", k).update(h + "." + p).digest()); };
-  const now = Math.floor(Date.now() / 1000), good = { iss: "Upstash", sub: "https://x/api/nms-sync", exp: now + 300, nbf: now - 5, body: b64u(crypto.createHash("sha256").update(body).digest()) };
-  assert.equal(verify(mk(good), body, [key]), true);
-  assert.equal(verify(mk(good), body, ["old", key]), true); // next key works too
-  assert.equal(verify(mk(good, "wrong"), body, [key]), false);
-  assert.equal(verify(mk({ ...good, exp: now - 600 }), body, [key]), false);
-  assert.equal(verify(mk(good), "tampered", [key]), false);
-  assert.equal(verify("garbage", body, [key]), false);
+t("/api/nms-sync acknowledges retired deliveries without scheduling a refresh", async () => {
   const ep = require("../../api/nms-sync.js");
-  const [c] = await call(ep, { method: "GET", headers: {} }); assert.equal(c, 405);
+  const [code, body, headers] = await call(ep, { method: "POST" });
+  assert.equal(code, 200);
+  assert.deepEqual(body, { skipped: "Scheduled NOTAM sync disabled" });
+  assert.equal(headers["Cache-Control"], "no-store");
+  assert.equal((await call(ep, { method: "GET" }))[0], 405);
+});
+
+t("/api/airspace-check refreshes on request and reuses the snapshot during cooldown", async () => {
+  const ep = require("../../api/airspace-check.js");
+  const query = { lat: "33.746", lon: "-117.867" };
+  const headers = { "x-skyclear-notam-check": "1", "sec-fetch-site": "same-origin" };
+  const post = { method: "POST", query, headers };
+  const originalFetch = global.fetch, originalEnv = process.env;
+  const fake = fakeFetch([samples.data.geojson, []]); // one bootstrap reads FDC and domestic airspace
+  let claims = 0;
+  try {
+    process.env = { ...originalEnv, NMS_ENV: "production", NMS_CLIENT_ID: CFG.id, NMS_CLIENT_SECRET: CFG.secret };
+    global.fetch = fake;
+    ep._vercelEnv = "production";
+    ep._kv = makeKv({});
+    ep._kv.claimRefresh = async () => ++claims === 1;
+    assert.equal((await call(ep, { ...post, headers: {} }))[0], 403);
+    assert.equal((await call(ep, { ...post, headers: { ...headers, "sec-fetch-site": "cross-site" } }))[0], 403);
+    process.env.NMS_ENV = "staging";
+    assert.equal((await call(ep, post))[0], 404);
+    process.env.NMS_ENV = "production";
+    assert.equal(claims, 0);
+    for (const request of [post, post, { method: "GET", query }]) {
+      const [code, body, h] = await call(ep, request);
+      assert.equal(code, 200, JSON.stringify(body));
+      assert.equal(body.checked, true);
+      assert.equal(body.testData, false);
+      assert.ok(body.matches.some(m => m.number === "6/6925"));
+      assert.equal(h["Cache-Control"], "no-store");
+    }
+    assert.equal(claims, 2);
+    assert.equal(fake.calls.api.length, 2);
+    ep._kv = makeKv({});
+    ep._kv.claimRefresh = async () => false;
+    assert.equal((await call(ep, post))[0], 503);
+    assert.equal(fake.calls.api.length, 2);
+  } finally {
+    delete ep._kv;
+    delete ep._vercelEnv;
+    global.fetch = originalFetch;
+    process.env = originalEnv;
+  }
+});
+
+t("Redis refresh claim uses a shared five-minute cooldown", async () => {
+  const kv = makeKv({ UPSTASH_REDIS_REST_URL: "https://redis.test", UPSTASH_REDIS_REST_TOKEN: "test" }, {
+    fetch: async (_, opts) => {
+      assert.deepEqual(JSON.parse(opts.body), ["SET", "skyclear:nms:refresh", "1", "NX", "EX", 300]);
+      return json(200, { result: "OK" });
+    }
+  });
+  assert.equal(await kv.claimRefresh(), true);
 });
 
 (async () => {
