@@ -654,6 +654,65 @@ function tafWindow(raw,from,to,ref){
   return {station:t.station,valid:{from:vf,to:vt},covers,groups:covers==="none"?[]:hit};
 }
 
+// Forecast-only planning. Never moves a flight or changes the readiness decision.
+function bestFlightWindows({wx,stations,loc,minutes,altitude,limits,aircraft,now=new Date()}){
+  const hour=3600000,step=15*60000,end=+now+24*hour,duration=minutes*60000;
+  const empty=reason=>({windows:[],reason});
+  if(!loc||loc.src==="pending")return empty("Choose a launch point first.");
+  if(wx.mode==="loading")return empty("Loading forecasts…");
+  if(wx.mode!=="live")return empty("Live weather unavailable. Sample reports are excluded.");
+  if(!Number.isFinite(+wx.at)||!wx.at||now-wx.at>hour)return empty("Weather is over an hour old. Refresh on the Weather tab.");
+  if(!Number.isInteger(minutes)||minutes<=0||minutes>1440)return empty("Enter a flight duration from 1 to 1,440 minutes.");
+  const station=stations.find(s=>wx.taf?.[s.icao]);
+  if(!station)return empty("No forecast available from the nearby stations.");
+  const raw=wx.taf[station.icao].split(/\s+RMK\b/)[0].trim().replace(/=$/,"");
+  const issued=wx.tafAt?.[station.icao];
+  if(!issued||!Number.isFinite(+issued)||now-issued>8*hour||issued-now>15*60000)
+    return empty("The nearest forecast is old or has no reliable issue time.");
+  if(/\b(?:NIL|CNL|BECMG)\b/.test(raw))return empty("Forecast canceled, missing or changing gradually. Review the full report.");
+  const w=tafWindow(raw,now,new Date(end),now);
+  if(!w||w.station!==station.icao||w.covers==="none")return empty("No usable forecast covers the next 24 hours.");
+  const main=w.groups.filter(g=>!g.overlay);
+  const aircraftKt=key=>{
+    const l=acLimit(aircraft,key,["takeoff_landing","inflight","both","unspecified"]);
+    return l?toKt(l.value,l.unit):Infinity;
+  };
+  const windLimit=Math.min(limits.wind,aircraftKt("wind"),aircraftKt("wind_launch_land"));
+  const gustLimit=Math.min(limits.gust,aircraftKt("gust"),windLimit);
+  const height=Number.isFinite(altitude)&&altitude>0?altitude:400;
+  const options=[],sunByDay=new Map();
+  let daylight=0;
+  for(let start=Math.ceil(Math.max(+now,+w.valid.from)/step)*step;start+duration<=Math.min(end,+w.valid.to);start+=step){
+    const finish=start+duration;
+    const day=Math.floor((start+loc.lon/360*24*hour)/(24*hour));
+    if(!sunByDay.has(day))sunByDay.set(day,sunTimes(loc.lat,loc.lon,new Date((day+.5-loc.lon/360)*24*hour)));
+    const sun=sunByDay.get(day);
+    if(!sun.sunrise||!sun.sunset||start<sun.sunrise||finish>sun.sunset)continue;
+    daylight++;
+    if(!main.some(g=>g.from<=start&&g.to>start)||!main.some(g=>g.from<finish&&g.to>=finish))continue;
+    let wind=0,gust=0,vis=Infinity,cloud=Infinity,skip=false;
+    for(const g of w.groups){
+      if(g.from>=finish||g.to<=start)continue;
+      if(!g.overlay&&(!g.wind||!Number.isFinite(g.vis)||!g.items.some(i=>i.label==="Sky"||i.label==="CAVOK"))){skip=true;break}
+      if(g.items.some(i=>i.label==="Other"||i.label==="Wind shear"||i.label==="Weather"&&i.tok!=="NSW"||/(CB|TCU)$/.test(i.tok)||/^M.*SM$/.test(i.tok))){skip=true;break}
+      if(g.wind){wind=Math.max(wind,g.wind.spd);gust=Math.max(gust,g.wind.gust||0)}
+      if(g.vis!=null)vis=Math.min(vis,g.vis);
+      for(const layer of g.sky)cloud=Math.min(cloud,layer.h);
+    }
+    if(skip||wind>=windLimit||gust>=gustLimit||vis<Math.max(5,limits.minVis)||cloud<height+500)continue;
+    options.push({from:new Date(start),to:new Date(finish),wind,gust,vis,cloud});
+  }
+  // Rank by worst wind including gusts, then steady wind, visibility, cloud base and start time.
+  options.sort((a,b)=>Math.max(a.wind,a.gust)-Math.max(b.wind,b.gust)||a.wind-b.wind||b.vis-a.vis||b.cloud-a.cloud||a.from-b.from);
+  const windows=[];
+  for(const candidate of options){
+    if(windows.every(x=>candidate.from>=x.to||candidate.to<=x.from))windows.push(candidate);
+    if(windows.length===3)break;
+  }
+  return {station,issued,minutes,windows,height,windLimit,gustLimit,until:new Date(Math.min(end,+w.valid.to)),
+    reason:windows.length?"":daylight?"No complete window met the weather filters. Review the forecast below.":"No full daylight window fits this duration within forecast coverage."};
+}
+
 /* ---- Obstacles (Ky's Phase 1 design, step 2): FAA Digital Obstacle File rows from data/dof/c/*.json,
    [lat, lon, agl, amsl, typeIndex, lighting, verified, accuracyFt, qty]. Pure, tested in tools/tests/obstacles.test.js ---- */
 const OBS_LIGHT={N:"not lit",U:"lighting unknown",R:"red lights",W:"white lights",D:"red and white lights",M:"medium white strobes",H:"high-intensity white strobes",S:"high-intensity white strobes",F:"floodlit",C:"red and white lights",L:"lit (type not listed)"};
@@ -1111,4 +1170,4 @@ function uasfmCheck(doc,acc,old){
   if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
   return {ok:true,n,eff:ne};
 }
-if(typeof module!=="undefined")module.exports={tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={bestFlightWindows,tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

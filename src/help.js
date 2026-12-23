@@ -150,6 +150,7 @@ function helpHTML(){
    <div class="hpair"><div class="hcard"><h3><span class="hico hico-tfr" aria-hidden="true"></span>TFRs</h3><p>Temporary flight restrictions: areas closed for a while (VIP visits, fires, stadium events). Inside an active one is <b>no-go</b>; within 5 miles is a caution. Red within 5 mi, orange to 10 mi, dotted = not active during your flight.</p></div>
     <div class="hcard"><h3><span class="hico hico-obs" aria-hidden="true"></span>Obstacles</h3><p>Towers, buildings, poles and wind turbines from the FAA list, drawn as triangles. Tap one for its height and distance. Trees and most cranes aren't in it. A note only: they never change the status.</p></div></div>
    <h3 class="hsub">The Weather tab</h3>
+   <p><b>Best Time to Fly</b> compares daylight windows for your flight duration using a nearby airport forecast already loaded by SkyClear. The top pick appears in Flight Readiness Summary. The Weather tab shows up to three options in your device time zone. Forecasts older than eight hours and weather downloads older than one hour are excluded. Check your authorization and TFRs separately for a new time.</p>
    ${helpFig("weather","The Weather tab",[
     "<b>Stations.</b> The 3 nearest weather stations and how far they are. Tap one to see its report.",
     "<b>Observed at.</b> Where and when. Over 75 minutes old is <b>STALE</b>; over 2 hours is <b>OLD</b>.",

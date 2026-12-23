@@ -727,13 +727,19 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b>${S.elev.backup?"<small>Open Topo Data · backup</small>":""}</div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
   showAdvice(CS0,controlled);terrainRender();
+  const plan=reqPlan(CS0);
+  const outlook=bestFlightWindows({wx:S.wx,stations:D.wxStations,loc:S.loc,minutes:plan.durMin,altitude:plan.alt,limits:LIMITS,aircraft:acSelected()});
+  const best=$("#bestFlight");
+  best.hidden=S.loc.src==="pending";
+  const brief=bestTimeHTML(outlook,true);
+  if(best.innerHTML!==brief)best.innerHTML=brief;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const pf=$("#pfStart");if(pf&&document.activeElement!==pf)pf.value=S.req.start||""}
   {const ad=$("#addr"),fid=FL.activeId||"",v=flActive()?projectDetails(flLive(flActive())).address:"";if(ad&&(ad.dataset.fid!==fid||ad.dataset.v!==v)&&(document.activeElement!==ad||ad.dataset.fid!==fid)){ad.value=v;ad.dataset.fid=fid;ad.dataset.v=v}}
   flNowRender();
   {const pc=$("#pfClient"),fid=FL.activeId||"";if(pc&&(document.activeElement!==pc||pc.dataset.fid!==fid)){const v=projectDetails(flActive()).client;if(pc.value!==v)pc.value=v;pc.dataset.fid=fid}}
   {const nd=$("#neardyn");if(nd)nd.innerHTML=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+stateTfrHTML()}
-  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
+  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D,outlook);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   const X=explainStatus(statusState(D,C,ov,controlled));
   readinessSummary(C,ov,controlled,CS0,ge0,loading,X);
   $("#readyDetail").innerHTML=loading||S.loc.src==="pending"?"":`<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`+altl;
@@ -2278,7 +2284,32 @@ function wxCompText(wi,h){
   const leg=(name,l)=>`<div class="wleg"><b>${name} ${WX_DEG(l.hdg)}</b><span>${f(l.head)}</span>${l.gust!=null?`<small>In gusts: ${f(l.gust)}</small>`:""}</div>`;
   return `<div class="wlegs">${leg("Outbound",c.out)}${leg("Return",c.back)}</div>`;
 }
-function wxTabHTML(D){
+function bestTimeHTML(outlook,compact){
+  const {windows,reason,station,issued,minutes,until,height,windLimit,gustLimit}=outlook;
+  const date=d=>d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"});
+  const span=w=>date(w.from)+" · "+tfmt(w.from)+"–"+(date(w.from)!==date(w.to)?date(w.to)+" ":"")+tfmt(w.to);
+  const wind=w=>w.wind+" kt"+(w.gust?", gusts "+w.gust+" kt":"");
+  const visibility=w=>(w.vis===6.1?"6+":w.vis)+" SM";
+  const best=windows[0];
+  const source=station?"TAF "+station.icao+" · "+fmt1(station.dist)+" mi from pin":"";
+  if(compact)return `<strong>Best Time to Fly</strong>
+    ${best?`<b>${esc(span(best))} ${esc(tzLabel(best.from))}</b><span>${esc(wind(best))} · ${esc(visibility(best))} · ${esc(source)} · Weather only</span>`:`<span>${esc(reason)}</span>`}
+    <a href="#weather" data-tab="wx">${best?"Compare windows":"View weather"} →</a>`;
+  const rows=windows.map((w,i)=>`<div class="btSlot">
+    <small>${i?"Alternative "+i:"Best forecast window"}</small>
+    <b>${esc(span(w))}</b>
+    <span>Wind ${esc(wind(w))} · Visibility ${esc(visibility(w))}</span>
+    <span>${Number.isFinite(w.cloud)?"Lowest cloud layer "+w.cloud.toLocaleString()+" ft":"Clear sky forecast"}</span></div>`).join("");
+  return `<section class="grp btPanel"><h2>Best Time to Fly<small>Weather only · next 24 hours</small></h2>
+    ${station?`<p>${esc(source)} · Issued ${esc(date(issued))} at ${esc(tfmt(issued))} · Comparing ${minutes}-minute flights through ${esc(date(until))} at ${esc(tfmt(until))} · Device time ${esc(tzLabel(until))}</p>`:""}
+    ${rows?`<div class="btSlots">${rows}</div>`:`<p class="btEmpty">${esc(reason)}</p>`}
+    ${station?`<details><summary>How SkyClear compares times</summary>
+      <p>Every 15 minutes, SkyClear considers the full flight between sunrise and sunset at the pin. It favors lower peak winds, then lower sustained winds, better visibility and higher cloud bases. Ties go to the earlier start.</p>
+      <p>Filters for this flight include wind below ${esc(+windLimit.toFixed(1))} kt, gusts below ${esc(+gustLimit.toFixed(1))} kt, at least 5 SM visibility and cloud layers at least 500 ft above ${height} ft AGL. These are planning filters. Lower aircraft limits apply where available. Temporary and probability groups count, including precipitation and wind shear.</p>
+    </details>`:""}
+    <p>Airport conditions may differ at your pin. This forecast does not change your flight time or readiness. Recheck local weather, restrictions and authorization for the time you choose.</p></section>`;
+}
+function wxTabHTML(D,outlook){
   const LL=locLabel(),W=currentWx(D),mode=S.wx.mode,sample=mode==="sample";
   let top=`<div class="wxloc"><h1>Weather</h1><p><b>${esc(LL.name)}</b> · ${esc(LL.coords)} <a href="#preflight" data-tab="pre">change on Pre-flight</a></p></div>`+wxStatusLines(D);
   const seg=D.wxStations.length?`<div class="seg" role="group" aria-label="Reporting station">${D.wxStations.map((a,i)=>`<button data-w="${i}" aria-pressed="${i===S.wxSel}">${esc(a.icao)}<small>${fmt1(a.dist)} mi</small></button>`).join("")}<button class="rf" data-wxreload>Refresh</button></div>`:"";
@@ -2297,7 +2328,7 @@ function wxTabHTML(D){
      <p class="wxread">${esc(wxReadable(W))}</p>
      <div class="lbl">Raw METAR</div><pre class="raw wrap">${esc(W.raw)}</pre></div>`;
   }
-  return top+`<section class="grp">${seg}${obs}</section>`+wxForecastHTML(D)+wxHeadingHTML(W)+wxPanel(D).replace("<h2>METAR and TAF<small>3 nearest reporting stations</small></h2>","<h2>Full report, element by element<small>METAR and TAF</small></h2>");
+  return top+bestTimeHTML(outlook,false)+`<section class="grp">${seg}${obs}</section>`+wxForecastHTML(D)+wxHeadingHTML(W)+wxPanel(D).replace("<h2>METAR and TAF<small>3 nearest reporting stations</small></h2>","<h2>Full report, element by element<small>METAR and TAF</small></h2>");
 }
 // Compact weather card for the Pre-flight tab, with a View Weather button.
 function wxCompactHTML(D){

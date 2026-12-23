@@ -523,6 +523,18 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .prewrap{padding-top:0}#reqsec .fc-choice{display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:normal;color:var(--warn)}
 #reqsec .fc-choice input{width:18px;height:18px;min-height:0;flex:none}
 #banner{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:0 0 14px;overflow:hidden}
+#bestFlight:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 16px;background:#132b3c;border-block:1px solid var(--line);font-size:14px}
+#bestFlight b{color:var(--accent);font-size:16px}
+#bestFlight span{flex:1 1 220px;color:#bad1e1}
+#bestFlight a,.btPanel summary{color:var(--accent);cursor:pointer;text-underline-offset:3px}
+.btPanel p,.btPanel details{margin:12px 16px;line-height:1.5;font-size:14px;color:#b9cddd}
+.btPanel .btEmpty{color:var(--warn)}
+.btSlots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;padding:0 16px}
+.btSlot{display:grid;gap:6px;padding:14px;background:#0f1d2a;border:1px solid var(--line);border-radius:8px;font-size:14px}
+.btSlot:first-child{border-color:var(--accent);background:#132f43}
+.btSlot small{font:12px var(--mono);text-transform:uppercase;color:#b3cadb}
+.btSlot:first-child small{color:var(--accent)}
+.btSlot b{font:700 21px var(--display);margin-bottom:3px}
 .readyHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:12px 16px;background:#101f2e}
 .readyHead h2{margin:0;font:700 23px/1.15 var(--display);color:var(--ink)}
 #readyCall{padding:4px 10px;border-radius:5px;font:700 13px var(--mono);letter-spacing:.04em;text-transform:uppercase;border:1px solid currentColor}
@@ -610,10 +622,11 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
     <div class="readyHead"><h2 id="readyTitle">Flight Readiness Summary</h2><strong id="readyCall" role="status"></strong><small id="readyTime"></small></div>
     <div id="readyAdvice"></div>
     <div id="readyChecks"></div>
+    <div id="bestFlight" hidden></div>
     <a id="terrainJump" href="#terrainPanel" hidden></a>
     <details id="readyMore"><summary>Decision details, altitude and chart references</summary><div id="readyDetail"></div></details>
   </section>
-   <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button><button id="fabtn" type="button" aria-pressed="false">Draw flight area</button>
+   <div class="mapbox"><div class="maptools"><button id="pinbtn" aria-pressed="false">Drop pin</button><button id="pinok" class="pinok" hidden>Confirm pin</button><button id="recenter">Recenter</button><button id="fabtn" title="Draw an area to see terrain and grid ceilings below the map" type="button" aria-pressed="false">Draw flight area</button>
     <label>Chart <input type="checkbox" id="chartvis" checked></label><label>Ceiling grid <input type="checkbox" id="ceilvis"></label><label>TFRs <input type="checkbox" id="tfrvis" checked></label><label>Obstacles <input type="checkbox" id="obsvis" checked></label><label>Opacity <input type="range" id="chartop" min="0" max="100" value="85" aria-label="Chart opacity"><span id="chartopv">85%</span></label></div>
     <div id="fapanel" class="fapanel" hidden></div>
     <div id="map" role="application" aria-label="Map of your position on the sectional chart"></div>
@@ -1333,6 +1346,65 @@ function tafWindow(raw,from,to,ref){
   return {station:t.station,valid:{from:vf,to:vt},covers,groups:covers==="none"?[]:hit};
 }
 
+// Forecast-only planning. Never moves a flight or changes the readiness decision.
+function bestFlightWindows({wx,stations,loc,minutes,altitude,limits,aircraft,now=new Date()}){
+  const hour=3600000,step=15*60000,end=+now+24*hour,duration=minutes*60000;
+  const empty=reason=>({windows:[],reason});
+  if(!loc||loc.src==="pending")return empty("Choose a launch point first.");
+  if(wx.mode==="loading")return empty("Loading forecasts…");
+  if(wx.mode!=="live")return empty("Live weather unavailable. Sample reports are excluded.");
+  if(!Number.isFinite(+wx.at)||!wx.at||now-wx.at>hour)return empty("Weather is over an hour old. Refresh on the Weather tab.");
+  if(!Number.isInteger(minutes)||minutes<=0||minutes>1440)return empty("Enter a flight duration from 1 to 1,440 minutes.");
+  const station=stations.find(s=>wx.taf?.[s.icao]);
+  if(!station)return empty("No forecast available from the nearby stations.");
+  const raw=wx.taf[station.icao].split(/\s+RMK\b/)[0].trim().replace(/=$/,"");
+  const issued=wx.tafAt?.[station.icao];
+  if(!issued||!Number.isFinite(+issued)||now-issued>8*hour||issued-now>15*60000)
+    return empty("The nearest forecast is old or has no reliable issue time.");
+  if(/\b(?:NIL|CNL|BECMG)\b/.test(raw))return empty("Forecast canceled, missing or changing gradually. Review the full report.");
+  const w=tafWindow(raw,now,new Date(end),now);
+  if(!w||w.station!==station.icao||w.covers==="none")return empty("No usable forecast covers the next 24 hours.");
+  const main=w.groups.filter(g=>!g.overlay);
+  const aircraftKt=key=>{
+    const l=acLimit(aircraft,key,["takeoff_landing","inflight","both","unspecified"]);
+    return l?toKt(l.value,l.unit):Infinity;
+  };
+  const windLimit=Math.min(limits.wind,aircraftKt("wind"),aircraftKt("wind_launch_land"));
+  const gustLimit=Math.min(limits.gust,aircraftKt("gust"),windLimit);
+  const height=Number.isFinite(altitude)&&altitude>0?altitude:400;
+  const options=[],sunByDay=new Map();
+  let daylight=0;
+  for(let start=Math.ceil(Math.max(+now,+w.valid.from)/step)*step;start+duration<=Math.min(end,+w.valid.to);start+=step){
+    const finish=start+duration;
+    const day=Math.floor((start+loc.lon/360*24*hour)/(24*hour));
+    if(!sunByDay.has(day))sunByDay.set(day,sunTimes(loc.lat,loc.lon,new Date((day+.5-loc.lon/360)*24*hour)));
+    const sun=sunByDay.get(day);
+    if(!sun.sunrise||!sun.sunset||start<sun.sunrise||finish>sun.sunset)continue;
+    daylight++;
+    if(!main.some(g=>g.from<=start&&g.to>start)||!main.some(g=>g.from<finish&&g.to>=finish))continue;
+    let wind=0,gust=0,vis=Infinity,cloud=Infinity,skip=false;
+    for(const g of w.groups){
+      if(g.from>=finish||g.to<=start)continue;
+      if(!g.overlay&&(!g.wind||!Number.isFinite(g.vis)||!g.items.some(i=>i.label==="Sky"||i.label==="CAVOK"))){skip=true;break}
+      if(g.items.some(i=>i.label==="Other"||i.label==="Wind shear"||i.label==="Weather"&&i.tok!=="NSW"||/(CB|TCU)$/.test(i.tok)||/^M.*SM$/.test(i.tok))){skip=true;break}
+      if(g.wind){wind=Math.max(wind,g.wind.spd);gust=Math.max(gust,g.wind.gust||0)}
+      if(g.vis!=null)vis=Math.min(vis,g.vis);
+      for(const layer of g.sky)cloud=Math.min(cloud,layer.h);
+    }
+    if(skip||wind>=windLimit||gust>=gustLimit||vis<Math.max(5,limits.minVis)||cloud<height+500)continue;
+    options.push({from:new Date(start),to:new Date(finish),wind,gust,vis,cloud});
+  }
+  // Rank by worst wind including gusts, then steady wind, visibility, cloud base and start time.
+  options.sort((a,b)=>Math.max(a.wind,a.gust)-Math.max(b.wind,b.gust)||a.wind-b.wind||b.vis-a.vis||b.cloud-a.cloud||a.from-b.from);
+  const windows=[];
+  for(const candidate of options){
+    if(windows.every(x=>candidate.from>=x.to||candidate.to<=x.from))windows.push(candidate);
+    if(windows.length===3)break;
+  }
+  return {station,issued,minutes,windows,height,windLimit,gustLimit,until:new Date(Math.min(end,+w.valid.to)),
+    reason:windows.length?"":daylight?"No complete window met the weather filters. Review the forecast below.":"No full daylight window fits this duration within forecast coverage."};
+}
+
 /* ---- Obstacles (Ky's Phase 1 design, step 2): FAA Digital Obstacle File rows from data/dof/c/*.json,
    [lat, lon, agl, amsl, typeIndex, lighting, verified, accuracyFt, qty]. Pure, tested in tools/tests/obstacles.test.js ---- */
 const OBS_LIGHT={N:"not lit",U:"lighting unknown",R:"red lights",W:"white lights",D:"red and white lights",M:"medium white strobes",H:"high-intensity white strobes",S:"high-intensity white strobes",F:"floodlit",C:"red and white lights",L:"lit (type not listed)"};
@@ -1790,7 +1862,7 @@ function uasfmCheck(doc,acc,old){
   if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
   return {ok:true,n,eff:ne};
 }
-if(typeof module!=="undefined")module.exports={tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={bestFlightWindows,tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
 
 </script>
 <script>
@@ -1961,6 +2033,7 @@ function helpHTML(){
    <div class="hpair"><div class="hcard"><h3><span class="hico hico-tfr" aria-hidden="true"></span>TFRs</h3><p>Temporary flight restrictions: areas closed for a while (VIP visits, fires, stadium events). Inside an active one is <b>no-go</b>; within 5 miles is a caution. Red within 5 mi, orange to 10 mi, dotted = not active during your flight.</p></div>
     <div class="hcard"><h3><span class="hico hico-obs" aria-hidden="true"></span>Obstacles</h3><p>Towers, buildings, poles and wind turbines from the FAA list, drawn as triangles. Tap one for its height and distance. Trees and most cranes aren't in it. A note only: they never change the status.</p></div></div>
    <h3 class="hsub">The Weather tab</h3>
+   <p><b>Best Time to Fly</b> compares daylight windows for your flight duration using a nearby airport forecast already loaded by SkyClear. The top pick appears in Flight Readiness Summary. The Weather tab shows up to three options in your device time zone. Forecasts older than eight hours and weather downloads older than one hour are excluded. Check your authorization and TFRs separately for a new time.</p>
    ${helpFig("weather","The Weather tab",[
     "<b>Stations.</b> The 3 nearest weather stations and how far they are. Tap one to see its report.",
     "<b>Observed at.</b> Where and when. Over 75 minutes old is <b>STALE</b>; over 2 hours is <b>OLD</b>.",
@@ -3136,13 +3209,19 @@ function render(){
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b>${S.elev.backup?"<small>Open Topo Data · backup</small>":""}</div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
   showAdvice(CS0,controlled);terrainRender();
+  const plan=reqPlan(CS0);
+  const outlook=bestFlightWindows({wx:S.wx,stations:D.wxStations,loc:S.loc,minutes:plan.durMin,altitude:plan.alt,limits:LIMITS,aircraft:acSelected()});
+  const best=$("#bestFlight");
+  best.hidden=S.loc.src==="pending";
+  const brief=bestTimeHTML(outlook,true);
+  if(best.innerHTML!==brief)best.innerHTML=brief;
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const pf=$("#pfStart");if(pf&&document.activeElement!==pf)pf.value=S.req.start||""}
   {const ad=$("#addr"),fid=FL.activeId||"",v=flActive()?projectDetails(flLive(flActive())).address:"";if(ad&&(ad.dataset.fid!==fid||ad.dataset.v!==v)&&(document.activeElement!==ad||ad.dataset.fid!==fid)){ad.value=v;ad.dataset.fid=fid;ad.dataset.v=v}}
   flNowRender();
   {const pc=$("#pfClient"),fid=FL.activeId||"";if(pc&&(document.activeElement!==pc||pc.dataset.fid!==fid)){const v=projectDetails(flActive()).client;if(pc.value!==v)pc.value=v;pc.dataset.fid=fid}}
   {const nd=$("#neardyn");if(nd)nd.innerHTML=wherePanel(D)+aroundPanel(D)+facilitiesPanel(D)+stateTfrHTML()}
-  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
+  {const wd=$("#wxdyn");if(wd){const a=document.activeElement,keep=a&&a.id==="wxhdg"?[a.selectionStart,a.selectionEnd]:null;wd.innerHTML=wxTabHTML(D,outlook);if(keep){const h=$("#wxhdg");h.focus();h.setSelectionRange(keep[0],keep[1])}}}
   const X=explainStatus(statusState(D,C,ov,controlled));
   readinessSummary(C,ov,controlled,CS0,ge0,loading,X);
   $("#readyDetail").innerHTML=loading||S.loc.src==="pending"?"":`<div class="banner b-${ov.k}"><div class="big">${esc(X.status)}</div><div class="btxt"><p class="bact">${esc(X.action)}</p>${X.why?`<p class="bwhy"><b>Why:</b> ${esc(X.why)}</p>`:""}${X.fixLink?`<button type="button" class="bfix" data-goto="${X.fixLink.tab}:${X.fixLink.section}">${esc(X.fixLink.label)} →</button>`:""}</div></div>`+altl;
@@ -4687,7 +4766,32 @@ function wxCompText(wi,h){
   const leg=(name,l)=>`<div class="wleg"><b>${name} ${WX_DEG(l.hdg)}</b><span>${f(l.head)}</span>${l.gust!=null?`<small>In gusts: ${f(l.gust)}</small>`:""}</div>`;
   return `<div class="wlegs">${leg("Outbound",c.out)}${leg("Return",c.back)}</div>`;
 }
-function wxTabHTML(D){
+function bestTimeHTML(outlook,compact){
+  const {windows,reason,station,issued,minutes,until,height,windLimit,gustLimit}=outlook;
+  const date=d=>d.toLocaleDateString([], {weekday:"short",month:"short",day:"numeric"});
+  const span=w=>date(w.from)+" · "+tfmt(w.from)+"–"+(date(w.from)!==date(w.to)?date(w.to)+" ":"")+tfmt(w.to);
+  const wind=w=>w.wind+" kt"+(w.gust?", gusts "+w.gust+" kt":"");
+  const visibility=w=>(w.vis===6.1?"6+":w.vis)+" SM";
+  const best=windows[0];
+  const source=station?"TAF "+station.icao+" · "+fmt1(station.dist)+" mi from pin":"";
+  if(compact)return `<strong>Best Time to Fly</strong>
+    ${best?`<b>${esc(span(best))} ${esc(tzLabel(best.from))}</b><span>${esc(wind(best))} · ${esc(visibility(best))} · ${esc(source)} · Weather only</span>`:`<span>${esc(reason)}</span>`}
+    <a href="#weather" data-tab="wx">${best?"Compare windows":"View weather"} →</a>`;
+  const rows=windows.map((w,i)=>`<div class="btSlot">
+    <small>${i?"Alternative "+i:"Best forecast window"}</small>
+    <b>${esc(span(w))}</b>
+    <span>Wind ${esc(wind(w))} · Visibility ${esc(visibility(w))}</span>
+    <span>${Number.isFinite(w.cloud)?"Lowest cloud layer "+w.cloud.toLocaleString()+" ft":"Clear sky forecast"}</span></div>`).join("");
+  return `<section class="grp btPanel"><h2>Best Time to Fly<small>Weather only · next 24 hours</small></h2>
+    ${station?`<p>${esc(source)} · Issued ${esc(date(issued))} at ${esc(tfmt(issued))} · Comparing ${minutes}-minute flights through ${esc(date(until))} at ${esc(tfmt(until))} · Device time ${esc(tzLabel(until))}</p>`:""}
+    ${rows?`<div class="btSlots">${rows}</div>`:`<p class="btEmpty">${esc(reason)}</p>`}
+    ${station?`<details><summary>How SkyClear compares times</summary>
+      <p>Every 15 minutes, SkyClear considers the full flight between sunrise and sunset at the pin. It favors lower peak winds, then lower sustained winds, better visibility and higher cloud bases. Ties go to the earlier start.</p>
+      <p>Filters for this flight include wind below ${esc(+windLimit.toFixed(1))} kt, gusts below ${esc(+gustLimit.toFixed(1))} kt, at least 5 SM visibility and cloud layers at least 500 ft above ${height} ft AGL. These are planning filters. Lower aircraft limits apply where available. Temporary and probability groups count, including precipitation and wind shear.</p>
+    </details>`:""}
+    <p>Airport conditions may differ at your pin. This forecast does not change your flight time or readiness. Recheck local weather, restrictions and authorization for the time you choose.</p></section>`;
+}
+function wxTabHTML(D,outlook){
   const LL=locLabel(),W=currentWx(D),mode=S.wx.mode,sample=mode==="sample";
   let top=`<div class="wxloc"><h1>Weather</h1><p><b>${esc(LL.name)}</b> · ${esc(LL.coords)} <a href="#preflight" data-tab="pre">change on Pre-flight</a></p></div>`+wxStatusLines(D);
   const seg=D.wxStations.length?`<div class="seg" role="group" aria-label="Reporting station">${D.wxStations.map((a,i)=>`<button data-w="${i}" aria-pressed="${i===S.wxSel}">${esc(a.icao)}<small>${fmt1(a.dist)} mi</small></button>`).join("")}<button class="rf" data-wxreload>Refresh</button></div>`:"";
@@ -4706,7 +4810,7 @@ function wxTabHTML(D){
      <p class="wxread">${esc(wxReadable(W))}</p>
      <div class="lbl">Raw METAR</div><pre class="raw wrap">${esc(W.raw)}</pre></div>`;
   }
-  return top+`<section class="grp">${seg}${obs}</section>`+wxForecastHTML(D)+wxHeadingHTML(W)+wxPanel(D).replace("<h2>METAR and TAF<small>3 nearest reporting stations</small></h2>","<h2>Full report, element by element<small>METAR and TAF</small></h2>");
+  return top+bestTimeHTML(outlook,false)+`<section class="grp">${seg}${obs}</section>`+wxForecastHTML(D)+wxHeadingHTML(W)+wxPanel(D).replace("<h2>METAR and TAF<small>3 nearest reporting stations</small></h2>","<h2>Full report, element by element<small>METAR and TAF</small></h2>");
 }
 // Compact weather card for the Pre-flight tab, with a View Weather button.
 function wxCompactHTML(D){
