@@ -94,7 +94,7 @@ async function elevationAt(L){
   const lookup=(async()=>{
     let ft,backup=false;
     try{
-      const j=await fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false",25000);
+      const j=await fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false",10000);
       ft=parseElev(j);
       if(ft==null)throw new Error("no value");
     }catch{

@@ -12,7 +12,7 @@ function client(fetchJson) {
 }
 test("USGS success including zero needs no backup and same-pin requests share work", async () => {
   let calls=0;
-  const {S,at}=client(async url=>{calls++;assert.match(url,/^https:\/\/epqs\./);return {value:0}});
+  const {S,at}=client(async (url,timeout)=>{calls++;assert.equal(timeout,10000);assert.match(url,/^https:\/\/epqs\./);return {value:0}});
   const results=await Promise.all([at(S.loc),at(S.loc)]);
   assert.equal(results[0].ft,0);
   assert.equal((await at(S.loc)).backup,false);
