@@ -150,12 +150,15 @@ t("acceptance 5: a failed elevation lookup = 'Unknown', never 0", () => {
   assert.equal(C.elevView({ ft: 0, at: new Date() }).txt, "0 ft MSL", "a real sea-level reading stays 0");
 });
 t("an empty or no-data USGS answer is null, not 0", () => {
-  for (const j of [{ value: null }, { value: "" }, {}, null, { value: -1000000 }, { value: "abc" }, { value: false }]) assert.strictEqual(C.parseElev(j), null, JSON.stringify(j));
+  for (const j of [{ value: null }, { value: "" }, {}, null, { value: -1000000 }, { value: "abc" }, { value: "  " }, 0, { value: [] }, { value: false }]) assert.strictEqual(C.parseElev(j), null, JSON.stringify(j));
   assert.strictEqual(C.parseElev({ value: "123.4" }), 123.4);
   assert.strictEqual(C.parseElev({ value: 0 }), 0);
 });
 t("MSL conversions say 'unavailable' when the ground is unknown", () => {
   assert.equal(C.mslTxt(200, null), "MSL unavailable");
+  assert.equal(C.mslTxt(200, 58), "258 ft MSL");
+  assert.equal(C.mslTxt(90, 58), "148 ft MSL");
+  assert.equal(C.mslTxt(200, -10), "190 ft MSL");
   assert.equal(C.mslTxt(200, 77), "277 ft MSL");
   const r = C.explainStatus({ controlled: true, classes: ["D"], airports: [], ceil: { k: "ok", ft: 200, src: "live" }, groundFt: null, now: new Date(), left: 0, fails: [], cautions: [], ov: { k: "hold", t: "Hold", d: "x" }, auth: { state: "none" } });
   assert.match(r.why, /MSL unavailable/); assert.doesNotMatch(r.why, /\b0 ft MSL|\b200 ft above sea level/);

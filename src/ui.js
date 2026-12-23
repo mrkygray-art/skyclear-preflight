@@ -86,11 +86,39 @@ function currentWx(D){
    never 0 and never a stand-in (the preset's airport elevation or the phone's GPS height are not the ground at the launch point). */
 function groundElev(){const v=elevView(S.elev);return {ft:v.ft,src:v.k==="ok"?S.elev.src:v.k==="unk"?"unknown: "+S.elev.err:"loading",k:v.k,txt:v.txt}}
 function elevHTML(){const v=elevView(S.elev);return v.k==="ok"?esc(v.txt):v.k==="unk"?`<span class="elev-unk">Unknown</span> <button type="button" class="elevretry" data-elevretry="1">Retry</button>`:`<span class="muted">Loading…</span>`}
-async function loadElev(){const tok=S.token,L=S.loc;S.elev={ft:null,src:""};
-  try{const j=await fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false");if(tok!==S.token)return;
-    const v=parseElev(j);if(v==null)throw new Error("no value");S.elev={ft:Math.round(v),src:"USGS elevation service",at:new Date()}}
-  catch(e){if(tok!==S.token)return;S.elev={ft:null,src:"",err:e&&e.name==="AbortError"?"timed out":e&&e.message==="no value"?"no value returned":"not reachable"}}
-  render()}
+// Terrain is stable. Reuse only successful results at the exact same pin in this page.
+const elevationCache=new Map(),elevationRequests=new Map();
+async function elevationAt(L){
+  const key=L.lon+","+L.lat;
+  if(elevationCache.has(key))return elevationCache.get(key);
+  if(elevationRequests.has(key))return elevationRequests.get(key);
+  const lookup=fetchJson("https://epqs.nationalmap.gov/v1/json?x="+L.lon+"&y="+L.lat+"&units=Feet&wkid=4326&includeDate=false",25000).then(j=>{
+    const value=parseElev(j);
+    if(value==null)throw new Error("no value");
+    const result={ft:Math.round(value),src:"USGS Elevation Point Query Service",at:new Date()};
+    elevationCache.set(key,result);
+    if(elevationCache.size>32)elevationCache.delete(elevationCache.keys().next().value);
+    return result;
+  }).finally(()=>elevationRequests.delete(key));
+  elevationRequests.set(key,lookup);
+  return lookup;
+}
+async function loadElev(){
+  const tok=S.token,L=S.loc;
+  if(L.src==="pending")return;
+  const retry=!!S.elev.err;
+  S.elev={ft:null,src:""};
+  if(retry)render();
+  try{
+    const result=await elevationAt(L);
+    if(tok!==S.token||S.loc!==L)return;
+    S.elev=result;
+  }catch(e){
+    if(tok!==S.token||S.loc!==L)return;
+    S.elev={ft:null,src:"",err:e.name==="AbortError"?"timed out":e.message==="no value"?"no value returned":/^HTTP [0-9]{3}$/.test(e.message)?e.message:"not reachable"};
+  }
+  render();
+}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-elevretry]");if(b){b.disabled=true;b.textContent="Retrying…";loadElev()}});
 
 /* ---- checks ---- */
@@ -587,7 +615,7 @@ function normalAdvice(CS,controlled){
   const entered=Number(S.req.alt);
   const ft=entered>0?Math.min(entered,max):max;
   const label=(notes.length?"Provisional ":"")+ft+" ft AGL";
-  return {label,msg:(A?"Area":"Pin")+" limit "+grid+" ft AGL. "+notes.join(" ")+" Authorization required.",review:!!notes.length};
+  return {ft,label,msg:(A?"Area":"Pin")+" limit "+grid+" ft AGL. "+notes.join(" ")+" Authorization required.",review:!!notes.length};
 }
 document.addEventListener("click",e=>{
   if(!e.target.closest("#pfAdvice a"))return;
@@ -598,7 +626,12 @@ document.addEventListener("click",e=>{
 function showAdvice(CS,controlled){
   const el=$("#pfAdvice"),a=normalAdvice(CS,controlled);
   el.className=a.review?"review":"";
-  const html=`<strong>Standard LAANC request</strong><b>${esc(a.label)}</b><span>${esc(a.msg)}</span>${controlled&&S.loc.src!=="pending"?'<a href="#pilot:laanc" data-goto="pilot:laanc">Adjust altitude</a>':""}`;
+  const ground=groundElev(),hasAltitude=Number.isFinite(a.ft);
+  const msl=ground.k==="loading"?"MSL loading…":mslTxt(a.ft,ground.ft);
+  const altitude=hasAltitude?a.label+" · "+msl:a.label;
+  const source=!hasAltitude?"":ground.k==="ok"?"USGS ground at pin "+ground.ft+" ft MSL. ":ground.k==="unk"?"USGS "+S.elev.err+". ":"";
+  const retry=hasAltitude&&ground.k==="unk"?'<button type="button" class="elevretry" data-elevretry="1">Retry elevation</button>':"";
+  const html=`<strong>Standard LAANC request</strong><b>${esc(altitude)}</b>${retry}<span>${esc(source+a.msg)}</span>${controlled&&S.loc.src!=="pending"?'<a href="#pilot:laanc" data-goto="pilot:laanc">Adjust altitude</a>':""}`;
   if(el.innerHTML!==html)el.innerHTML=html;
 }
 /* ---- main render ---- */
@@ -1903,7 +1936,7 @@ function howHTML(){
     "The FAA's Los Angeles, San Francisco, Las Vegas and Phoenix sectional charts and the San Diego terminal chart, on top of an Esri street map. The Los Angeles, Las Vegas and Phoenix charts are the current FAA edition; the San Francisco and San Diego charts come from earlier FAA chart files."],
    ["Ground elevation and place name",
     S.elev&&S.elev.at?st("ok","Working"):S.elev&&S.elev.err?st("warn","USGS "+S.elev.err+" · ground elevation Unknown"):st("wait","Loading"),
-    "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. If USGS can't be reached, SkyClear says so and uses the preset's elevation or your phone's GPS altitude, and names which one."],
+    "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. SkyClear adds the USGS terrain estimate at the pin to the recommended AGL height. If USGS is unavailable, use Retry elevation. MSL stays unavailable until the lookup succeeds."],
    ["Obstacles",
     S.obs&&S.obs.state==="live"?(obsOld(S.obs)?st("warn","Older than the 56-day cycle · "+S.obs.currency):st("ok","Built in · FAA file current "+S.obs.currency)):S.obs&&S.obs.state==="error"?st("bad","Not loaded"):S.obs&&S.obs.state==="outside"?st("info","Not covered here"):st("wait","Loading"),
     "Towers, buildings, poles, wind turbines and other structures from the FAA Digital Obstacle File (new edition every 56 days), kept inside SkyClear for the chart area. They're drawn on the map and counted within your Around you radius. Trees and most cranes aren't in the file, and obstacles never change the GO / HOLD / NO-GO call."],

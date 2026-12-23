@@ -1026,7 +1026,7 @@ function nearCellEdges(lat,lon,acc){
 /* ---- Review fix 5: ground elevation is "Unknown", never 0 ----
    parseElev reads the USGS EPQS answer: a missing, empty, non-numeric or no-data (-1000000) value is null, never 0.
    elevView: {ft, at, err} -> {k:"ok"|"unk"|"loading", ft, txt}. mslTxt: AGL + ground, or "MSL unavailable". */
-function parseElev(j){const v=j&&j.value;if(v==null||v===""||typeof v==="boolean")return null;const n=Number(v);return Number.isFinite(n)&&n>-500&&n<30000?n:null}
+function parseElev(j){const v=j?.value;if(typeof v!=="number"&&(typeof v!=="string"||!v.trim()))return null;const n=Number(v);return Number.isFinite(n)&&n>-500&&n<30000?n:null}
 function elevView(e){e=e||{};if(Number.isFinite(e.ft))return {k:"ok",ft:e.ft,txt:e.ft+" ft MSL"};if(e.err)return {k:"unk",ft:null,txt:"Unknown",why:"The ground elevation lookup failed ("+e.err+")."};return {k:"loading",ft:null,txt:"Loading…"}}
 function mslTxt(agl,ground){return Number.isFinite(agl)&&Number.isFinite(ground)?(ground+agl)+" ft MSL":"MSL unavailable"}
 /* ---- Review fix 4: planned start ----
