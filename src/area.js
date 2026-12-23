@@ -221,7 +221,7 @@ function faSectionHTML(){
    <dl class="fa-stats">${stats.map(([k,x])=>`<div><dt>${k}</dt><dd>${esc(x)}</dd></div>`).join("")}</dl>
    ${ck.list.length?`<ul class="fa-checks">${ck.list.map(c=>`<li class="${cls[c.k]}"><span class="fa-ck" aria-hidden="true">${ico[c.k]}</span><div><b>${esc(c.title)}</b> <span class="fa-tag">${lbl[c.k]}</span><br>${esc(c.txt)}</div></li>`).join("")}</ul>
    ${v.ok?(()=>{const RC=faReqCeil(ceilState(LAST.controlled));return `<p class="fa-lowest ${RC.k==="zero"?"bad":RC.k==="unk"||RC.k==="nogrid"?"warn":""}">${esc(areaCeilTxt(RC))}</p>`+faCellsHTML(RC)})():""}
-   ${ck.suggestFt!=null?`<p class="fa-suggest">Suggested maximum altitude for the whole area: <b>${ck.suggestFt} ft AGL</b>${ck.suggestFt===0?" (no automatic LAANC)":""}.</p>`:""}`:""}
+   ${ck.suggestFt!=null?`<p class="fa-suggest">Grid limit for the whole area before TFR checks: <b>${ck.suggestFt} ft AGL</b>${ck.suggestFt===0?" (no automatic LAANC)":""}.</p>`:""}`:""}
    <p class="fa-launch">${inside?"Your launch point is inside the area.":"Your launch point is outside the area. <b>Use in LAANC request</b> moves it to the area's center."}</p>
    <div class="fa-actions"><button type="button" id="facopy"${m&&m.center?"":" disabled"}>Copy coordinates</button><button type="button" id="fageo"${v.ok?"":" disabled"}>Export GeoJSON</button><button type="button" id="falaanc" class="pri"${v.ok?"":" disabled"}>Use in LAANC request</button><button type="button" id="faedit">${FA_ON?"Editing on the map ↑":"Edit on the map"}</button></div>
    <pre class="copybox" id="facopybox"></pre>

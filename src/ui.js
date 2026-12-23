@@ -552,6 +552,55 @@ function pinGridTile(sv){
     sv.k==="loading"?"Loading FAA map":sv.k==="outside"?"Outside saved map":"Check your LAANC app";
   return `<div class="qref" id="pinGrid"><span>Grid ceiling at pin</span><b class="${!known?"qwarn":sv.ceil===0?"qstop":""}">${value}</b><small>${esc(note)}</small></div>`;
 }
+// A request estimate only. This intentionally ignores the Further Coordination override.
+function normalAdvice(CS,controlled){
+  const L=S.loc,F=S.faa,T=S.tfr,A=S.area;
+  const stop=msg=>({label:"No recommendation",msg,review:true});
+  if(L.src==="pending")return stop("Choose a launch point.");
+  if(F.state!=="live"||F.gridErr)return stop("Waiting for confirmed FAA airspace and grid data.");
+  if(!controlled)return stop("No controlled surface airspace reported at the pin. Check the full route.");
+  const rc=reqCeil(CS),grid=requestGuard(CS).grid;
+  if(grid===0)return stop("0 ft grid. No automatic LAANC request.");
+  if(grid==null||F.grid==null)return stop("The grid does not cover the full plan or the ceiling is unknown.");
+  if(F.cells?.some(c=>c.apts?.some(a=>!a.laanc)))return stop("Confirm LAANC availability with the controlling facility.");
+  if(A&&(FA_LIVE.state!=="live"||rc.cells.some(c=>c.src==="saved")))return stop("Confirm live grid coverage across the drawn area.");
+  if(A&&faFarthestM(A,L.lat,L.lon)>TFR_AWARE_MI*1609.344)return stop("The area extends beyond the TFR search radius.");
+  const plan=tfrPlan();
+  if(plan.reason)return stop(plan.reason);
+  if(T?.state!=="live"||!T.fetchedAt||tfrIsStale(T))return stop(T?.state==="none"?"Checking TFRs…":"Check TFRs under Airspace for current data.");
+  const ring=A&&faRing(A);
+  for(const t of T.matches)for(const a of t.areas){
+    if(a.activeDuringFlight===false)continue;
+    const poly=a.polygon?.coordinates?.[0];
+    const overlap=ring&&(!poly||faRingsOverlap(ring,poly.map(([lon,lat])=>[lat,lon])));
+    const close=L.src==="gps"&&a.mi*1609.344<=L.acc+9;
+    if((a.inside||close||overlap)&&!(a.lower?.ref==="AGL"&&a.lower.ft>400))
+      return stop("Active TFR at or near the planned flight. Review restrictions before requesting.");
+  }
+  const notes=[];
+  if(L.src==="gps"&&(!F.edge?.checked||F.edge.air||L.stale||L.acc>GPS_WARN_M))notes.push("Confirm the GPS pin.");
+  if(L.pin&&!L.pinOk)notes.push("Confirm the map pin.");
+  if(CS.mm||rc.saved)notes.push("Verify the grid in your LAANC app.");
+  if(T.unknownArea?.length)notes.push(T.unknownArea.length+" unmapped notices. Review FAA notices.");
+  if(T.matches.some(t=>t.mi<=TFR_NOTE_MI))notes.push("Review nearby TFRs.");
+  const max=Math.min(grid,+S.laancAlt>0&&S.laanc?+S.laancAlt:grid);
+  const entered=Number(S.req.alt);
+  const ft=entered>0?Math.min(entered,max):max;
+  const label=(notes.length?"Provisional ":"")+ft+" ft AGL";
+  return {label,msg:(A?"Area":"Pin")+" limit "+grid+" ft AGL. "+notes.join(" ")+" Authorization required.",review:!!notes.length};
+}
+document.addEventListener("click",e=>{
+  if(!e.target.closest("#pfAdvice a"))return;
+  S.reqOpen=true;
+  const section=$("#reqsec");
+  if(section)section.open=true;
+},true);
+function showAdvice(CS,controlled){
+  const el=$("#pfAdvice"),a=normalAdvice(CS,controlled);
+  el.className=a.review?"review":"";
+  const html=`<strong>Standard LAANC request</strong><b>${esc(a.label)}</b><span>${esc(a.msg)}</span>${controlled&&S.loc.src!=="pending"?'<a href="#pilot:laanc" data-goto="pilot:laanc">Adjust altitude</a>':""}`;
+  if(el.innerHTML!==html)el.innerHTML=html;
+}
 /* ---- main render ---- */
 let LAST={};
 function render(){
@@ -563,6 +612,7 @@ function render(){
   const savedNote=ceilNotes(CS0).length&&CS0.k!=="unk"?`<p class="altwarn">${esc(ceilNotes(CS0).join(" "))}</p>`:"";
   const altNote0=CS0.k==="zero"?`<p class="altwarn zero">No automatic LAANC here: further coordination or waiver needed. The FAA LAANC grid is 0 ft at this spot.</p>`:CS0.k==="nogrid"?`<p class="altwarn">No UAS Facility Map grid here, inside controlled airspace: LAANC can't approve this spot automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.</p>`:CS0.k==="unk"?`<p class="altwarn">Ceiling not confirmed. The FAA data could not be loaded${esc(faaWhy())}. Do not assume 400 ft; use the altitude in your LAANC approval, or press Refresh.${CS0.sv&&CS0.sv.k==="outside"?" This spot is outside the saved FAA data area, so there is no fallback.":""}</p>`:"";
   const altl=`<div class="altline"><div class="flyup${flyCls}"><span>Planning limit</span><b>${flyTxt}</b>${flySrc?`<small class="flysrc">${esc(flySrc)}</small>`:""}${flyReqHTML(controlled,CS0)}</div>${pinGridTile(CS0.sv)}<div><span>Above sea level (for charts)</span><b${ge0.ft==null?' class="elev-unk"':""}>${ge0.ft==null?"MSL unavailable":cap0==null?"? ft MSL":(ge0.ft+cap0)+" ft MSL"}</b></div><div><span>Ground here</span><b>${ge0.ft==null?elevHTML():ge0.ft+" ft MSL"}</b></div><div class="authl ${controlled?"need":"none"}"><span>Authorization</span><b>${controlled?(S.laanc?"LAANC "+esc(S.laanc.toUpperCase()):"LAANC needed"):"None needed"}</b></div>${qrefTile(C,"vis","Visibility",loading)}${qrefTile(C,"cloud","Cloud clearance",loading)}</div>${altNote0}${savedNote}`;
+  showAdvice(CS0,controlled);
   laancNow(loading,controlled,cap0,gridOk,ge0,CS0);resWxLink(D);howUpdate();
   {const pf=$("#pfStart");if(pf&&document.activeElement!==pf)pf.value=S.req.start||""}
   {const ad=$("#addr"),fid=FL.activeId||"",v=flActive()?projectDetails(flLive(flActive())).address:"";if(ad&&(ad.dataset.fid!==fid||ad.dataset.v!==v)&&(document.activeElement!==ad||ad.dataset.fid!==fid)){ad.value=v;ad.dataset.fid=fid;ad.dataset.v=v}}
@@ -661,7 +711,7 @@ function renderCard(){
 }
 async function sha(txt){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(txt));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){let h=5381;for(const ch of txt)h=((h<<5)+h+ch.charCodeAt(0))>>>0;return h.toString(16).padStart(8,"0").repeat(8)}}
 let LAST_MIN=-1;
-function tick(){const mm=Math.floor(Date.now()/60000);if(mm!==LAST_MIN){const first=LAST_MIN<0;LAST_MIN=mm;if(!first&&S.wx.mode==="live")render()}if(S.loc.src==="gps"&&S.loc.fixAt&&!S.loc.stale&&Date.now()-S.loc.fixAt>GPS_MAX_AGE){S.loc.stale=true;render()}const e=$("#valid");if(!e)return;const mins=60-Math.floor((Date.now()-S.scanAt.getTime())/60000);e.textContent=mins>0?"valid "+mins+" min":"EXPIRED, rescan"}
+function tick(){const mm=Math.floor(Date.now()/60000);if(mm!==LAST_MIN){const first=LAST_MIN<0;LAST_MIN=mm;if(!first&&S.wx.mode==="live")render();else if(LAST.D)showAdvice(ceilState(LAST.controlled),LAST.controlled)}if(S.loc.src==="gps"&&S.loc.fixAt&&!S.loc.stale&&Date.now()-S.loc.fixAt>GPS_MAX_AGE){S.loc.stale=true;render()}const e=$("#valid");if(!e)return;const mins=60-Math.floor((Date.now()-S.scanAt.getTime())/60000);e.textContent=mins>0?"valid "+mins+" min":"EXPIRED, rescan"}
 setInterval(tick,15000);
 function srcTimes(W){
   const oi=W&&W.st?obsInfo(W.st.icao):null;

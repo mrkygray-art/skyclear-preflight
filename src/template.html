@@ -501,6 +501,10 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 /* Phone tab bar (Ky, 2026-12-08): two rows of real buttons that stay at the top; the status chip and ? sit to the right. */
 .prewrap{padding-top:0}#reqsec .fc-choice{display:flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;text-transform:none;letter-spacing:normal;color:var(--warn)}
 #reqsec .fc-choice input{width:18px;height:18px;min-height:0;flex:none}
+#pfAdvice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:9px 12px;margin-top:8px;background:var(--panel);border-left:3px solid var(--accent);font-size:13px}
+#pfAdvice b{font-size:18px;color:var(--accent)}
+#pfAdvice.review{border-color:var(--warn)}#pfAdvice.review b{color:var(--warn)}
+#pfAdvice span{flex:1 1 275px}#pfAdvice a{color:var(--accent);padding:6px 0}
 .pfwhen{display:block}.pfrow{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}.pfwhen input{width:240px}
 @media(max-width:620px){
  .tabbar-in{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:6px;row-gap:0;padding:6px}
@@ -554,6 +558,7 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
       <button id="go">Go</button>
       <div class="pfwhen"><label for="pfStart">Flight date and time</label><div class="pfrow"><input id="pfStart" type="datetime-local"><button type="button" id="pfNow">Now</button><button type="button" id="pfClear" title="Start a blank pre-flight without changing saved flights">Clear</button><button type="button" id="pfNew" title="Start another flight at the same place with the same drone">New flight</button><button type="button" id="pfSave" class="pfsave" title="Save this flight: location, date and time, and flight area">Save flight</button></div></div>
     </div>
+    <div id="pfAdvice" role="status"></div>
     <div id="gpsmsg" role="status"></div>
     <div id="pfSaveMsg" class="pfsavemsg" role="status" aria-live="polite" hidden></div>
     <div id="addrlist" hidden></div>

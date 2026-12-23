@@ -74,7 +74,7 @@ function helpHTML(){
    ${helpFig("areainfo","The Flight area section on Pre-flight",[
     "<b>The numbers.</b> Shape, center, corner count, size in acres and square feet, and the distance around it. An amber note appears if the area is over 640 acres or reaches more than a mile from your launch point: hard to keep a small drone in sight.",
     "<b>Area checks.</b> Any TFR that overlaps the area, the lowest LAANC ceiling anywhere inside it, and FAA obstacles inside it.",
-    "<b>Suggested maximum altitude.</b> The lowest ceiling the area touches, so the whole flight stays under it.",
+    "<b>Area grid limit.</b> The lowest ceiling the area touches, so the whole flight stays under it.",
     "<b>Buttons.</b> <b>Copy coordinates</b> as text; <b>Export GeoJSON</b> for other mapping apps; <b>Use in LAANC request</b> fills in the request on Pilot &amp; LAANC (it <b>never sends anything</b>: you still file it with your LAANC app).",
     "<b>Corners.</b> Every corner to 6 decimal places. A circle also lists 32 points around its edge."])}
    <p class="htip"><b>Advice only.</b> The area checks never change the go / no-go status. That still comes from your launch point.</p>
@@ -139,6 +139,7 @@ function helpHTML(){
     ${helpBox("stop","No-go","Something blocks the flight. The banner says what.")}</div>
    ${helpFig("status","The status banner and altitude line on Pre-flight",[
     "<b>Status</b>, with what to do and why. When there's something to fix, a button takes you there.",
+    "<b>Standard LAANC request.</b> The estimate uses the lower of your planned altitude, the grid limit and any lower entered approval. Provisional estimates need review. Check FAA notices and your actual authorization before flying. Further Coordination does not raise this estimate.",
     "<b>Request limit.</b> SkyClear caps the requested altitude at the lowest ceiling for the pin and drawn area. For a higher Part 107 request, select Further Coordination and enter the altitude. FAA review is required. Changing the pin or area resets this choice.",
     "<b>Planning limit.</b> SkyClear’s estimate at the launch point. Check your whole flight area and follow the altitude in your authorization.",
     "<b>Grid ceiling at pin.</b> The saved FAA map value in feet above ground at the pin. It does not grant permission to fly. Zero means no automatic LAANC approval.",
