@@ -1,11 +1,16 @@
 /* ===== SkyClear core: data, geometry, sun, METAR/TAF decoders (pure functions, no DOM) ===== */
-const CHART={name:"Los Angeles VFR Sectional",from:"2026-10-29",to:"2026-12-24"};
+const CHART={name:"Los Angeles VFR Sectional",from:"2026-12-24",to:"2027-02-18"};
+// Map layers still on an older edition than CHART: at these places the chart check uses their dates. Remove an entry when its tiles are rebuilt.
+// Format: {name,from,to,box:[south,west,north,east]}. Empty = every layer is on the CHART edition.
+const CHART_OLDER=[];
+function chartAt(lat,lon){return CHART_OLDER.find(c=>lat>=c.box[0]&&lat<=c.box[2]&&lon>=c.box[1]&&lon<=c.box[3])||CHART}
 const NM=1.15078; // statute miles per nautical mile
 
 /* Airports, classes and frequencies read from the Los Angeles Sectional margin tables.
    Positions are airport reference points, approximate to about 0.01 degree. */
 /* Airports. AIRPORTS_CHART: read from the margin tables of the Los Angeles Sectional (Ky's chart).
    AIRPORTS_NASR (src/airports_nasr.js, generated): official FAA NASR data for every public-use airport in the chart coverage.
+   Checked against the Dec 24, 2026 NASR and chart on 2026-12-27 (CNO, POC, RAL, SNA, ONT corrected). Recheck every cycle.
    A chart entry keeps its chart frequencies; NASR only adds fields the chart list does not have. */
 const AIRPORTS_CHART=[
  {id:"LAX",icao:"KLAX",name:"Los Angeles Intl",lat:33.9425,lon:-118.4081,cls:"B",hrs:"Continuous",
@@ -20,13 +25,13 @@ const AIRPORTS_CHART=[
  {id:"LGB",icao:"KLGB",name:"Long Beach (Daugherty Fld)",lat:33.8180,lon:-118.1518,cls:"D",hrs:"0615-2345",twr:"119.4 (RWY 08R/26L; 30 arr, 12 dep) · 120.5 (RWY 08L/26R; 12 arr, 30 dep) · 257.6",gnd:"133.0 257.6",atis:"127.75",app:"SoCal Approach 125.35 316.125 (Chart Supplement)"},
  {id:"SLI",icao:"KSLI",name:"Los Alamitos AAF",lat:33.7900,lon:-118.0519,cls:"D",hrs:"0700-2200 Mon-Thu, 0700-1600 Fri-Sun, closed federal holidays",twr:"123.85 251.15",gnd:"126.95 257.95",atis:"118.875 379.975",app:"SoCal Approach"},
  {id:"FUL",icao:"KFUL",name:"Fullerton Municipal",lat:33.8720,lon:-117.9801,cls:"D",hrs:"0700-2100",twr:"119.1",gnd:"121.8",atis:"125.05",app:"SoCal Approach"},
- {id:"SNA",icao:"KSNA",name:"John Wayne / Orange County",lat:33.6757,lon:-117.8682,cls:"C",hrs:"0615-2300",twr:"119.9 (RWY 02R/20L) · 126.8 (RWY 02L/20R) · 343.625",gnd:"120.8 (E) · 125.25 (W)",atis:"126.0",
+ {id:"SNA",icao:"KSNA",name:"John Wayne / Orange County",lat:33.6757,lon:-117.8682,cls:"C",hrs:"0615-2300",twr:"119.9 (RWY 02R/20L) · 126.8 (RWY 02L/20R) · 343.625",gnd:"120.8 (E) · 132.25",atis:"126.0",
   app:"Santa Ana Class C: 121.3 263.1 (315°-045°) · 121.1 132.7 279.575 350.325 (045°-130°) · 128.1 281.4 (130°-190°) · 125.35 316.125 (190°-315° above 3000) · 127.2 269.6 (190°-315°). Service 0615-2300, other times Class G"},
- {id:"ONT",icao:"KONT",name:"Ontario Intl",lat:34.0560,lon:-117.6012,cls:"C",hrs:"0600-2300",twr:"120.6 360.775",gnd:"121.9 257.8",atis:"124.25",
+ {id:"ONT",icao:"KONT",name:"Ontario Intl",lat:34.0560,lon:-117.6012,cls:"C",hrs:"Continuous",twr:"120.6 360.775",gnd:"121.9 257.8",atis:"124.25",
   app:"Ontario Class C: 127.0 318.2 (N-NE) · 379.25 (NE-E) · 134.0 278.3 (NE-S) · 278.3 (E-S) · 135.4 377.125 (S-SW) · 125.5 349.0 (SW-N)"},
- {id:"CNO",icao:"KCNO",name:"Chino",lat:33.9747,lon:-117.6366,cls:"D",hrs:"0700-2100",twr:"118.5",gnd:"121.6",atis:"125.8",app:"SoCal Approach"},
- {id:"POC",icao:"KPOC",name:"Brackett Field (La Verne)",lat:34.0916,lon:-117.7818,cls:"D",hrs:"0700-2100",twr:"118.2 (RWY 08R/26L) · 133.3 (RWY 08L/26R)",gnd:"125.0",atis:"126.4",app:"SoCal Approach"},
- {id:"RAL",icao:"KRAL",name:"Riverside Municipal",lat:33.9519,lon:-117.4451,cls:"D",hrs:"0700-2000",twr:"121.0 257.8",gnd:"121.7",atis:"128.8",app:"SoCal Approach"},
+ {id:"CNO",icao:"KCNO",name:"Chino",lat:33.9747,lon:-117.6366,cls:"D",hrs:"0700-2100",twr:"118.5",gnd:"121.6",atis:"125.85",app:"SoCal Approach"},
+ {id:"POC",icao:"KPOC",name:"Brackett Field (La Verne)",lat:34.0916,lon:-117.7818,cls:"D",hrs:"0700-2100",twr:"118.2 (RWY 08R/26L) · 133.3 (RWY 08L/26R)",gnd:"125.0",atis:"124.4",app:"SoCal Approach"},
+ {id:"RAL",icao:"KRAL",name:"Riverside Municipal",lat:33.9519,lon:-117.4451,cls:"D",hrs:"0700-2000",twr:"121.0 257.8",gnd:"124.125",atis:"128.8",app:"SoCal Approach"},
  {id:"RIV",icao:"KRIV",name:"March ARB / Riverside",lat:33.8807,lon:-117.2595,cls:"C",hrs:"Continuous",twr:"127.65 253.5",gnd:"121.75 335.8",atis:"134.75 239.05",app:"March Class C: 119.25 133.5 270.275 306.975 (0700-2300 Mon-Fri, 0700-1800 Sat-Sun; other times SoCal 134.0 278.3)"},
  {id:"SBD",icao:"KSBD",name:"San Bernardino Intl",lat:34.0954,lon:-117.2349,cls:"D",hrs:"0700-2100",twr:"119.45",gnd:"121.8",atis:"124.175",app:"SoCal Approach"},
  {id:"OXR",icao:"KOXR",name:"Oxnard",lat:34.2008,lon:-119.2072,cls:"D",hrs:"0700-2100",twr:"134.95 257.8",gnd:"121.9",atis:"118.05",app:"SoCal Approach"},
@@ -594,6 +599,28 @@ function authState(a,plan,now){
   if((from&&s<from)||e>a.to)return {state:"window",num,alt:a.alt,from,to:a.to};
   if(plan&&plan.alt>0&&a.alt<plan.alt)return {state:"low",num,alt:a.alt,planned:plan.alt,from,to:a.to};
   return {state:"ok",num,alt:a.alt,from,to:a.to};
+}
+
+// What to call the pilot's certificate on the record. TRUST completion numbers start with TRST/TRUST and never cover a Part 107 flight.
+function certLabel(cert,ftype){
+  if(/^\s*TRU?ST/i.test(String(cert||"")))return ftype==="commercial"?"TRUST certificate (recreational only, not valid for Part 107)":"TRUST certificate";
+  return ftype==="recreational"?"Certificate (TRUST or Part 107)":"Remote Pilot Cert";
+}
+/* First lines of the pre-flight record (Ky, 2026-12-27): the number an officer or FAA inspector asks for, then whether
+   it covers this flight. a = authState(); o = {controlled, airspaceLive, alt: planned ft AGL, fmt(date)}. A number that doesn't cover the
+   flight is shown with the reason, never as approved. */
+const REC_AUTH="FAA LAANC AUTHORIZATION: ",REC_AUTH_ST="Authorization status: ";
+function recAuthLines(a,o){
+  const f=o.fmt;
+  if(!a||a.state==="none"){
+    if(o.controlled)return [REC_AUTH+"NOT ENTERED",REC_AUTH_ST+"REQUIRED here (controlled airspace). No authorization number has been entered."];
+    return o.airspaceLive?[REC_AUTH+"NOT REQUIRED",REC_AUTH_ST+"The FAA airspace layer shows no controlled airspace at the surface here."]
+      :[REC_AUTH+"NOT CONFIRMED",REC_AUTH_ST+"FAA airspace data could not be loaded, so SkyClear can't say whether authorization is needed."];
+  }
+  const span=a.alt>0&&a.to?"Approved up to "+a.alt+" ft AGL, "+(a.from?"from "+f(a.from)+" ":"")+"until "+f(a.to)+".":"";
+  const st={ok:(o.alt>0?"COVERS THIS FLIGHT. ":"FLIGHT ALTITUDE NOT SET, so coverage is not confirmed. ")+span,expired:"EXPIRED. "+span,window:"DOES NOT COVER THE PLANNED TIME. "+span,
+    low:"APPROVED ALTITUDE IS BELOW THE PLANNED "+a.planned+" FT. "+span,incomplete:"INCOMPLETE. The approved altitude and end time have not been entered."}[a.state]||"NOT CONFIRMED.";
+  return [REC_AUTH+a.num,REC_AUTH_ST+st];
 }
 
 /* ---- Weather tab helpers (Ky's Weather tab brief, 2026-11-30). Pure, tested in tools/tests/weather.test.js ---- */
@@ -1170,4 +1197,4 @@ function uasfmCheck(doc,acc,old){
   if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
   return {ok:true,n,eff:ne};
 }
-if(typeof module!=="undefined")module.exports={bestFlightWindows,tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={CHART,chartAt,certLabel,recAuthLines,bestFlightWindows,tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};

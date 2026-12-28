@@ -111,8 +111,8 @@ async function kyReceive(msg,generation){
       if(!loc&&!row.matches?.length&&row.address.trim()){
         try{
           const result=await fetchJson("/api/geo?q="+encodeURIComponent(row.address),12000);
-          if(result.results?.length>1)row.matches=result.results;
-          const r=result.results?.length===1?result.results[0]:null;
+          if(result.results?.length>1||result.approx)row.matches=result.results;
+          const r=result.results?.length===1&&!result.approx?result.results[0]:null;
           if(r&&Number.isFinite(r.lat)&&Number.isFinite(r.lon))loc={lat:r.lat,lon:r.lon,label:row.address,src:"address",geoSrc:r.src};
         }catch{}
       }

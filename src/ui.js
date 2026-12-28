@@ -345,43 +345,61 @@ function stateTfrHTML(){
 }
 document.addEventListener("toggle",e=>{if(e.target&&e.target.id==="catfrmore")TFRL_OPEN=e.target.open},true);
 
-/* The supplemental NOTAM check never changes the GO / HOLD / NO-GO call. */
-let nmsRequested=false;
-try{nmsRequested=sessionStorage.getItem("skyclear:notam-requested")==="1"}catch{}
+/* The supplemental NOTAM check (TFRs + drone notices from NMS) never changes the GO / HOLD / NO-GO call.
+   Fail safe: no answer, an incomplete answer or a server error = "Couldn't check TFRs. Verify with official FAA
+   sources." (never "No TFRs", never green). Old saved data shows its age and a warning. "Last updated" is always
+   shown in the pilot's local time. The server allows one refresh per 5 minutes for everyone (NMS limits). */
+const NMS_COULDNT="Couldn't check TFRs. Verify with official FAA sources.";
 const nmsQuery=()=>tfrPlan().url?.replace("/api/tfr?","/api/airspace-check?");
 document.addEventListener("click",e=>{if(e.target.closest("[data-notam-check]"))loadNms()});
 async function loadNms(){
-  if(nmsRequested)return;
-  const query=nmsQuery();if(!query)return;
-  nmsRequested=true;
-  try{sessionStorage.setItem("skyclear:notam-requested","1")}catch{}
+  const query=nmsQuery();if(!query||S.nms?.state==="loading")return;
   S.nms={state:"loading",query};
   render();
+  let j=null;
   try{
     const r=await fetch(query,{method:"POST",headers:{"X-SkyClear-NOTAM-Check":"1"},signal:AbortSignal.timeout(120000)});
-    const j=await r.json().catch(()=>null);
-    if(!r.ok||!j?.checked||!Array.isArray(j.matches))throw new Error(j?.error||"server HTTP "+r.status);
-    S.nms={state:"live",query,reason:j.error||"",test:j.testData===true,env:j.env,age:j.dataAgeMinutes,stale:!!j.stale,matches:j.matches,unknown:j.unknownArea||[],disclaimer:j.disclaimer||""};
-  }catch(e){S.nms={state:"error",query,reason:e?.name==="TimeoutError"?"timed out":String(e?.message||e)}}
+    j=await r.json().catch(()=>null);
+    if(!r.ok||!j||j.checked!==true||!Array.isArray(j.matches))throw new Error(j?.reason||j?.error||"server HTTP "+r.status);
+    S.nms={state:"live",query,j};
+  }catch(e){S.nms={state:"error",query,reason:e?.name==="TimeoutError"?"the check timed out":String(e?.message||e),j}}
   render();
 }
+// "Dec 22, 3:41 PM PST": local date + time + zone
+function nmsWhen(iso){const d=iso?new Date(iso):null;if(!d||!isFinite(d))return "unknown";
+  return d.toLocaleDateString([], {month:"short",day:"numeric"})+", "+tfmt(d)+" "+tzLabel(d).split(" (")[0]}
 function nmsHTML(){
-  const N=S.nms;
-  const head=`<div class="nmsbox"><p><b>Supplemental NOTAM check</b></p>`;
-  const faa=`<p><a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a></p></div>`;
-  if(!nmsRequested)return head+`<button type="button" data-notam-check ${nmsQuery()?"":"disabled"}>Check NOTAMs</button>`+faa;
-  if(N?.state==="loading")return head+`<p role="status">Checking airspace notices…</p>`+faa;
-  if(!N||N.query!==nmsQuery())return head+`<p>This session’s check was for a different flight or page view. Check the FAA for this flight.</p>`+faa;
-  if(N.state==="error")return head+`<p role="status">Check unavailable. ${esc(N.reason)}</p>`+faa;
-  const label=N.test?`<p class="nmstag">TEST DATA · not for flight decisions</p>`:"";
-  const age=N.age==null?"":N.age<1?"Updated just now":"Updated "+N.age+" min ago";
+  const N=S.nms&&S.nms.query===nmsQuery()?S.nms:null, j=N?.j;
+  const faa=`<p><small>Confirm with official FAA sources: <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a> · <a href="https://tfr.faa.gov/" target="_blank" rel="noopener">FAA TFR list ↗</a> · <a href="https://www.faa.gov/uas/getting_started/b4ufly" target="_blank" rel="noopener">B4UFLY ↗</a> · <a href="tel:+18009927433">1-800-WX-BRIEF</a></small></p></div>`;
+  const head=`<div class="nmsbox"><p><b>Supplemental NOTAM check</b> · TFRs and drone notices${j?.testData?` <span class="nmstag">TEST DATA · not for flight decisions</span>`:""}</p>`;
+  const wait=j?.nextRefreshAt&&Date.parse(j.nextRefreshAt)>Date.now()?j.nextRefreshAt:null;
+  const btn=`<button type="button" data-notam-check ${nmsQuery()&&N?.state!=="loading"?"":"disabled"}>${N?"Check again":"Check NOTAMs"}</button>${wait?` <small>New data from the NOTAM service is fetched at most every 5 minutes; next after ${esc(tfmt(new Date(wait)))}.</small>`:""}`;
+  const upd=`<p>Last updated: <b>${j?.lastUpdated?esc(nmsWhen(j.lastUpdated)):"never"}</b></p>`;
+  if(!N)return head+btn+faa;
+  if(N.state==="loading")return head+`<p role="status">Checking airspace notices…</p>`+faa;
+  if(N.state==="error")return head+`<p role="status"><b class="tfr-stale">${esc(NMS_COULDNT)}</b></p><p><small>Reason: ${esc(N.reason)}</small></p>`+upd+btn+faa;
   const lim=a=>(a.lower?altTxt(a.lower):"floor not listed")+" to "+(a.upper?altTxt(a.upper):"top not listed");
-  const row=m=>`<li><b>${m.kind==="tfr"?"TFR":"Drone activity"} ${esc(m.number)}${m.kind==="uas"?" ("+esc(m.location)+")":""}</b> · ${m.inside?"you are inside":m.mi+" mi"} · ${m.areas.map(a=>esc(lim(a))+(a.activeDuringFlight?"":" · not active during your flight")).join("; ")}<br><small>${esc(m.text.slice(0,180))}${m.text.length>180?"…":""}</small></li>`;
-  return head+label+`<p><b class="${N.stale?"tfr-stale":""}">Airspace notices: ${esc(age)}${N.stale?" · STALE":""}</b> · ${N.matches.length?N.matches.length+" within "+TFR_AWARE_MI+" mi":"No matching NOTAMs found in our data within "+TFR_AWARE_MI+" mi"}${N.env==="staging"?" · source: NMS staging (pre-production, may include test notices)":""}</p>
-   ${N.stale&&N.reason?`<p class="tfr-stale">Last update failed: ${esc(N.reason)}</p>`:""}
-   ${N.matches.length?`<ul>${N.matches.map(row).join("")}</ul>`:""}
-   ${N.unknown.length?`<p>Area unknown, review manually: ${N.unknown.map(u=>esc(u.number+" "+u.location)+" ("+esc(u.notes.join("; "))+")").join(" · ")}</p>`:""}
-   <p><small>${esc(N.disclaimer)} <a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">FAA NOTAM Search ↗</a> · <a href="https://www.faa.gov/uas/getting_started/b4ufly" target="_blank" rel="noopener">B4UFLY ↗</a> · <a href="tel:+18009927433">1-800-WX-BRIEF</a></small></p></div>`;
+  const kindTxt=k=>k==="tfr"?"TFR":"Drone activity";
+  const when=m=>m.upcoming?` · <b>Starts ${esc(nmsWhen(m.startsAt))}</b>`:"";
+  const review=m=>m.needsReview?` · <b class="tfr-stale">Needs review</b> (${esc(m.reviewReason||"could not be read")})`:"";
+  const row=m=>`<li><b>${kindTxt(m.kind)} ${esc(m.number)}${m.kind==="uas"?" ("+esc(m.location)+")":""}</b> · ${m.inside?"you are inside":m.mi+" mi"}${when(m)}${review(m)} · ${m.areas.map(a=>esc(lim(a))+(a.activeDuringFlight?"":" · not active during your flight")).join("; ")}<br><small>${esc(m.text.slice(0,180))}${m.text.length>180?"…":""}</small></li>`;
+  const urow=u=>`<li><b>${kindTxt(u.kind)} ${esc(u.number)} ${esc(u.location)}</b>${u.roughMi!=null?" · roughly "+u.roughMi+" mi":""}${when(u)} · <b class="tfr-stale">Needs review</b> (${esc(u.reviewReason)}${u.notes?.length?": "+esc(u.notes.join("; ")):""})</li>`;
+  const needs=[...(j.unknownArea||[])];
+  const unread=j.unreadable||[];
+  const empty=!j.matches.length&&!needs.length&&!unread.length;
+  const nReview=j.matches.filter(m=>m.needsReview).length+needs.length+unread.length;
+  return head+
+   (j.stale?`<p role="status"><b class="tfr-stale">${esc(j.warning||"Using saved data. It may be out of date.")} Verify with official FAA sources.</b></p>`:"")+
+   (j.refreshNote&&j.stale?`<p><small>${esc(j.refreshNote)}</small></p>`:"")+
+   upd+
+   (empty?`<p>${j.stale?"No matching TFRs found in the saved data.":"No matching TFRs found in this check."} This does not mean it is safe or legal to fly.</p>`
+     :`<p>${j.matches.length} within ${TFR_AWARE_MI} mi${nReview?" · "+nReview+(nReview===1?" needs":" need")+" review":""}</p>`)+
+   (j.matches.length?`<ul>${j.matches.map(row).join("")}</ul>`:"")+
+   (needs.length?`<p>Needs review: SkyClear could not place these on the map. Check them yourself.</p><ul>${needs.map(urow).join("")}</ul>`:"")+
+   (j.otherStateHidden?`<p><small>${j.otherStateHidden} notice${j.otherStateHidden>1?"s":""} SkyClear could not place ${j.otherStateHidden>1?"are":"is"} in another state, so ${j.otherStateHidden>1?"they are":"it is"} not listed.</small></p>`:"")+
+   (j.unknownNoLocationMore?`<p><small>${j.unknownNoLocationMore} more notices have no readable location; search FAA NOTAM Search.</small></p>`:"")+
+   (unread.length?`<p><b class="tfr-stale">Needs review:</b> ${unread.length} notice${unread.length>1?"s":""} could not be read: ${unread.slice(0,5).map(u=>esc((u.number||"number unknown")+" "+(u.location||""))).join(" · ")}</p>`:"")+
+   btn+`<p><small>${esc(j.disclaimer)}</small></p>`+faa;
 }
 
 const TFR_DISCLAIMER="TFR data from tfr.faa.gov may be incomplete; the FAA says not to rely on it alone for flight planning.";
@@ -399,13 +417,13 @@ function buildChecks(D){
   else if(L.pin)add("Location","gps","Position",L.pinOk?"pass":"caution",L.lat.toFixed(4)+", "+L.lon.toFixed(4)+(L.pinOk?"  pin confirmed":"  pin not confirmed"),L.pinOk?"You confirmed this pin is your launch spot.":"Check the pin is exactly on your launch spot, then press Confirm pin under the map.","Dropped pin");
   else if(L.src==="address")add("Location","gps","Position","caution",L.lat.toFixed(4)+", "+L.lon.toFixed(4),"Looked up from an address: "+(L.label||"")+". An address point can be off by a building or more, so check the pin on the map, and use the GPS button at the launch point.","Address lookup · "+(L.geoSrc||""));
   else add("Location","gps","Position","caution",L.lat.toFixed(4)+", "+L.lon.toFixed(4),"Entered by hand or picked from a preset, not read from a GPS. Use the GPS button when you are at the launch point.","Manual entry");
-  const cd=new Date(CHART.to+"T23:59:59"),cf=new Date(CHART.from+"T00:00:00");
+  const CH=chartAt(L.lat,L.lon),cd=new Date(CH.to+"T23:59:59"),cf=new Date(CH.from+"T00:00:00");
   const okc=now>=cf&&now<=cd;
   if(typeof NASR_EFF!=="undefined"){const ne=new Date(NASR_EFF+"T00:00:00"),nx=new Date(ne.getTime()+28*86400000),okn=now>=ne&&now<nx;
     add("Location","nasr","Airport data currency",okn?"pass":"caution","FAA NASR · effective "+NASR_EFF,okn?"Airport frequencies and classes come from this 28-day FAA cycle.":now<ne?"This FAA data cycle starts "+NASR_EFF+"; the frequencies shown are the upcoming ones.":"This FAA data cycle has ended. Regenerate src/airports_nasr.js from the current NASR edition.","FAA NASR")}
   {const ad=savedAgeDays();if(SAVED&&!SAVED.err){add("Location","saved","Saved ceiling data",ad!=null&&ad<=SAVED_MAX_DAYS?"pass":"caution","FAA UAS Facility Map export · effective "+(SAVED.effTxt||"unknown")+(ad!=null?" ("+ad+" days ago)":""),ad!=null&&ad<=SAVED_MAX_DAYS?"Used only when the live FAA lookup fails, and as a cross-check (the lower ceiling wins).":"Older than "+SAVED_MAX_DAYS+" days. Tap Refresh below to update this device, or rebuild data/uasfm_ca_lv.json with tools/build_uasfm.py for every device. The live FAA lookup still comes first.",SAVED.src==="device"?"Refreshed on this device":"data/uasfm_ca_lv.json");C[C.length-1].act="uasfm"}
     else if(SAVED&&SAVED.err)add("Location","saved","Saved ceiling data","caution","Not loaded","The saved FAA ceiling file could not be loaded ("+SAVED.err+"), so there is no fallback if the live lookup fails.","data/uasfm_ca_lv.json")}
-  add("Location","chart","Chart currency",okc?"pass":"caution",CHART.name+" · valid "+CHART.from+" to "+CHART.to,okc?"Frequencies and airport data come from this chart cycle.":"The chart cycle has ended. Load the new Los Angeles Sectional.","Uploaded sectional");
+  add("Location","chart","Chart currency",okc?"pass":"caution",CH.name+" · valid "+CH.from+" to "+CH.to,okc?"The map chart here is the current FAA edition.":"The chart on the map here is not the current edition. Check the current FAA chart before you fly.","Uploaded sectional");
   // airspace
   const hits=approxAir(D.list);let controlled=false,clsTxt,clsStatus,clsDetail,src;
   if(S.faa.state==="live"){
@@ -812,7 +830,7 @@ function renderCard(){
   <div class="head"><h3>Pre-flight<br>record</h3><div class="id">${S.scanId}<br><span id="valid"></span></div></div>
   <div class="st ${cls}">${S.wx.mode==="loading"?"Scanning…":ov.t}</div>
   <dl class="meta">
-   ${(()=>{const f=typeof flActive==="function"&&flActive();return f?`<dt>Flight</dt><dd>${esc(flName(f))} · ${esc(flWhen(f))}</dd>`:""})()}<dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>Remote Pilot Cert</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
+   ${(()=>{const f=typeof flActive==="function"&&flActive();return f?`<dt>Flight</dt><dd>${esc(flName(f))} · ${esc(flWhen(f))}</dd>`:""})()}<dt>Pilot</dt><dd>${esc(S.pilot||"not entered")}</dd><dt>${esc(certLabel(S.cert,S.ftype))}</dt><dd>${esc(S.cert||"not entered")}</dd><dt>Aircraft</dt><dd>${esc(S.model||"not entered")}</dd>${(()=>{const a=acWxLine(LAST.D);return a?`<dt>Aircraft vs weather</dt><dd>${esc(a.txt)}<br><small>${esc(a.ac)} · advisory, not part of the status</small></dd>`:""})()}<dt>Registration</dt><dd>${esc(S.reg||"not entered")}${S.regExp?" (exp "+esc(S.regExp)+")":""}</dd><dt>Remote ID</dt><dd>${esc(RIDNAME[S.ridType]||"not entered")}${S.ridId?" · "+esc(S.ridId):""}</dd>
    <dt>Position</dt><dd>${L.lat.toFixed(5)}, ${L.lon.toFixed(5)} (${posSrc(L)})</dd>
    <dt>Scanned</dt><dd>${local} local · ${utc}</dd>
    <dt>Ground / max</dt><dd>${ge.ft==null?ge.txt+" (MSL unavailable)":ge.ft+" ft MSL"} / ${(()=>{const c=ceilState(LAST.controlled);return c.k==="ok"?c.ft+" ft AGL":c.k==="saved"?c.ft+" ft AGL (saved FAA data)":c.k==="zero"?"0 ft AGL (no automatic LAANC)":c.k==="nogrid"?"no grid here":"not confirmed"})()}${(()=>{const RC=reqCeil(ceilState(LAST.controlled));return RC.basis==="area"?" · flight area: "+esc(areaCeilTxt(RC)):""})()}</dd>
@@ -867,10 +885,12 @@ function projectLines(f){
   return [client&&"Client: "+client,address&&"Project address: "+address].filter(Boolean);
 }
 function recLines(ov,local,utc,W,D){ // the plain-text pre-flight record (Copy record text, the Flights tab record and its PDF)
-  const L=S.loc;
-  const lines=["PRE-FLIGHT RECORD "+(S.wx.mode==="live"?"":"(PREVIEW, SAMPLE WEATHER) ")+S.scanId,"Status: "+ov.t,...projectLines(flActive()),"Pilot: "+(S.pilot||"-")+" | Remote Pilot Cert: "+(S.cert||"-"),"Aircraft: "+(S.model||"-")+" | Reg: "+(S.reg||"-")+(S.regExp?" (exp "+S.regExp+")":"")+" | Remote ID: "+(RIDNAME[S.ridType]||"-")+" "+(S.ridId||""),...(()=>{const a=acWxLine(D);return a?["Aircraft vs weather (advisory, not part of the status): "+a.txt+" ["+a.ac+"]"]:[]})(),"Position: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+" ("+posSrc(L)+") | Scanned "+local+" local ("+utc+")","Nearest Class B: "+(D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi":"n/a"),""].concat(LAST.C.map(c=>"["+c.status.toUpperCase()+"] "+c.label+": "+c.value));
+  const L=S.loc,CS=ceilState(LAST.controlled),pl=reqPlan(CS);
+  // The authorization comes first: it is what an officer or FAA inspector asks for (Ky, 2026-12-27).
+  const au=recAuthLines(authNow(CS),{controlled:LAST.controlled,airspaceLive:S.faa.state==="live",alt:pl.alt,fmt:fmtTimeLocal});
+  if(LAST.controlled)au.push("LAANC request: "+fmtTimeLocal(pl.start)+", "+pl.durMin+" min, "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?", "+pl.purpose:""));
+  const lines=["PRE-FLIGHT RECORD "+(S.wx.mode==="live"?"":"(PREVIEW, SAMPLE WEATHER) ")+S.scanId,...au,"","Status: "+ov.t,...projectLines(flActive()),"Pilot: "+(S.pilot||"-")+" | "+certLabel(S.cert,S.ftype)+": "+(S.cert||"-"),"Aircraft: "+(S.model||"-")+" | Reg: "+(S.reg||"-")+(S.regExp?" (exp "+S.regExp+")":"")+" | Remote ID: "+(RIDNAME[S.ridType]||"-")+" "+(S.ridId||""),...(()=>{const a=acWxLine(D);return a?["Aircraft vs weather (advisory, not part of the status): "+a.txt+" ["+a.ac+"]"]:[]})(),"Position: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+" ("+posSrc(L)+") | Scanned "+local+" local ("+utc+")","Nearest Class B: "+(D.nearB?D.nearB.id+" "+fmt1(D.nearB.dist)+" mi":"n/a"),""].concat(LAST.C.map(c=>"["+c.status.toUpperCase()+"] "+c.label+": "+c.value));
   if(W&&W.raw){lines.push("","METAR: "+W.raw);if(W.tafRaw)lines.push("TAF: "+W.tafRaw.replace(/\n\s*/g," "))}
-  if(LAST.controlled){const a=authNow(ceilState(LAST.controlled)),pl=reqPlan(ceilState(LAST.controlled));lines.push("","Authorization: "+(a.state==="ok"?"LAANC "+a.num+", up to "+a.alt+" ft AGL, until "+fmtTimeLocal(a.to):a.state==="none"?"required, not yet entered":"LAANC "+a.num+" ("+a.state+")"),"LAANC request: "+fmtTimeLocal(pl.start)+", "+pl.durMin+" min, "+(isFinite(pl.alt)?pl.alt+" ft AGL":"altitude not set")+(pl.purpose?", "+pl.purpose:""))}
   if(S.area&&faValidate(S.area).ok)lines.push("","Flight area: "+faSummary(S.area));
   lines.push("","Data times:");srcTimes(W).forEach(x=>lines.push("  "+x[0]+": "+x[1]));
   lines.push("","Pilot checks: "+MANUAL_IDS.filter(id=>S.manual[id]).length+"/"+MANUAL_IDS.length);
@@ -970,13 +990,13 @@ function mapInit(){
   MAP=L.map("map",{zoomControl:true,minZoom:7,maxZoom:17,zoomSnap:0.5,attributionControl:true}).setView([S.loc.lat,S.loc.lon],12);
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"Tiles © Esri"}).addTo(MAP);
   // FAA Phoenix Sectional (east of 116 W, 31.3 to 35.7 N), at the bottom: LA and Las Vegas sit on top where they overlap.
-  const PHT=L.tileLayer("p/{z}/{x}/{y}.webp",{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[31.25,-116.0],[35.8,-108.7]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
+  const PHT=L.tileLayer("p/{z}/{x}/{y}.webp?e="+CHART.from,{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[31.25,-116.0],[35.8,-108.7]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
   // FAA Las Vegas Sectional (east of 118 W, north to 40 N), under the LA chart where they overlap.
-  const LVT=L.tileLayer("v/{z}/{x}/{y}.webp",{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[35.6,-118.0],[40.13,-110.7]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
+  const LVT=L.tileLayer("v/{z}/{x}/{y}.webp?e="+CHART.from,{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[35.6,-118.0],[40.13,-110.7]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
   // Full FAA Los Angeles Sectional, cut from the FAA's own georeferenced GeoTIFF (legend, tables and Basin inset removed).
-  CHARTL=L.tileLayer("l/{z}/{x}/{y}.webp",{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[31.99,-122.41],[36.2,-114.5]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
-  const SFT=L.tileLayer("s/{z}/{x}/{y}.webp",{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:11,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[36,-125],[40.21,-118]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
-  const SDT=L.tileLayer("d/{z}/{x}/{y}.webp",{tileSize:512,zoomOffset:-1,minNativeZoom:9,maxNativeZoom:11,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[32.49,-117.99],[33.62,-116.29]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
+  CHARTL=L.tileLayer("l/{z}/{x}/{y}.webp?e="+CHART.from,{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[31.99,-122.41],[36.2,-114.5]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
+  const SFT=L.tileLayer("s/{z}/{x}/{y}.webp?e="+CHART.from,{tileSize:512,zoomOffset:-1,minNativeZoom:10,maxNativeZoom:12,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[36,-125],[40.35,-118]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
+  const SDT=L.tileLayer("d/{z}/{x}/{y}.webp?e="+CHART.from,{tileSize:512,zoomOffset:-1,minNativeZoom:9,maxNativeZoom:13,maxZoom:17,opacity:.85,bounds:L.latLngBounds([[32.49,-117.99],[33.62,-116.29]]),errorTileUrl:"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}).addTo(MAP);
   CHARTS=[PHT,LVT,CHARTL,SFT,SDT];
   MAP.attributionControl.addAttribution("Charts: FAA Los Angeles, San Francisco, Las Vegas and Phoenix VFR Sectionals, San Diego VFR Terminal Area Chart");
   L.control.scale({imperial:true,metric:false,position:"bottomleft"}).addTo(MAP);
@@ -1502,7 +1522,7 @@ function reqHTML(){
   ${card("Drone registration and Remote ID",`<p>The drone is registered on the FAA DroneZone site, and the Remote ID rules apply. The registration number goes on the outside of the aircraft, and the aircraft broadcasts Remote ID (built in, with an attached module, or inside an FRIA).</p><p class="note">In this app: registration number and expiry, the Remote ID method and ID (Pilot &amp; LAANC tab), and a broadcast check in the Pre-flight checklist.</p>`)}
   ${card("Airspace authorization",`<p>In controlled airspace (Class B, C, D or E surface areas) the pilot gets approval through LAANC. LAANC is built into approved apps and is also available through DroneZone. Much of the LA basin is controlled airspace near LAX, Hawthorne and Torrance, so this comes up often.</p><p class="note">In this app: the airspace checks tell you when authorization is needed, the LAANC request on the Pilot &amp; LAANC tab prepares it, and the record keeps the LAANC number.</p>`)}
   ${card("Waivers",`<p>Night flights are allowed with the right training and lighting. Flying over people, beyond line of sight, or multiple aircraft at once may need a waiver or specific compliance. Those requests go through DroneZone, not a FSDO.</p>`)}
-  ${card("Data sources",`<ul><li><b>Airspace, towers and frequencies:</b> ${esc(CHART.name)}, effective ${esc(CHART.from)} to ${esc(CHART.to)}. Map layers: the full Los Angeles, Las Vegas and Phoenix Sectionals from the FAA's georeferenced chart files (FAA digital VFR charts, same edition), plus the San Francisco Sectional and San Diego Terminal Area Chart from the FAA PDFs.</li><li><b>METAR and TAF:</b> aviationweather.gov data API. It is free with no key, limited to 100 requests a minute, and it does not allow calls straight from a web page, so the live app needs a small server-side proxy. Until then the weather shows labeled sample text.</li><li><b>Ground elevation:</b> USGS Elevation Point Query Service, with <a href="https://www.opentopodata.org/datasets/ned/" target="_blank" rel="noopener">Open Topo Data (USGS NED 10 m)</a> as backup. <b>Place name:</b> National Weather Service.</li><li><b>Address search:</b> OpenStreetMap (Nominatim, © OpenStreetMap contributors), then the US Census Bureau geocoder if OpenStreetMap finds nothing. The address you type is sent to them through SkyClear's server to look it up and is not stored by SkyClear.</li><li><b>TFRs:</b> FAA tfr.faa.gov (active list, TFR shapes and details) through SkyClear's server; TFRs within 5 miles are drawn on the map. Nationwide TFRs without a map shape are listed, not placed.</li><li><b>Not read by this app:</b> NOTAMs (a NOTAM check is in testing and not used yet) and special use airspace. Use the FAA NOTAM Search and the sectional chart.</li></ul>`)}
+  ${card("Data sources",`<ul><li><b>Airspace, towers and frequencies:</b> ${esc(CHART.name)}, effective ${esc(CHART.from)} to ${esc(CHART.to)}. Map layers: the full Los Angeles, San Francisco, Las Vegas and Phoenix Sectionals and the San Diego Terminal Area Chart from the FAA's georeferenced chart files (FAA digital VFR charts, same edition)${CHART_OLDER.length?" ("+CHART_OLDER.map(c=>c.name+": "+c.from+" to "+c.to).join("; ")+")":""}.</li><li><b>METAR and TAF:</b> aviationweather.gov data API. It is free with no key, limited to 100 requests a minute, and it does not allow calls straight from a web page, so the live app needs a small server-side proxy. Until then the weather shows labeled sample text.</li><li><b>Ground elevation:</b> USGS Elevation Point Query Service, with <a href="https://www.opentopodata.org/datasets/ned/" target="_blank" rel="noopener">Open Topo Data (USGS NED 10 m)</a> as backup. <b>Place name:</b> National Weather Service.</li><li><b>Address search:</b> Los Angeles County address points (in LA County), OpenStreetMap (Nominatim, © OpenStreetMap contributors) and the US Census Bureau geocoder. The address you type is sent to them through SkyClear's server to look it up and is not stored by SkyClear.</li><li><b>TFRs:</b> FAA tfr.faa.gov (active list, TFR shapes and details) through SkyClear's server; TFRs within 5 miles are drawn on the map. Nationwide TFRs without a map shape are listed, not placed.</li><li><b>Not read by this app:</b> NOTAMs (a NOTAM check is in testing and not used yet) and special use airspace. Use the FAA NOTAM Search and the sectional chart.</li></ul>`)}
   <section class="grp"><h2>FAA offices, Southern California<small>reference only</small></h2><p class="pad muted" style="padding-bottom:0">Flight Standards District Offices. A drone pilot does not check in with them for a flight. They are listed here so you have the contact details.</p><div class="scroll"><table class="tb"><thead><tr><th>Office</th><th>Address</th><th>Phone</th><th>Fax</th></tr></thead><tbody>${offices.map(o=>`<tr><td><b>${esc(o[0])}</b></td><td>${esc(o[1])}</td><td class="n">${esc(o[2])}</td><td class="n">${esc(o[3])}</td></tr>`).join("")}</tbody></table></div></section>`;
 }
 
@@ -1615,7 +1635,7 @@ function reqText(D,CS,plan,v){
   const rid={std:"Standard Remote ID (built in)",mod:"Broadcast module",fria:"FRIA"}[S.ridType]||"";
   const L1=[
    "LAANC REQUEST DETAILS (prepared in SkyClear; submit in an FAA-approved LAANC app)","",
-   "PILOT","Given name: "+given,"Family name: "+family,"Phone: "+S.phone,S.email?"Email: "+S.email:"",(S.ftype==="recreational"?"Certificate (TRUST or Part 107): ":"Remote Pilot Certificate (Part 107): ")+S.cert,S.certDate?"Certificate issued: "+S.certDate:"","",
+   "PILOT","Given name: "+given,"Family name: "+family,"Phone: "+S.phone,S.email?"Email: "+S.email:"",certLabel(S.cert,S.ftype)+": "+S.cert,S.certDate?"Certificate issued: "+S.certDate:"","",
    "AIRCRAFT","Make and model: "+S.model,"FAA registration: "+S.reg,"Remote ID: "+rid+(S.ridId?" "+S.ridId:""),"",
    "LOCATION","Launch point: "+L.lat.toFixed(5)+", "+L.lon.toFixed(5)+(L.src==="gps"?" (GPS ±"+Math.round(L.acc)+" m)":" ("+posSrc(L)+")"),
    "Ground elevation: "+(ge!=null?ge+" ft MSL":"Unknown"),"Airspace: "+statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes.map(c=>"Class "+c).join(", "),
@@ -1642,7 +1662,7 @@ function laancReqHTML(D,controlled,CS){
   const facMap=new Map();[...(S.faa.cells||[]).flatMap(c=>c.apts.map(a=>[a.id,a.name])),...((CS.sv&&CS.sv.k==="ok"&&CS.sv.fac)||[])].forEach(([id,nm])=>{const k=String(id).replace(/^K(?=[A-Z0-9]{3}$)/,"");if(!facMap.has(k))facMap.set(k,k+" "+niceAptName(nm))});
   const fac=[...facMap.values()];
   const autos=[
-   auto("Pilot",S.pilot,"Add it in the Pilot section above","pilot"),auto("Remote Pilot Cert",S.cert,"Add it in the Pilot section above","pilot"),
+   auto("Pilot",S.pilot,"Add it in the Pilot section above","pilot"),auto(certLabel(S.cert,S.ftype),S.cert,"Add it in the Pilot section above","pilot"),
    auto("Contact phone",S.phone,"Add it in the Pilot section above","pilot"),
    auto("Aircraft",S.model,"Add it in the Aircraft section above","aircraft"),auto("Registration",S.reg,"Add it in the Aircraft section above","aircraft"),
    auto("Remote ID",rid+(S.ridId?" "+S.ridId:""),"Pick it in the Remote ID section above","rid"),
@@ -1791,10 +1811,12 @@ function acCardHTML(p){
 function acFormHTML(){
   const f=S.acForm,v=k=>esc(f[k]==null?"":f[k]),sel=(id,k,list)=>`<select id="${id}" data-acu="${k}">${list.map(u=>`<option${u===f[k]?" selected":""}>${u}</option>`).join("")}</select>`;
   const num=(id,k,label,unit)=>`<div><label for="${id}">${label}</label><div class="acunit"><input id="${id}" data-acf="${k}" value="${v(k)}" autocomplete="off">${unit}</div></div>`;
-  return `<div class="acform" id="acform"><h3>Add an aircraft manually</h3><p class="muted">Use the numbers from your flight manual or the maker's spec page. Leave a box empty if it isn't published: SkyClear shows it as unknown.</p>
+  return `<div class="acform" id="acform"><h3>Add an aircraft manually</h3><p class="muted">Use the numbers from your flight manual or the maker's spec page. Leave a box empty if it isn't published: SkyClear shows it as unknown. The registration number is on your FAA DroneZone certificate; you can add it later.</p>
    <div class="fields">
     <div><label for="acfMake">Make</label><input id="acfMake" data-acf="make" value="${v("make")}" placeholder="e.g. Autel" autocomplete="off"></div>
     <div><label for="acfModel">Model</label><input id="acfModel" data-acf="model" value="${v("model")}" placeholder="e.g. EVO Nano" autocomplete="off"></div>
+    <div><label for="acfReg">FAA registration number</label><input id="acfReg" data-acf="reg" value="${v("reg")}" placeholder="FA3xxxxxxx" autocomplete="off"></div>
+    <div><label for="acfRegExp">Registration expires</label><input id="acfRegExp" type="date" data-acf="regExp" value="${v("regExp")}"></div>
     ${num("acfWind","windValue","Max wind",sel("acfWindUnit","windUnit",["m/s","kt","mph","km/h"]))}
     ${num("acfGust","gustValue","Gust limit, if known",`<span>${esc(f.windUnit)}</span>`)}
     ${num("acfTmin","tempMin","Min air temperature",sel("acfTempUnit","tempUnit",["°C","°F"]))}
@@ -1803,6 +1825,16 @@ function acFormHTML(){
    <div class="acchecks"><label><input type="checkbox" data-acf="hasIP"${f.hasIP?" checked":""}> Has an IP rating (water and dust resistance)</label><label><input type="checkbox" data-acf="rainApproved"${f.rainApproved?" checked":""}> Approved for rain per the flight manual</label></div>
    ${f.errors&&f.errors.length?`<p class="acerr" role="alert">${f.errors.map(esc).join(" ")}</p>`:""}
    <div class="acbtns"><button type="button" id="acfsave">Save aircraft</button><button type="button" id="acfcancel">Cancel</button></div></div>`;
+}
+// FAA registration for the picked drone (preset or pilot-entered), right under the model picker. Saved per drone (drSaveCur).
+// Nothing picked: a prompt instead of a box, because a number typed before picking would not belong to any drone.
+function acRegHTML(sel){
+  if(!sel&&!S.model)return `<p class="acregnote">Pick your drone above, or add it manually, to enter its FAA registration number.</p>`;
+  const end=S.regExp?new Date(S.regExp+"T00:00:00"):null,today=new Date();today.setHours(0,0,0,0);
+  const st=end&&!isNaN(end)?(end<today?`<small class="bad">Expired ${end.toLocaleDateString()}</small>`:`<small class="ok">Valid until ${end.toLocaleDateString()}</small>`):"";
+  return `<div class="acreg"><h3>Registration for ${esc(sel?sel.aircraft:S.model)}</h3><div class="fields">
+    <div><label for="reg">FAA registration number</label><input id="reg" value="${esc(S.reg)}" placeholder="FA3xxxxxxx" autocomplete="off"></div>
+    <div><label for="regExp">Registration expires</label><input id="regExp" type="date" value="${esc(S.regExp)}">${st}</div></div>${drReuseHTML()}${sel?`<p class="acnote">Registration and Remote ID are saved with this drone, so each flight that uses it gets the right numbers.</p>`:""}</div>`;
 }
 function acPickerHTML(){
   const all=acAll(),sel=acSelected(),mk=sel?sel.manufacturer:S.acMk||"",mdl=sel?acModelKey(sel):S.acMdl||"";
@@ -1818,6 +1850,7 @@ function acPickerHTML(){
     <div><label for="acMdl">Model</label><select id="acMdl"${mk?"":" disabled"}><option value="">${mk?"Choose…":"Pick a manufacturer first"}</option>${models.map(m=>opt(m,m,m===mdl)).join("")}</select></div>
     <div><label for="acCfg">Configuration</label><select id="acCfg"${mdl?"":" disabled"}><option value="">${mdl?"Choose…":"Pick a model first"}</option>${cfgs.map(p=>opt(p.id,p.configuration,sel&&p.id===sel.id)).join("")}</select><small class="muted">Parachutes, docks and guards change the limits.</small></div>
    </div>
+   ${acRegHTML(sel)}
    ${sel?acCardHTML(sel):S.model?`<p class="acold">Saved earlier as “${esc(S.model)}”. Pick it from the list, or add it manually, so SkyClear knows its limits.</p>`:""}
    ${S.acForm?acFormHTML():`<div class="acaddrow"><button type="button" id="acadd">+ Add an aircraft manually</button><span class="muted">Not in the list? Enter the limits from your flight manual.</span></div>`}
   </div>`;
@@ -1844,6 +1877,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#acfsave")){const r=manualProfile(S.acForm);if(!r.ok){S.acForm.errors=r.errors;render();return}
     const f=S.acForm,entry={id:"pilot-"+Date.now().toString(36),saved:new Date().toLocaleDateString([], {month:"short",day:"numeric",year:"numeric"})};
     ["make","model","windValue","windUnit","gustValue","tempMin","tempMax","tempUnit"].forEach(k=>entry[k]=f[k]==null?"":String(f[k]).trim());entry.hasIP=!!f.hasIP;entry.rainApproved=!!f.rainApproved;
+    // Registration goes to the per-drone store (DR), not the aircraft entry: drTrack() loads it when acSelect() renders.
+    const reg=String(f.reg||"").trim(),regExp=String(f.regExp||"");if(reg||regExp){DR.drones[entry.id]=Object.assign(droneDetails({reg,regExp}),{updatedAt:new Date().toISOString()});drSave()}
     AC_MANUAL.push(entry);acSave();S.acForm=null;acSelect(entry.id);return}
   const del=e.target.closest("[data-acdel]");if(del){const p=acById(del.dataset.acdel);if(!p||!confirm("Delete "+p.aircraft+" from this device?"))return;
     AC_MANUAL=AC_MANUAL.filter(x=>x.id!==p.id);acSave();if(DR.drones[p.id]){delete DR.drones[p.id];drSave()}if(S.acId===p.id){S.acId="";S.model="";S.acMdl=""}saveProfile();render();return}
@@ -1896,7 +1931,6 @@ function pilotHTML(D,controlled,CS){
   const addM=(ds,n)=>{if(!ds)return null;const d=new Date(ds+"T00:00:00");if(isNaN(d))return null;d.setMonth(d.getMonth()+n);return d};
   const dstat=(d,okTxt)=>d?(d<today?`<small class="bad">Expired ${d.toLocaleDateString()}</small>`:`<small class="ok">${okTxt} ${d.toLocaleDateString()}</small>`):"";
   const trnDue=addM(S.trnDate,24)&&(()=>{const d=addM(S.trnDate,25);d.setDate(1);d.setDate(0);return d})();
-  const regEnd=S.regExp?new Date(S.regExp+"T00:00:00"):null;
   const fld=(id,label,ph,val,extra)=>`<div><label for="${id}">${label}</label><input id="${id}" value="${esc(val)}" placeholder="${ph}" autocomplete="off" ${extra||""}></div>`;
   const issues=pilotIssues(S,laancNeedState(controlled,CS),pilotExtra(controlled,CS)).concat(checklistIssue());
   const sec=(key,title,summary,body)=>{
@@ -1913,8 +1947,7 @@ function pilotHTML(D,controlled,CS){
      <div><label for="trnDate">Last recurrent training</label><input id="trnDate" type="date" value="${esc(S.trnDate)}">${dstat(trnDue,"Current through")}</div>
      <div><label for="reqPhone">Contact phone</label><input id="reqPhone" type="tel" value="${esc(S.phone)}" autocomplete="tel"></div>
      <div><label for="reqEmail">Email (optional)</label><input id="reqEmail" type="email" value="${esc(S.email)}" autocomplete="email"></div></div>`;
-  const acBody=acPickerHTML()+`<div class="fields">${fld("reg","FAA registration number","FA3xxxxxxx",S.reg)}
-     <div><label for="regExp">Registration expires</label><input id="regExp" type="date" value="${esc(S.regExp)}">${dstat(regEnd,"Valid until")}</div></div>`+drReuseHTML()+(S.acId?`<p class="acnote">Registration and Remote ID are saved with this drone, so each flight that uses it gets the right numbers.</p>`:"")+acGoHTML();
+  const acBody=acPickerHTML()+acGoHTML();
   const ridBody=`<div class="fields"><div><label for="ridType">Compliance method</label><select id="ridType"><option value="">Choose…</option>${Object.entries(RIDNAMES).map(([k,v])=>`<option value="${k}" ${S.ridType===k?"selected":""}>${v}</option>`).join("")}</select></div>
      ${fld("ridId","Remote ID serial or session ID",S.ridType==="fria"?"Not needed inside an FRIA":"From the aircraft or module label",S.ridId)}</div>`;
   const laancSec=controlled?laancReqHTML(D,controlled,CS):`<section class="grp"><h2>LAANC request</h2><p class="pad muted">No LAANC is needed at this spot: the FAA shows no controlled airspace at the surface here. If you move the pin into controlled airspace, the request form appears here.</p></section>`;
@@ -1961,7 +1994,7 @@ function laancNow(loading,controlled,cap0,gridOk,ge0,CS0){CS0=CS0||{};
   const pe=$("#laancprof");
   if(pe){const rid={std:"Standard Remote ID (built in)",mod:"Broadcast module attached",fria:"Flying inside an FRIA"}[S.ridType]||"";
     const r=(l,v)=>`<tr><th>${l}</th><td class="n">${v?esc(v):`<span class="muted">not entered</span>`}</td></tr>`;
-    pe.innerHTML=`<table class="tb kv"><tbody>${r("Pilot",S.pilot)}${r("Part 107 cert",S.cert)}${r("Aircraft",S.model)}${r("FAA registration",S.reg)}${r("Remote ID",rid+(S.ridId?(rid?" · ":"")+S.ridId:""))}</tbody></table><p class="note">${hasProfile()?"Saved on this device. Edit it in the Pilot section above.":"Fill this in once in the Pilot, Aircraft and Remote ID sections above. It is saved on this device."} Aloft and AirHub ask for the same details when you set up your profile and aircraft.</p>`}
+    pe.innerHTML=`<table class="tb kv"><tbody>${r("Pilot",S.pilot)}${r(certLabel(S.cert,S.ftype),S.cert)}${r("Aircraft",S.model)}${r("FAA registration",S.reg)}${r("Remote ID",rid+(S.ridId?(rid?" · ":"")+S.ridId:""))}</tbody></table><p class="note">${hasProfile()?"Saved on this device. Edit it in the Pilot section above.":"Fill this in once in the Pilot, Aircraft and Remote ID sections above. It is saved on this device."} Aloft and AirHub ask for the same details when you set up your profile and aircraft.</p>`}
   const e=$("#laancnow");if(!e)return;
   const L=S.loc,pos=L.lat.toFixed(5)+", "+L.lon.toFixed(5);
   e.innerHTML=loading?`<p class="muted">Checking airspace…</p>`:controlled
@@ -2007,7 +2040,7 @@ function howHTML(){
   const items=[
    ["Your location",
     L.src==="gps"?st("ok","Phone GPS, ±"+Math.round(L.acc||0)+" m"):L.src==="address"?st("ok","Address lookup"):L.pin?st("ok","Dropped pin"):st("info","Set by you"),
-    "SkyClear asks your phone for its GPS position. You can also type an address (looked up with OpenStreetMap, or the US Census Bureau as a backup), drop a pin on the map, or pick a preset."],
+    "SkyClear asks your phone for its GPS position. You can also type an address (looked up with OpenStreetMap, the US Census Bureau and, near Los Angeles, LA County), drop a pin on the map, or pick a preset."],
    ["Weather (METAR and TAF)",
     wx==="live"?st("ok","Working · "+tfmt(S.wx.at)):wx==="loading"?st("wait","Loading"):st("bad","Not reachable · showing SAMPLE"),
     "Live airport weather reports and forecasts from the National Weather Service's Aviation Weather Center (aviationweather.gov), for the 3 nearest weather stations. Each report shows how old it is. If the weather service can't be reached, SkyClear shows clearly labeled SAMPLE text instead, never old weather passed off as live."],
@@ -2027,8 +2060,8 @@ function howHTML(){
     st("ok","Built in · FAA data effective "+(typeof NASR_EFF!=="undefined"?NASR_EFF:"n/a")),
     "Airport names, classes, tower and CTAF frequencies and weather stations come from the FAA's official airport database, which the FAA updates every 28 days. Some Los Angeles airports use the frequencies printed on the sectional chart."],
    ["Charts on the map",
-    st("ok","Built in · LA, Las Vegas and Phoenix valid "+CHART.from+" to "+CHART.to),
-    "The FAA's Los Angeles, San Francisco, Las Vegas and Phoenix sectional charts and the San Diego terminal chart, on top of an Esri street map. The Los Angeles, Las Vegas and Phoenix charts are the current FAA edition; the San Francisco and San Diego charts come from earlier FAA chart files."],
+    st("ok","Built in · all five charts valid "+CHART.from+" to "+CHART.to),
+    "The FAA's Los Angeles, San Francisco, Las Vegas and Phoenix sectional charts and the San Diego terminal chart, on top of an Esri street map. All five are from the same FAA edition."],
    ["Ground elevation and place name",
     S.elev&&S.elev.at?st("ok",S.elev.src):S.elev&&S.elev.err?st("warn","Backup "+S.elev.err+" · ground elevation Unknown"):st("wait","Loading"),
     "Ground height comes from the US Geological Survey, and the nearest town name from the National Weather Service. SkyClear adds the USGS terrain estimate at the pin to the recommended AGL height. Only if the USGS point lookup fails, SkyClear tries Open Topo Data’s 10 m USGS terrain dataset. If both fail, use Retry elevation. MSL stays unavailable until the lookup succeeds."],
@@ -2041,7 +2074,7 @@ function howHTML(){
   ];
   return `<section class="grp" id="res-how"><h2>Where SkyClear gets its information<small>status for this visit</small></h2>
    <ul class="howlist">${items.map(([h,s,d,x])=>`<li><div class="howh"><b>${esc(h)}</b>${s}</div><p>${esc(d)}</p>${x||""}</li>`).join("")}</ul>
-   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, to Open Topo Data if the USGS pin lookup fails or you request area terrain, and any address you type to OpenStreetMap (or the US Census Bureau). TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
+   <p class="howfoot">When something can't be checked, SkyClear says so in amber instead of guessing. To look things up, SkyClear sends your map position to the FAA, USGS and the National Weather Service, to Open Topo Data if the USGS pin lookup fails or you request area terrain, and any address you type to OpenStreetMap, the US Census Bureau and, near Los Angeles, LA County. TFRs are checked on SkyClear's own server, so the FAA never sees your location for that check. Our host keeps normal server logs for a short time. Your pilot and drone details stay on this device. There are no accounts, ads or tracking.</p></section>`;
 }
 function howUpdate(){const el=$("#res-how-wrap");if(el)el.innerHTML=howHTML()}
 
@@ -2351,9 +2384,11 @@ function resWxLink(D){const a=$("#qk-wx"),s=$("#qk-wx-ids");if(!a||!D||!D.wxStat
 $("#preset").innerHTML=`<option value="" disabled>Custom location</option>`+PRESETS.map(x=>`<option value="${x.k}">${x.name}</option>`).join("");
 $("#preset").onchange=e=>{const x=PRESETS.find(z=>z.k===e.target.value);if(!x)return;setLoc(x.lat,x.lon,"preset",x.name,{presetElev:x.elev})};
 $("#gps").onclick=useGps;
-/* ---- address lookup (via /api/geo: OpenStreetMap, then US Census) ---- */
-function pickAddr(r){$("#addrlist").hidden=true;$("#addrlist").innerHTML="";setLoc(r.lat,r.lon,"address",r.label,{geoSrc:r.src});
-  $("#gpsmsg").textContent="Found: "+r.label+" · "+(r.src==="OpenStreetMap"?"© OpenStreetMap contributors":"US Census Bureau")+". Check the pin on the map.";}
+/* ---- address lookup (via /api/geo: LA County, OpenStreetMap, US Census) ----
+   approx = the typed house number was not found, only its street or area: never placed without the pilot picking it. */
+const addrSrc=r=>r.src==="OpenStreetMap"?"© OpenStreetMap contributors":r.src;
+function pickAddr(r){$("#addrlist").hidden=true;$("#addrlist").innerHTML="";setLoc(r.lat,r.lon,"address",(r.approx?"Approximate, house number not found: ":"")+r.label,{geoSrc:r.src});
+  $("#gpsmsg").textContent=(r.approx?"Approximate only: ":"Found: ")+r.label+" · "+addrSrc(r)+(r.approx?". This is not your address. Use Drop pin to mark your launch spot.":". Check the pin on the map.");}
 async function findAddr(){
   const flight=FL.activeId;
   const q=$("#addr").value.trim(),msg=$("#gpsmsg"),list=$("#addrlist"),btn=$("#find");
@@ -2365,9 +2400,9 @@ async function findAddr(){
     if(flight!==FL.activeId)return;
     const rs=(j&&j.results)||[];
     if(!rs.length){msg.textContent="No match in the United States. Add the city and state, or use GPS or coordinates.";return}
-    if(rs.length===1){pickAddr(rs[0]);return}
-    window.__addr=rs;msg.textContent="Several matches. Pick the right one:";
-    list.innerHTML=rs.map((r,i)=>`<button type="button" data-ai="${i}">${esc(r.label)}<small>${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} · ${r.src==="OpenStreetMap"?"© OpenStreetMap contributors":"US Census Bureau"}</small></button>`).join("");
+    if(rs.length===1&&!j.approx){pickAddr(rs[0]);return}
+    window.__addr=rs;msg.textContent=j.approx?"House number "+j.houseNumber+" was not found. The pin has not moved. Check the number, city and ZIP, or pick the closest result and then drop the pin yourself:":"Several matches. Pick the right one:";
+    list.innerHTML=rs.map((r,i)=>`<button type="button" data-ai="${i}">${esc(r.label)}<small>${r.lat.toFixed(5)}, ${r.lon.toFixed(5)} · ${esc(addrSrc(r))}${r.approx?" · approximate":""}</small></button>`).join("");
     list.hidden=false;
   }catch(e){if(flight!==FL.activeId)return;msg.textContent="Address search is unavailable right now. Use GPS, a preset, or type coordinates."}
   finally{btn.disabled=false}
@@ -2536,6 +2571,12 @@ function recordTarget(){
     bookings.find(f=>flightDay(f)===today)||bookings.find(f=>flightDay(f)>today)||
     visible.find(f=>f.id===FL.activeId)||visible[0];
 }
+// Large authorization box above the status. Read from the record's own lines, so it always matches the text and its fingerprint.
+function recAuthHTML(lines){
+  const n=lines.find(l=>l.startsWith(REC_AUTH)),t=lines.find(l=>l.startsWith(REC_AUTH_ST));if(!n||!t)return "";
+  const num=n.slice(REC_AUTH.length),st=t.slice(REC_AUTH_ST.length),ok=/^COVERS THIS FLIGHT/.test(st)||num==="NOT REQUIRED";
+  return `<div class="rauth${ok?" ok":""}"><small>FAA LAANC authorization</small><b>${esc(num)}</b><span>${esc(st)}</span></div>`;
+}
 function flRecRender(){
   const el=$("#flrecord");if(!el)return;
   const f=recordTarget();
@@ -2555,6 +2596,7 @@ function flRecRender(){
   if(!r)return void(el.innerHTML=head+summary+(!open&&!f.archived?`<button type="button" data-flopen="${esc(f.id)}">Open flight for pre-flight check</button>`:"")+`<p class="fempty">${S.wx.mode==="loading"&&open?"Scanning…":"This flight has not been checked yet. Open it, or tap Re-check, to make its record."}</p>`);
   const cls={go:"c-go",warn:"c-warn",stop:"c-stop",hold:"c-hold",info:"c-info"}[r.k]||"c-info";
   el.innerHTML=head+(r.lines.some(line=>line.startsWith("Client:"))?"":summary)+`<div class="rcard"><div class="sample ${r.sample?"":"liveb"}">${r.sample?"Preview · sample weather · not a real flight record":"Live weather · pilot self-certified record"}</div>
+   ${recAuthHTML(r.lines)}
    <div class="st ${cls}">${esc(r.status)}</div>
    <p class="rwhen">Checked ${esc(new Date(r.at).toLocaleString([],{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))} (${esc(agoTxt(mins))})${stale?` · <b>STALE</b>: weather, TFRs and LAANC change. ${open?"Re-check":"Open the flight and re-check"} before you fly.`:""}</p>
    <pre class="rtext" id="flrectext">${esc(r.lines.join("\n"))}</pre>
