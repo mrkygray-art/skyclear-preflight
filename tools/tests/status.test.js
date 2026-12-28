@@ -78,11 +78,11 @@ t("above-grid requests require explicit Part 107 opt-in", () => {
   assert.ok(!validateRequest({...req,alt:300,furtherCoordination:true,ftype:"recreational"},ctx).ok);
   for(const k of ["nogrid","unk","checking"])assert.ok(!validateRequest({...req,furtherCoordination:true},{...ctx,ceil:{k,ft:null}}).ok);
 });
-t("above the ceiling becomes Further Coordination (LAANC file), not instant, with the 48 h warning", () => {
+t("above the ceiling becomes Further Coordination (LAANC file), not instant, with the 72 h minimum enforced", () => {
   const v = validateRequest({ ...req, alt: 300, furtherCoordination:true }, ctx);
-  assert.ok(v.fc); assert.ok(v.ok);
+  assert.ok(v.fc); assert.ok(!v.ok);
   assert.ok(v.warnings.some(w => /Further Coordination request/.test(w) && /not instant/.test(w)));
-  assert.ok(v.warnings.some(w => /48 hours/.test(w)));
+  assert.ok(v.errors.some(w => /72 hours/.test(w)));
 });
 t("0 ft grid: only Further Coordination applies", () => { const v = validateRequest({ ...req, alt: 100, furtherCoordination:true }, { ...ctx, ceil: { k: "zero", ft: 0, src: "live" } }); assert.ok(v.fc); assert.ok(v.warnings.some(w => /only a Further Coordination request applies/.test(w))); });
 t("over 400 ft is an error", () => { assert.ok(validateRequest({ ...req, alt: 450 }, ctx).errors.some(e => /400 ft/.test(e))); });
@@ -202,7 +202,7 @@ t("flight type is required", () => { const v = validateRequest({ ...req, ftype: 
 t("recreational: TRUST certificate, no issue date needed", () => { const v = validateRequest({ ...req, ftype: "recreational" }, { ...ctx, certDate: "" }); assert.ok(v.ok, JSON.stringify(v)); });
 t("recreational above the grid is an error, not Further Coordination", () => { const v = validateRequest({ ...req, ftype: "recreational", alt: 300 }, ctx); assert.ok(!v.ok); assert.ok(!v.fc); assert.ok(v.errors.some(e => /Recreational flights can't use Further Coordination\. Lower the altitude to 200 ft/.test(e))); });
 t("recreational on a 0 ft grid is an error", () => { const v = validateRequest({ ...req, ftype: "recreational", alt: 100 }, { ...ctx, ceil: { k: "zero", ft: 0, src: "live" } }); assert.ok(v.errors.some(e => /grid is 0 ft/.test(e))); });
-t("commercial pilot opts into Further Coordination", () => { const v = validateRequest({ ...req, alt: 300, furtherCoordination:true }, ctx); assert.ok(v.fc && v.ok); });
+t("commercial pilot opts into Further Coordination", () => { const v = validateRequest({ ...req, start:new Date(+now+72*3600000), alt: 300, furtherCoordination:true }, ctx); assert.ok(v.fc && v.ok); });
 t("summary matches Ky's example", () => {
   const a = airhubSummary({ ftype: "recreational", purpose: "Testing and training", model: "DJI Flip", reg: "FA3999999", ridType: "std", ridId: "4564654654", light: "Daytime", alt: 200, near: "W 142nd St, Hawthorne", lat: 33.902071, lon: -118.366981, pilot: "Sample Pilot", cert: "TRST00000000000" });
   assert.equal(a.text, "FLIGHT TYPE: Recreational flight (49 U.S.C. 44809) for testing and training. DRONE: DJI Flip, Reg FA3999999, Remote ID 4564654654. FLIGHT: Daytime, visual line of sight, max 200 ft AGL. LOCATION: within the area shown near W 142nd St, Hawthorne. GPS: 33.90207, -118.36698. PILOT: Sample Pilot, CERT NUMBER: TRST00000000000.");
@@ -226,3 +226,30 @@ t("day or night from sunrise and sunset", () => {
 });
 }
 console.log("\n" + n + " tests passed");
+
+// Readiness repair regressions (synthetic, not live flight conditions).
+{
+const {faaFeet,faaGridFeet,furtherCoordinationLead,plannedLight}=require("../../src/core.js");
+t("zero is a real grid but null, empty, boolean and invalid feet are unknown",()=>{
+  for(const v of [null,undefined,""," ",false,true,"bad",NaN,-5,401])assert.strictEqual(faaGridFeet(v),null);
+  assert.strictEqual(faaGridFeet(0),0);assert.strictEqual(faaGridFeet("0"),0);assert.strictEqual(faaGridFeet(200),200);
+  assert.strictEqual(faaFeet(null),null);assert.strictEqual(faaFeet(0),0);
+});
+t("Further Coordination is locked below 72 hours, including zero-grid plan",()=>{
+  assert.equal(furtherCoordinationLead(new Date(+now+72*3600000-1),now),false);
+  assert.equal(furtherCoordinationLead(new Date(+now+72*3600000),now),true);
+  const zero={...ctx,ceil:{k:"zero",ft:0,src:"live"}};
+  assert.ok(!validateRequest({...req,alt:100,furtherCoordination:true},zero).ok);
+  assert.ok(validateRequest({...req,start:new Date(+now+72*3600000),alt:100,furtherCoordination:true},zero).ok);
+});
+t("daylight follows planned time and full window",()=>{
+  assert.equal(plannedLight(34,-118,new Date("2026-12-28T09:45:00-08:00"),60).k,"day");
+  assert.equal(plannedLight(34,-118,new Date("2026-12-28T21:45:00-08:00"),60).k,"night");
+  assert.notEqual(plannedLight(34,-118,new Date("2026-12-28T16:30:00-08:00"),120).k,"day");
+});
+t("authorization cannot pass without planned altitude or approved start",()=>{
+  assert.equal(authState(a,{...req,alt:NaN},now).state,"plan");
+  assert.equal(authState(a,{...req,durMin:0},now).state,"plan");
+  assert.equal(authState({...a,from:null},req,now).state,"incomplete");
+});
+}

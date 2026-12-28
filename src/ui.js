@@ -163,7 +163,7 @@ function gridCellsTxt(){const c=S.faa.cells||[];if(!c.length)return "";return c.
 function ceilState(controlled){
   const sv=savedAt(S.loc.lat,S.loc.lon);
   if(S.faa.state==="none")return {k:"checking",ft:null,sv};
-  const liveUsable=S.faa.state==="live"&&(!controlled||!S.faa.gridErr);
+  const liveUsable=S.faa.state==="live"&&!S.faa.gridErr;
   if(liveUsable){
     const g=S.faa.gridErr?null:effGrid();let use=g,src="live",mm=null;
     // In controlled airspace a live "no grid" means no automatic LAANC at all, which is stricter than any saved value: keep it.
@@ -239,7 +239,7 @@ function tfrCheck(ge){
     return {s:"caution",v:ins.insideAbove?"Under a TFR (starts above 400 ft AGL)":"Inside a TFR that is not active during your flight",d:"You are inside "+ins.desc+"."+(ins.insideNotActive&&nx?" It next starts "+tdate(nx)+".":"")+" Check the times and altitudes on tfr.faa.gov."+farTxt+tail};}
   if(near.length)return {s:"caution",v:"TFR "+near[0].mi+" mi away",d:"Within "+TFR_NOTE_MI+" mi: "+near.map(x=>x.desc+", "+x.mi+" mi").join("; ")+". Stay clear."+farTxt+tail};
   const v="No TFRs found in our data within "+TFR_NOTE_MI+" mi"+(far.length?" · "+far.length+" within "+TFR_AWARE_MI+" mi ("+far[0].mi+" mi)":"");
-  return {s:stale?"caution":"pass",v,d:"Checked "+T.total+" active and upcoming FAA TFR"+(T.total===1?"":"s")+" for your planned flight time."+farTxt+tail};
+  return {s:stale||T.unknownArea.length?"caution":"pass",v,d:"Checked "+T.total+" active and upcoming FAA TFR"+(T.total===1?"":"s")+" for your planned flight time."+farTxt+tail};
 }
 // For the status banner (explainStatus): nearest TFR within TFR_NOTE_MI that is not already the NO-GO reason
 function tfrBannerNote(){
@@ -440,7 +440,7 @@ function buildChecks(D){
   add("Airspace","class","Airspace at launch point",clsStatus,clsTxt,clsDetail,src);
   if(controlled){
     const au=authNow(ceilState(controlled)),have=au.state==="ok";
-    add("Airspace","laanc","Authorization (LAANC)",have?"pass":"hold",have?"Auth "+au.num+" · up to "+au.alt+" ft until "+fmtTimeLocal(au.to):au.state==="expired"?"Expired at "+fmtTimeLocal(au.to):au.state==="incomplete"?"Add approved altitude and time":au.state==="window"?"Doesn't cover the flight time":au.state==="low"?"Approved altitude too low":"Needed before launch",
+    add("Airspace","laanc","Authorization (LAANC)",have?"pass":"hold",have?"Auth "+au.num+" · up to "+au.alt+" ft until "+fmtTimeLocal(au.to):au.state==="expired"?"Expired at "+fmtTimeLocal(au.to):au.state==="incomplete"?"Add approved altitude and time":au.state==="window"?"Doesn't cover the flight time":au.state==="low"?"Approved altitude too low":au.state==="plan"?"Complete planned altitude and time":"Needed before launch",
       ((()=>{const c=ceilState(controlled);return c.ft!=null?"Facility-map grid ceiling here: "+c.ft+" ft AGL ("+ceilSrcTxt(c).toLowerCase()+"). ":"Look up the grid ceiling in your LAANC app. "})())+"Request authorization in a LAANC app, then enter the number, approved altitude and time window in the LAANC request section.","FAA UAS Facility Map / LAANC");
   }
   {const ge1=groundElev(),tc=tfrCheck(ge1);add("Airspace","tfr","TFR (temporary flight restrictions)",tc.s,tc.v,tc.d,S.tfr&&S.tfr.state==="live"?"FAA tfr.faa.gov · "+tfrUpdated(S.tfr).toLowerCase():"FAA tfr.faa.gov");}
@@ -464,7 +464,7 @@ function buildChecks(D){
   else if(CS.k==="nogrid")add("Altitude","ceil","Maximum legal altitude","caution","No UAS Facility Map grid here","The FAA lookup worked but has no LAANC grid cell at this point inside controlled airspace, so LAANC can't approve it automatically. Use an FAA authorization from DroneZone; do not assume 400 ft.","FAA UAS Facility Map");
   else if(CS.k==="unk")add("Altitude","ceil","Maximum legal altitude","caution","Ceiling not confirmed","The FAA data could not be loaded"+faaWhy()+". Do not assume 400 ft: check the FAA UAS Facility Map or your LAANC app, or press Refresh. "+ceilNotes(CS).join(" "),"FAA UAS Facility Map");
   else if(CS.k==="saved")add("Altitude","ceil","Maximum legal altitude","caution",cap+" ft AGL"+(ge.ft!=null?" = "+(ge.ft+cap)+" ft MSL":"")+" ("+ceilSrcTxt(CS).toLowerCase()+")",ceilNotes(CS).join(" ")+(CS.sv&&CS.sv.k==="ok"?" Saved square: "+facTxt(CS.sv.fac)+".":""),ceilSrcTxt(CS));
-  else if(CS.k==="zero")add("Altitude","ceil","Maximum legal altitude",haveAuth?"caution":"fail","0 ft AGL · no automatic LAANC",(haveAuth?"The LAANC grid is 0 ft here. Fly only as your FAA authorization allows.":"No automatic LAANC here: further coordination or waiver needed.")+(gridCellsTxt()?" Grid: "+gridCellsTxt():"")+" "+ceilNotes(CS).join(" "),ceilSrcTxt(CS)||"FAA UAS Facility Map");
+  else if(CS.k==="zero")add("Altitude","ceil","Automatic LAANC grid",haveAuth?"caution":"fail","0 ft AGL · no automatic LAANC",(haveAuth?"The LAANC grid is 0 ft here. Fly only as your FAA authorization allows.":"No positive altitude is eligible for automatic LAANC. Part 107 Further Coordination (72 hours minimum) or other applicable FAA airspace authorization is required.")+(gridCellsTxt()?" Grid: "+gridCellsTxt():"")+" "+ceilNotes(CS).join(" "),ceilSrcTxt(CS)||"FAA UAS Facility Map");
   else add("Altitude","ceil","Maximum legal altitude","pass",cap+" ft AGL"+(ge.ft!=null?" = "+(ge.ft+cap)+" ft MSL":""),gridUse!==S.faa.grid?"Limited by the lowest LAANC grid cell inside your GPS accuracy circle ("+(S.faa.grid==null?"no grid value":S.faa.grid+" ft")+" at the exact point). Drop and confirm a pin to use the exact cell.":gridUse!=null&&gridUse<400?"Limited by the LAANC grid: "+gridCellsTxt():(S.faa.cells&&S.faa.cells.length?"LAANC grid: "+gridCellsTxt():"No UAS Facility Map grid here; outside controlled airspace the standard limit applies.")+" 400 ft AGL is the Part 107 limit (or within 400 ft of a structure).",(gridUse!=null?ceilSrcTxt(CS)+" · 14 CFR 107.51":"14 CFR 107.51")+(CS.mm?" · "+ceilNotes(CS).join(" "):""));
   // Review fix 1: requested altitude vs the ceiling (a caution until an authorization covers it; unknown/no grid is the ceiling row's job)
   if(controlled){const a=altNow(CS);if(a.k==="over")add("Altitude","alt","Requested altitude",haveAuth?"pass":"caution",a.alt+" ft AGL · ceiling "+a.ft+" ft",haveAuth?"Your LAANC authorization covers this altitude.":a.txt+" Lower the altitude, or plan for a Further Coordination request (Part 107 only, not instant).","LAANC request · FAA UAS Facility Map");
@@ -476,9 +476,9 @@ function buildChecks(D){
     const src="METAR "+sta+" · "+ago;
     const oi=obsInfo(sta);
     if(S.wx.mode==="live")add("Weather","wxage","Report age",oi?(oi.k==="old"?"fail":oi.k==="stale"?"caution":"pass"):"caution",oi?"Observed "+zfmt(oi.at)+" · "+agoTxt(oi.min):"Observation time not reported",oi&&oi.k!=="ok"?"This METAR is "+(oi.k==="old"?"over 2 hours":"over 75 minutes")+" old. Press Refresh, try another station, or get a current briefing before flying.":"METARs are issued about once an hour.",src);
-    const sp=m.wind?m.wind.spd:0,gs=m.wind&&m.wind.gust?m.wind.gust:null;
-    add("Weather","wind","Wind",sp>LIMITS.wind?"fail":sp>=LIMITS.wind*0.8?"caution":"pass",m.wind?(m.wind.dir==="VRB"?"Variable":m.wind.dir+"°")+" at "+sp+" kt":"Not reported","Aircraft limit set to "+LIMITS.wind+" kt sustained (about 20 mph).",src);
-    add("Weather","gust","Gusts",gs==null?"pass":gs>LIMITS.gust?"fail":gs>=LIMITS.gust*0.8?"caution":"pass",gs==null?"None reported":gs+" kt","Aircraft limit set to "+LIMITS.gust+" kt gusts.",src);
+    const sp=m.wind?m.wind.spd:null,gs=m.wind&&m.wind.gust?m.wind.gust:null;
+    add("Weather","wind","Wind",sp==null?"caution":sp>LIMITS.wind?"fail":sp>=LIMITS.wind*0.8?"caution":"pass",m.wind?(m.wind.dir==="VRB"?"Variable":m.wind.dir+"°")+" at "+sp+" kt":"Not reported","Aircraft limit set to "+LIMITS.wind+" kt sustained (about 20 mph).",src);
+    add("Weather","gust","Gusts",sp==null?"caution":gs==null?"pass":gs>LIMITS.gust?"fail":gs>=LIMITS.gust*0.8?"caution":"pass",sp==null?"Wind not reported":gs==null?"None reported":gs+" kt","Aircraft limit set to "+LIMITS.gust+" kt gusts.",src);
     const v=m.vis;add("Weather","vis","Visibility",v==null?"caution":v<LIMITS.minVis?"fail":v<5?"caution":"pass",v==null?"Not reported":(v>=10?"10+":v)+" SM","Part 107 minimum is 3 statute miles.",src);
     const cap2=cap;let cs="pass",cv=m.sky.length?"":"No ceiling",cd="";
     if(m.ceiling){const room=m.ceiling-500;cv="Ceiling "+m.ceiling.toLocaleString()+" ft AGL";if(room<=0){cs="fail";cd="Leaves no room for the required 500 ft below clouds."}else if(room<cap2){cs="caution";cd="Stay under "+room+" ft AGL to keep 500 ft below the clouds."}else cd="500 ft below clouds holds up to your maximum altitude."} else cd="No broken or overcast layer reported.";
@@ -488,14 +488,11 @@ function buildChecks(D){
     const wxs=m.wx.join(" ");const wet=/(RA|DZ|SN|PL|SG|IC|UP|GR|GS|TS|FC)/.test(wxs);const bad=/(TS|FC|GR|GS|\+)/.test(wxs);
     add("Weather","precip","Precipitation",wet?(bad?"fail":"caution"):"pass",wet?m.wx.join(" "):"None reported",wet?"Most consumer drones are not rated for rain or snow.":"",src);
   } else add("Weather","wx","Weather report","caution","Not loaded","Press Refresh to pull METAR and TAF.","");
-  // daylight
-  const s=D.sun;let ds="pass",dv="",dd="";
-  if(s.sunrise&&s.sunset){
-    if(now>=s.sunrise&&now<=s.sunset){const mins=Math.round((s.sunset-now)/60000);dv="Daylight · sunset "+tfmt(s.sunset)+" ("+Math.floor(mins/60)+" h "+mins%60+" min)"}
-    else if((now>s.sunset&&now<=s.civilEnd)||(now>=s.civilBegin&&now<s.sunrise)){ds="caution";dv="Civil twilight · sunrise "+tfmt(s.sunrise)+", sunset "+tfmt(s.sunset);dd="Anti-collision lights visible for 3 SM are required."}
-    else{ds="caution";dv="Night · sunrise "+tfmt(s.sunrise)+", sunset "+tfmt(s.sunset);dd="Night flight needs anti-collision lights visible for 3 SM and current night training."}
-  } else dv="Sun times unavailable";
-  add("Weather","sun","Daylight",ds,dv,dd,"Computed for your position");
+  // Daylight applies to the full planned flight, not the time of this scan.
+  const planned=reqPlan(CS),light=plannedLight(L.lat,L.lon,planned.start,planned.durMin);
+  const lightDetail=light.k==="day"?"The planned flight window is in daylight.":light.k==="twilight"?"The planned flight includes civil twilight. Anti-collision lights visible for 3 statute miles are required.":light.k==="night"?"The planned flight includes night. Verify night training and anti-collision lighting visible for 3 statute miles.":"Confirm the planned flight date, time and duration.";
+  add("Weather","sun","Planned daylight",light.k==="day"?"pass":"caution",light.k==="day"?"Daylight":light.k==="twilight"?"Civil twilight":light.k==="night"?"Night / partly night":"Sun times unconfirmed",lightDetail,"Computed for planned flight window");
+  if(planned.start-now>60*60000)add("Weather","forecast","Planned weather","caution","Forecast review required","The METAR describes current conditions, not the future flight window. Review the TAF / forecast and recheck conditions before launch.","METAR / TAF");
   return {C,controlled};
 }
 function overall(C){
@@ -611,13 +608,26 @@ function pinGridTile(sv){
 // A request estimate only. This intentionally ignores the Further Coordination override.
 function normalAdvice(CS,controlled){
   const L=S.loc,F=S.faa,T=S.tfr,A=S.area;
-  const stop=msg=>({label:"No recommendation",msg,review:true});
-  if(L.src==="pending")return stop("Choose a launch point.");
-  if(F.state!=="live"||F.gridErr)return stop("Waiting for confirmed FAA airspace and grid data.");
-  if(!controlled)return stop("No controlled surface airspace reported at the pin. Check the full route.");
+  const stop=(msg,label="Review required")=>({label,msg,review:true});
+  if(L.src==="pending")return stop("Choose a launch point.","Set location");
+  if(F.state!=="live"||F.gridErr)return stop("FAA airspace or grid data is not confirmed. Review the airspace and refresh; do not assume a zero-foot or 400-foot limit.","Grid unconfirmed");
+  if(!controlled)return stop("No controlled surface airspace reported at the pin. Check the entire flight area and other restrictions.","LAANC not indicated at pin");
   const rc=reqCeil(CS),grid=requestGuard(CS).grid;
-  if(grid===0)return stop("0 ft grid. No automatic LAANC request.");
-  if(grid==null||F.grid==null)return stop("The grid does not cover the full plan or the ceiling is unknown.");
+  if(grid===0){
+    const confirmed=CS.src==="live"&&!CS.mm&&!rc.saved&&(!A||FA_LIVE.state==="live");
+    const facilityAvailable=F.cells?.length&&F.cells.every(c=>c.apts?.length&&c.apts.every(a=>a.laanc));
+    const start=parseDT(S.req.start)||defaultStart(),lead=furtherCoordinationLead(start,new Date());
+    const auth=authNow(CS);
+    if(auth.state==="ok")return {heading:"Airspace authorization",label:"0 ft automatic grid",msg:"An authorization is entered. Verify its approved area, altitude, time and conditions; the grid itself does not grant permission.",review:true,action:"Review entered authorization"};
+    const label=confirmed&&facilityAvailable&&S.ftype!=="recreational"?"Further Coordination required":"No automatic approval";
+    const msg=(confirmed?"FAA grid: 0 ft AGL. ":"Applicable grid: 0 ft AGL; verify the saved/area result in an FAA-approved provider. ")+"No positive altitude can be auto-approved. "+
+      (S.ftype==="recreational"?"LAANC Further Coordination is for Part 107 only. Choose another location or consult the FAA for your operation.":facilityAvailable?
+      (lead?"Part 107: prepare a Further Coordination request; FAA review and approval are required.":"Part 107: Further Coordination requires at least 72 hours' notice. Reschedule this flight unless you already have a covering authorization."):
+      "Confirm Further Coordination availability with the FAA-approved provider or apply through FAA DroneZone.")+
+      " Do not fly without authorization.";
+    return {heading:"Airspace authorization required",label,msg,review:true,action:"Review authorization options",reschedule:!lead&&S.ftype!=="recreational"};
+  }
+  if(grid==null||F.grid==null)return stop("The grid does not cover the full plan or the ceiling is unknown. Verify the grid and authorization through an FAA-approved provider.","Grid or area unconfirmed");
   if(F.cells?.some(c=>c.apts?.some(a=>!a.laanc)))return stop("Confirm LAANC availability with the controlling facility.");
   if(A&&(FA_LIVE.state!=="live"||rc.cells.some(c=>c.src==="saved")))return stop("Confirm live grid coverage across the drawn area.");
   if(A&&faFarthestM(A,L.lat,L.lon)>TFR_AWARE_MI*1609.344)return stop("The area extends beyond the TFR search radius.");
@@ -659,7 +669,7 @@ function showAdvice(CS,controlled){
   const altitude=hasAltitude?a.label+" · "+msl:a.label;
   const source=!hasAltitude?"":ground.k==="ok"?(S.elev.backup?"Open Topo Data backup":"USGS")+" ground at pin "+ground.ft+" ft MSL. ":ground.k==="unk"?"Both elevation sources unavailable. ":"";
   const retry=hasAltitude&&ground.k==="unk"?'<button type="button" class="elevretry" data-elevretry="1">Retry elevation</button>':"";
-  const html=`<strong>Standard LAANC request</strong><b>${esc(altitude)}</b>${retry}<span>${esc(source+a.msg)}</span>${controlled&&S.loc.src!=="pending"?'<a href="#pilot:laanc" data-goto="pilot:laanc">Adjust altitude</a>':""}`;
+  const html=`<strong>${esc(a.heading||"Standard LAANC request")}</strong><b>${esc(altitude)}</b>${retry}<span>${esc(source+a.msg)}</span>${controlled&&S.loc.src!=="pending"?`<a href="#pilot:laanc" data-goto="pilot:laanc">${esc(a.action||"Review request altitude")}</a>`:""}${a.reschedule?'<a href="#pfStart" data-ready-focus="pfStart">Change flight time</a>':""}`;
   if(el.innerHTML!==html)el.innerHTML=html;
 }
 // Read-only projection of this scan. No lookups, flight writes or separate readiness score.
@@ -681,12 +691,12 @@ function readinessSummary(C,ov,controlled,CS,ge,loading,X){
   const tile=(name,value,tone="",note="")=>`<div><span>${esc(name)}</span><b class="ready-${tone}">${esc(value)}</b>${note?`<small>${esc(note)}</small>`:""}</div>`;
   const classes=[...new Set((S.faa.surface||[]).map(s=>s.cls))].join(" / ");
   const air=live?(classes?"Class "+classes:"No controlled surface reported"):S.faa.state==="none"?"Checking…":"Unconfirmed";
-  const auth=authNow(CS),authText={ok:"Entered · "+auth.alt+" ft",none:"Required",incomplete:"Incomplete",low:"Altitude too low",window:"Time mismatch",expired:"Expired"};
+  const auth=authNow(CS),authText={ok:"Entered · "+auth.alt+" ft",none:"Required",incomplete:"Incomplete",plan:"Complete planned flight",low:"Altitude too low",window:"Time mismatch",expired:"Expired"};
   const rc=reqCeil(CS),known=Number.isFinite(rc.ft)&&(controlled||S.faa.grid!=null||rc.basis==="area"&&rc.cells.some(c=>c.k==="ok"));
   const gps=L.src==="gps",position=gps?(Number.isFinite(L.acc)?"±"+Math.round(L.acc)+" m":"Unknown"):L.pin?(L.pinOk?"Pin confirmed":"Confirm pin"):L.src==="address"?"Address pin":L.src==="preset"?"Preset":"Manual pin";
   const wx=C.filter(c=>c.group==="Weather"&&c.id!=="sun"),wind=by("wind"),gust=by("gust");
   const wxLive=S.wx.mode==="live"&&!!wind,bad=wx.some(c=>c.status==="fail"),warn=wx.some(c=>c.status==="caution");
-  const wxText=loading?"Loading…":!wxLive?(wind?"Sample only":"Unavailable"):bad?"Outside limits":warn?"Review conditions":"Within limits";
+  const future=!!by("forecast"),wxText=loading?"Loading…":!wxLive?(wind?"Sample only":"Unavailable"):future?"Forecast review required":bad?"Outside limits now":warn?"Review conditions":"Within limits now";
   const tfr=by("tfr"),unknown=T?.unknownArea?.length||0,stale=T?.state==="live"&&tfrIsStale(T);
   const tv=T?.state!=="live"?(T?.state==="none"?"Checking…":"Not checked"):
     tfr.status==="fail"?"Active restriction":stale?"Stale data":!T.matches.length?"No mapped matches":tfr.value;
@@ -701,7 +711,8 @@ function readinessSummary(C,ov,controlled,CS,ge,loading,X){
     tile(gps?"GPS accuracy":"Launch point",position,by("gps")?.status,by("gps")?.status==="fail"?"Refresh GPS":""),
     tile("TFRs",tv,tfr.status==="fail"?"fail":stale||unknown?"caution":tfr.status,notes),
     tile("NOTAMs","Manual check","caution","FAA NOTAM Search"),
-    tile("Weather",wxText,!wxLive?"caution":bad?"fail":warn?"caution":"pass",wxLive?wind.src:""),
+    tile("Weather",wxText,!wxLive?"caution":bad?"fail":warn||future?"caution":"pass",wxLive?wind.src+(future?" · current, not planned conditions":""):""),
+    tile("Planned daylight",by("sun")?.value||"Unconfirmed",by("sun")?.status||"caution","Selected flight time"),
     tile("Wind",wxLive?wind.value:"No live wind",!wxLive||wind.value==="Not reported"?"caution":
       [wind,gust].some(c=>c?.status==="fail")?"fail":gust?.status==="caution"?"caution":wind.status,wxLive&&gust?"Gusts · "+gust.value:""),
     tile("Visibility",wxLive?by("vis")?.value:"No live report",!wxLive?"caution":
@@ -717,13 +728,15 @@ function readinessSummary(C,ov,controlled,CS,ge,loading,X){
   if(X.fixLink&&["pilot","aircraft","rid"].includes(X.fixLink.section))link(X.fixLink.label,"pilot:"+X.fixLink.section);
   if(controlled&&auth.state!=="ok")link("Review LAANC","pilot:laanc");
   if(!live||tfr.status!=="pass"||unknown||stale)link("Review airspace and TFRs","pre:airspace");
-  if(!loading&&(!wxLive||bad||warn))link("Review weather","pre:weather");
+  if(!loading&&(!wxLive||bad||warn||future))link("Review weather","pre:weather");
   const left=MANUAL_IDS.filter(id=>!S.manual[id]).length;
   if(left)link("Checklist ("+left+" left)","pilot:checklist");
   actions.push('<a href="https://notams.aim.faa.gov/notamSearch/" target="_blank" rel="noopener">Verify NOTAMs ↗</a>');
   const message=ov.k==="stop"&&!loading?X.action:T?.skipped?T.reason:scanning?"":
     ov.k==="hold"&&auth.state==="none"?"Obtain airspace authorization and enter the approved altitude and time under Pilot & LAANC.":X.action;
-  const html=`<div class="readyGrid">${tiles.join("")}</div>${message?`<p class="readyMessage">${esc(message)}</p>`:""}<div class="readyActions"><strong>Outstanding actions</strong>${actions.join("")}</div>`;
+  const blockers=C.filter(c=>c.status==="fail"||c.status==="hold");
+  const reasons=blockers.length?`<div class="readyBlockers"><strong>Why you cannot launch yet</strong><ul>${blockers.map(c=>`<li>${esc(c.label)}: ${esc(c.value)}</li>`).join("")}</ul></div>`:"";
+  const html=`${reasons}${message&&!blockers.length?`<p class="readyMessage">${esc(message)}</p>`:""}<div class="readyActions"><strong>Outstanding actions</strong>${actions.join("")}</div><div class="readyGrid">${tiles.join("")}</div>`;
   if(body.innerHTML!==html)body.innerHTML=html;
 }
 document.addEventListener("click",e=>{
@@ -731,7 +744,7 @@ document.addEventListener("click",e=>{
   if(!a)return;
   e.preventDefault();
   const target=document.getElementById(a.dataset.readyFocus);
-  target.scrollIntoView({block:"center"});target.focus({preventScroll:true});
+  if(target){target.scrollIntoView({block:"center"});target.focus({preventScroll:true});}
 });
 /* ---- main render ---- */
 let LAST={};
@@ -939,13 +952,16 @@ async function loadAll(){
         catch(e2){const err=new Error(why(e1));err.reason=why(e1)+(e2&&/^HTTP/.test(e2.message)?"; backup relay "+e2.message:"; backup relay "+why(e2));throw err}};
       let a;try{a=await faa("airspace","Class_Airspace","CLASS,NAME,LOWER_VAL,ICAO_ID")}catch(e){if(tok!==S.token)return;S.faa={state:"error",surface:[],grid:null,cells:[],reason:e.reason||String(e.message||e),at:new Date()};render();return}
       if(tok!==S.token)return;
-      const surface=a.features.map(f=>f.attributes).filter(x=>x.CLASS&&["B","C","D","E"].includes(String(x.CLASS).toUpperCase())&&(Number(x.LOWER_VAL)<=0)).map(x=>({cls:String(x.CLASS).toUpperCase(),name:x.NAME||x.ICAO_ID||""}));
+      const relevantAir=x=>x&&["B","C","D","E"].includes(String(x.CLASS).toUpperCase());
+      if(a.features.some(f=>!f.attributes||relevantAir(f.attributes)&&faaFeet(f.attributes.LOWER_VAL)==null))throw new Error("FAA airspace lower altitude missing");
+      const surface=a.features.map(f=>f.attributes).filter(x=>x.CLASS&&["B","C","D","E"].includes(String(x.CLASS).toUpperCase())&&(faaFeet(x.LOWER_VAL)!=null&&faaFeet(x.LOWER_VAL)<=0)).map(x=>({cls:String(x.CLASS).toUpperCase(),name:x.NAME||x.ICAO_ID||""}));
       // LAANC grid: every cell at this point (overlapping facility grids happen); fly by the LOWEST ceiling
       let grid=null,gridErr=false,cells=[],reason="",viaRelay=!!a.viaRelay;
       try{const g=await faa("grid","FAA_UAS_FacilityMap_Data","CEILING,UNIT,MAP_EFF,ARPT_COUNT,APT1_FAAID,APT1_NAME,APT1_LAANC,APT2_FAAID,APT2_NAME,APT2_LAANC,APT3_FAAID,APT3_NAME,APT3_LAANC,APT4_FAAID,APT4_NAME,APT4_LAANC,APT5_FAAID,APT5_NAME,APT5_LAANC,AIRSPACE_1,AIRSPACE_2,AIRSPACE_3");
         viaRelay=viaRelay||!!g.viaRelay;
+        if(g.features.some(f=>!f.attributes||faaGridFeet(f.attributes.CEILING)==null))throw new Error("FAA grid ceiling missing or invalid");
         cells=g.features.map(f=>{const x=f.attributes,apts=[];for(let i=1;i<=5;i++){if(x["APT"+i+"_FAAID"])apts.push({id:x["APT"+i+"_FAAID"],name:x["APT"+i+"_NAME"]||"",laanc:x["APT"+i+"_LAANC"]===1})}
-          return {ceil:Number(x.CEILING),unit:x.UNIT||"Feet",eff:x.MAP_EFF||"",apts,air:[x.AIRSPACE_1,x.AIRSPACE_2,x.AIRSPACE_3].filter(Boolean)}}).filter(c=>isFinite(c.ceil));
+          return {ceil:faaGridFeet(x.CEILING),unit:x.UNIT||"Feet",eff:x.MAP_EFF||"",apts,air:[x.AIRSPACE_1,x.AIRSPACE_2,x.AIRSPACE_3].filter(Boolean)}}).filter(c=>isFinite(c.ceil));
         if(cells.length)grid=Math.min(...cells.map(c=>c.ceil));
       }catch(e){gridErr=true;reason=e.reason||String(e.message||e)}
       if(tok!==S.token)return;S.faa={state:"live",surface,grid,gridErr,reason,cells,viaRelay,edge:null,at:new Date()};render();
@@ -955,13 +971,13 @@ async function loadAll(){
           const r=Math.min(Math.round(L.acc),2000);
           const [an,gn]=await Promise.all([faa("airspace","Class_Airspace","CLASS,NAME,LOWER_VAL",r),faa("grid","FAA_UAS_FacilityMap_Data","CEILING",r,true)]);
           if(tok!==S.token)return;
-          if(!an.features||!gn.features)throw new Error("bad layer");
+          if(!an.features||!gn.features||an.features.some(f=>!f.attributes||relevantAir(f.attributes)&&faaFeet(f.attributes.LOWER_VAL)==null)||gn.features.some(f=>!f.attributes||faaGridFeet(f.attributes.CEILING)==null))throw new Error("incomplete boundary data");
           const key=x=>x.cls+"|"+x.name;
-          const near=an.features.map(f=>f.attributes).filter(x=>x.CLASS&&["B","C","D","E"].includes(String(x.CLASS).toUpperCase())&&Number(x.LOWER_VAL)<=0).map(x=>({cls:String(x.CLASS).toUpperCase(),name:x.NAME||x.ICAO_ID||""}));
+          const near=an.features.map(f=>f.attributes).filter(x=>x.CLASS&&["B","C","D","E"].includes(String(x.CLASS).toUpperCase())&&faaFeet(x.LOWER_VAL)!=null&&faaFeet(x.LOWER_VAL)<=0).map(x=>({cls:String(x.CLASS).toUpperCase(),name:x.NAME||x.ICAO_ID||""}));
           const here=new Set(surface.map(key)),diff=near.filter(x=>!here.has(key(x)));
-          const ceil=[...new Set(gn.features.map(f=>Number(f.attributes.CEILING)).filter(n=>isFinite(n)))].sort((a,b)=>a-b);
+          const ceil=[...new Set(gn.features.map(f=>faaGridFeet(f.attributes.CEILING)).filter(n=>n!=null))].sort((a,b)=>a-b);
           const gridX=ceil.length>1||(ceil.length===1&&grid!==ceil[0])||(grid!=null&&!ceil.length);
-          const cells={};gn.features.forEach(f=>{const rg=f.geometry&&f.geometry.rings&&f.geometry.rings[0],ft=Number(f.attributes.CEILING);if(!rg||rg.length<4||!Number.isFinite(ft))return;const pts=rg.slice(0,-1),k=Math.floor(pts.reduce((t,p)=>t+p[0],0)/pts.length*120)+","+Math.floor(pts.reduce((t,p)=>t+p[1],0)/pts.length*120);cells[k]=cells[k]==null?ft:Math.min(cells[k],ft)});
+          const cells={};gn.features.forEach(f=>{const rg=f.geometry&&f.geometry.rings&&f.geometry.rings[0],ft=faaGridFeet(f.attributes.CEILING);if(!rg||rg.length<4||!Number.isFinite(ft))return;const pts=rg.slice(0,-1),k=Math.floor(pts.reduce((t,p)=>t+p[0],0)/pts.length*120)+","+Math.floor(pts.reduce((t,p)=>t+p[1],0)/pts.length*120);cells[k]=cells[k]==null?ft:Math.min(cells[k],ft)});
           S.faa.edge={checked:true,air:diff.length?[...new Set(diff.map(x=>"Class "+x.cls+(x.name?" "+x.name:"")))].join(", "):"",grid:gridX,ceilings:ceil,gridMin:ceil.length?ceil[0]:null,cells};
         }catch(e){if(tok!==S.token)return;S.faa.edge={checked:false}}
         render();
@@ -1594,7 +1610,7 @@ function enforceRequestLimit(CS){
 function limitHTML(g){
   const msg=capNotice||(g.max==null?"Request locked until the grid and location are confirmed.":
     g.enabled?"Further Coordination on. FAA review required. Maximum 400 ft AGL.":
-    g.grid===0?"0 ft grid. No automatic LAANC request.":"Request limit "+g.grid+" ft AGL.");
+    g.grid===0?"0 ft grid. Automatic approval unavailable. Part 107 Further Coordination requires at least 72 hours before the planned start.":"Request limit "+g.grid+" ft AGL.");
   return `<small class="fldnote" role="status">${esc(msg)}</small>`+
     (g.scope?`<label class="fc-choice"><input type="checkbox" id="reqFC" ${g.enabled?"checked":""}> Request Further Coordination (Part 107 only)</label>`:"");
 }
@@ -1623,7 +1639,7 @@ function statusState(D,C,ov,controlled){
 function wxSummary(D){const W=currentWx(D);if(!W||!W.m)return "";const m=W.m,oi=obsInfo(W.st.icao);
   return W.st.icao+" "+m.cat+(m.wind?", wind "+(m.wind.dir==="VRB"?"variable":m.wind.dir+"°")+" "+m.wind.spd+" kt"+(m.wind.gust?" gusting "+m.wind.gust:""):"")+(m.vis!=null?", visibility "+(m.vis>=10?"10+":m.vis)+" SM":"")+(m.ceiling?", ceiling "+m.ceiling.toLocaleString()+" ft":", no ceiling")+(m.temp!=null?", "+Math.round(m.temp*9/5+32)+" °F":"")+(oi?" (observed "+zfmt(oi.at)+", "+agoTxt(oi.min)+")":S.wx.mode!=="live"?" (SAMPLE, not live)":"")}
 function reqCtx(D,CS){
-  const s=D.sun;
+  const s=sunTimes(S.loc.lat,S.loc.lon,parseDT(S.req.start)||defaultStart());
   return {pilot:S.pilot,cert:S.cert,certDate:S.certDate,trnDate:S.trnDate,model:S.model,reg:S.reg,regExp:S.regExp,ridType:S.ridType,ridId:S.ridId,
     lat:S.loc.lat,lon:S.loc.lon,groundFt:groundElev().ft,classes:statusState(D,LAST.C||[],LAST.ov||{k:"info"},LAST.controlled).classes,
     ceil:(()=>{const RC=reqCeil(CS);return {k:RC.k,ft:RC.ft,src:RC.src,eff:SAVED&&SAVED.effTxt||""}})(),wxOk:S.wx.mode==="live"&&!!(currentWx(D)||{}).m,now:new Date(),sunrise:s.sunrise,sunset:s.sunset};
@@ -1678,7 +1694,7 @@ function laancReqHTML(D,controlled,CS){
   ].join("");
   const msgs=[...v.missing.map(m=>`<li class="r-miss"><b>Missing: ${esc(m.field)}.</b> Fix it in ${esc(m.where)}.</li>`),...v.errors.map(e=>`<li class="r-err">${esc(e)}</li>`),...v.warnings.map(w=>`<li class="r-warn">${esc(w)}</li>`),
     `<li class="r-info">LAANC covers airspace only. TFRs, NOTAMs and weather still need their own checks.</li>`].join("");
-  const auTxt=au.state==="ok"?`<p class="r-auth ok">Authorization ${esc(au.num)} covers this flight: up to ${au.alt} ft AGL until ${esc(fmtTimeLocal(au.to))}.</p>`:au.state==="expired"?`<p class="r-auth bad">Your authorization expired at ${esc(fmtTimeLocal(au.to))}.</p>`:au.state==="window"?`<p class="r-auth bad">The approved window doesn't cover the planned flight time.</p>`:au.state==="low"?`<p class="r-auth bad">The approved altitude (${au.alt} ft) is lower than the planned ${au.planned} ft.</p>`:au.state==="incomplete"?`<p class="r-auth warn">Add the approved altitude and time window from your LAANC app.</p>`:"";
+  const auTxt=au.state==="ok"?`<p class="r-auth ok">Authorization ${esc(au.num)} covers this flight: up to ${au.alt} ft AGL until ${esc(fmtTimeLocal(au.to))}.</p>`:au.state==="expired"?`<p class="r-auth bad">Your authorization expired at ${esc(fmtTimeLocal(au.to))}.</p>`:au.state==="window"?`<p class="r-auth bad">The approved window doesn't cover the planned flight time.</p>`:au.state==="low"?`<p class="r-auth bad">The approved altitude (${au.alt} ft) is lower than the planned ${au.planned} ft.</p>`:au.state==="incomplete"?`<p class="r-auth warn">Add the approved altitude and time window from your LAANC app.</p>`:au.state==="plan"?`<p class="r-auth warn">Complete the planned altitude and duration before checking authorization.</p>`:"";
   return `<details class="grp reqsec" id="reqsec" ${open?"open":""}><summary><h2>LAANC request<small>${au.state==="ok"?"authorized":"prepare, then submit in your LAANC app"}</small></h2></summary>
    <p class="pad muted rq-lead">SkyClear prepares the request; it does not send anything to the FAA. Copy the details into an FAA-approved LAANC app, submit there, then come back and enter the authorization below.</p>
    <div class="rq-cols"><div><h3 class="rq-h">Filled in for you</h3><table class="tb kv rq-auto"><tbody>${autos}</tbody></table></div>

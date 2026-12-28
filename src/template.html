@@ -550,7 +550,12 @@ a.uss:hover{border-color:var(--accent)}a.uss b{color:var(--accent)}
 .readyActions{padding:10px 16px 0;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;font-size:14px}
 .readyActions a,#readyMore summary{color:var(--accent);text-underline-offset:3px}
 .readyActions a{padding-block:4px}
-.readyMessage{padding:9px 16px 0;margin:0;font-size:14px;overflow-wrap:anywhere}
+.readyMessage{padding:8px 16px;margin:0;font-size:14px;overflow-wrap:anywhere}
+.readyBlockers{padding:12px 16px 0;color:var(--ink);font-size:14px}
+.readyBlockers strong{color:var(--stop)}.readyBlockers ul{margin:6px 0 0;padding-left:20px;line-height:1.4}
+.readyActions{padding-bottom:12px}
+#readyAdvice #pfAdvice strong,#readyAdvice #pfAdvice b{flex-basis:100%}
+#readyAdvice #pfAdvice a{padding:8px 10px;border:1px solid var(--accent);border-radius:6px;text-decoration:none}
 #readyMore summary{cursor:pointer;padding:11px 16px;font-size:13px}
 #readyDetail{padding:0 12px 12px}#readyDetail .banner{margin-bottom:8px}
 @media(max-width:900px){.readyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}.readyGrid>div:last-child{grid-column:span 3}}

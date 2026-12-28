@@ -85,6 +85,18 @@ function approxAir(list){
   return hits;
 }
 
+// ArcGIS numeric fields: never coerce missing/null/blank/boolean values to zero.
+function faaFeet(v){
+  if(typeof v!=="number"&&typeof v!=="string")return null;
+  if(typeof v==="string"&&!v.trim())return null;
+  const n=Number(v);
+  return Number.isFinite(n)?n:null;
+}
+function faaGridFeet(v){const n=faaFeet(v);return n!=null&&n>=0&&n<=400?n:null}
+const FC_LEAD_HOURS=72;
+function furtherCoordinationLead(start,now){
+  return start instanceof Date&&!isNaN(start)&&now instanceof Date&&!isNaN(now)&&start-now>=FC_LEAD_HOURS*3600000;
+}
 /* ---- sun (NOAA sunrise equation) ---- */
 function sunTimes(lat,lon,date){
   const jd=date.getTime()/86400000+2440587.5;
@@ -101,6 +113,14 @@ function sunTimes(lat,lon,date){
   return {sunrise:w==null?null:toDate(Jt-w/360),sunset:w==null?null:toDate(Jt+w/360),civilBegin:c==null?null:toDate(Jt-c/360),civilEnd:c==null?null:toDate(Jt+c/360)};
 }
 
+// Use the SELECTED flight window, not the clock at the time of planning.
+function plannedLight(lat,lon,start,durMin){
+  if(!(start instanceof Date)||isNaN(start)||!Number.isFinite(durMin)||durMin<=0)return {k:"unknown"};
+  const end=new Date(+start+durMin*60000),s=sunTimes(lat,lon,start);
+  if(!s.sunrise||!s.sunset||!s.civilBegin||!s.civilEnd)return {k:"unknown",...s};
+  const k=start>=s.sunrise&&end<=s.sunset?"day":start>=s.civilBegin&&end<=s.civilEnd?"twilight":"night";
+  return {k,...s};
+}
 /* ---- METAR / TAF decoding ---- */
 const WXD={MI:"shallow",PR:"partial",BC:"patches of",DR:"low drifting",BL:"blowing",SH:"showers of",TS:"thunderstorm with",FZ:"freezing"};
 const WXP={DZ:"drizzle",RA:"rain",SN:"snow",SG:"snow grains",IC:"ice crystals",PL:"ice pellets",GR:"hail",GS:"small hail",UP:"unknown precipitation",BR:"mist",FG:"fog",FU:"smoke",VA:"volcanic ash",DU:"dust",SA:"sand",HZ:"haze",PY:"spray",PO:"dust whirls",SQ:"squalls",FC:"funnel cloud",SS:"sandstorm",DS:"duststorm"};
@@ -262,6 +282,7 @@ function explainStatus(st){
     if(a.state==="expired"){out.action="Your authorization has expired. Get a new one before launch.";why.push("Your authorization expired at "+fmtTimeLocal(a.to)+".");why.push("Enter a new LAANC authorization number, with its approved altitude and time window, to change this to GO.")}
     else if(a.state==="incomplete"){out.action="Finish entering your LAANC authorization.";why.push("You entered an authorization number. Add the approved altitude and the approved start and end time from your LAANC app, so SkyClear can check that it covers this flight.")}
     else if(a.state==="window"){out.action="Your authorization doesn't cover this flight's time.";why.push("Your LAANC authorization runs "+(a.from?"from "+fmtTimeLocal(a.from)+" ":"")+"until "+fmtTimeLocal(a.to)+", which doesn't cover the planned flight time. Change the planned time or get a new authorization.")}
+    else if(a.state==="plan"){out.action="Complete the planned flight altitude and time before checking authorization.";why.push("An authorization is entered, but the planned altitude or flight window is not confirmed.")}
     else if(a.state==="low"){out.action="Your authorization doesn't cover the planned altitude.";why.push("Your LAANC authorization allows up to "+a.alt+" ft AGL, which is lower than the "+a.planned+" ft AGL you planned. Lower the planned altitude or get a new authorization.")}
     else{
       why.push(airspaceIntro());
@@ -276,7 +297,7 @@ function explainStatus(st){
     const f=(st.fails||[]).slice(0,2);
     f.forEach(x=>{
       if(x.id==="tfr")why.push("You are inside an active temporary flight restriction (TFR), an area where the FAA has limited flying for now. Check the TFR on tfr.faa.gov before you fly.");
-      else if(x.id==="ceil")why.push("The FAA's LAANC grid is 0 ft here"+where+", so LAANC can't approve a drone flight at this spot. Flying here needs extra coordination with the FAA or a waiver.");
+      else if(x.id==="ceil")why.push("The FAA's LAANC grid is 0 ft here"+where+", so no positive altitude is eligible for automatic LAANC. Part 107 pilots may request Further Coordination at least 72 hours before the planned start, where available, or apply through FAA DroneZone. Do not fly without an applicable authorization.");
       else if(x.id==="gps")why.push("Your GPS position is missing or more than 5 minutes old, so SkyClear can't be sure where you are. Press Use my GPS again at the launch spot.");
       else if(["wind","gust","vis","cloud","precip","wxage"].includes(x.id))why.push("The weather is outside safe or legal limits: "+x.label.toLowerCase()+" is "+x.value+".");
       else why.push(x.label+": "+x.value+".");
@@ -304,7 +325,7 @@ function explainStatus(st){
   if(ts)why.push(ts.notChecked?"TFRs could not be checked. Check tfr.faa.gov before flying.":ts.failed?"The last FAA TFR update failed, so TFR data may be out of date. Check tfr.faa.gov before flying.":"TFR data is "+ts.min+" min old. Check tfr.faa.gov before flying.");
   // Pilot tab fix button (Pilot tab brief section 4): LAANC first when that is the hold, then missing profile items
   const miss=st.missing||{};
-  const laancHold=k==="hold"&&(!st.auth||["none","incomplete","expired","window","low"].includes(st.auth.state));
+  const laancHold=(k==="hold"||k==="stop"&&(st.fails||[]).some(x=>x.id==="ceil"))&&(!st.auth||st.auth.state!=="ok");
   if(laancHold)out.fixLink={label:"Go to LAANC request",tab:"pilot",section:"laanc"};
   else if(k!=="stop"){
     if(miss.cert){out.fixLink={label:"Add your pilot certificate",tab:"pilot",section:"pilot"};why.push("Your pilot certificate number is missing. Add it on the Pilot & LAANC tab.")}
@@ -410,7 +431,7 @@ function validateRequest(req,ctx){
     fc=req.ftype==="commercial"&&req.furtherCoordination===true;
     if(!fc)errors.push("Reduce the altitude or explicitly select Further Coordination for a Part 107 request.");
     warnings.push(c.ft===0?"Automatic approval isn't available here: the grid is 0 ft, so only a Further Coordination request applies. It is reviewed by FAA air traffic, is not instant, and is for Part 107 pilots only.":"LAANC can approve up to "+c.ft+" ft here automatically. "+req.alt+" ft would be a Further Coordination request: reviewed by FAA air traffic, not instant, and for Part 107 pilots only.");
-    if(req.start instanceof Date&&req.start.getTime()<now.getTime()+48*3600000)warnings.push("Further Coordination requests should be sent at least 48 hours before the flight.");
+    if(fc&&!furtherCoordinationLead(req.start,now))errors.push("Further Coordination requires at least 72 hours before the planned start. Reschedule before preparing a new request.");
   }
   if(c.src==="saved"||c.src==="saved-lower")warnings.push("This ceiling is from saved FAA data"+(c.eff?" ("+c.eff+")":"")+". Confirm it in your LAANC app before you submit.");
   if(ctx.regExp){const d=new Date(ctx.regExp+"T23:59:59");if(!isNaN(d)&&d<now)errors.push("The drone's FAA registration expired on "+ctx.regExp+". Renew it in FAA DroneZone.")}
@@ -592,12 +613,13 @@ const maskTail=(v,n)=>{v=String(v||"");return v.length<=n?v:"•".repeat(Math.mi
 function authState(a,plan,now){
   if(!a||String(a.num||"").trim().length<6)return {state:"none"};
   const num=String(a.num).trim().toUpperCase();
-  if(!(a.alt>0)||!(a.to instanceof Date)||isNaN(a.to))return {state:"incomplete",num};
+  if(!(a.alt>0)||!(a.to instanceof Date)||isNaN(a.to)||!(a.from instanceof Date)||isNaN(a.from)||a.from>=a.to)return {state:"incomplete",num};
   const from=a.from instanceof Date&&!isNaN(a.from)?a.from:null;
   if(a.to.getTime()<=now.getTime())return {state:"expired",num,alt:a.alt,from,to:a.to};
   const s=plan&&plan.start instanceof Date&&!isNaN(plan.start)?plan.start:now,e=new Date(s.getTime()+((plan&&plan.durMin)||0)*60000);
   if((from&&s<from)||e>a.to)return {state:"window",num,alt:a.alt,from,to:a.to};
-  if(plan&&plan.alt>0&&a.alt<plan.alt)return {state:"low",num,alt:a.alt,planned:plan.alt,from,to:a.to};
+  if(!plan||!Number.isFinite(plan.alt)||plan.alt<=0||!Number.isFinite(plan.durMin)||plan.durMin<=0||!(plan.start instanceof Date)||isNaN(plan.start))return {state:"plan",num,alt:a.alt,from,to:a.to};
+  if(a.alt<plan.alt)return {state:"low",num,alt:a.alt,planned:plan.alt,from,to:a.to};
   return {state:"ok",num,alt:a.alt,from,to:a.to};
 }
 
@@ -619,7 +641,7 @@ function recAuthLines(a,o){
   }
   const span=a.alt>0&&a.to?"Approved up to "+a.alt+" ft AGL, "+(a.from?"from "+f(a.from)+" ":"")+"until "+f(a.to)+".":"";
   const st={ok:(o.alt>0?"COVERS THIS FLIGHT. ":"FLIGHT ALTITUDE NOT SET, so coverage is not confirmed. ")+span,expired:"EXPIRED. "+span,window:"DOES NOT COVER THE PLANNED TIME. "+span,
-    low:"APPROVED ALTITUDE IS BELOW THE PLANNED "+a.planned+" FT. "+span,incomplete:"INCOMPLETE. The approved altitude and end time have not been entered."}[a.state]||"NOT CONFIRMED.";
+    low:"APPROVED ALTITUDE IS BELOW THE PLANNED "+a.planned+" FT. "+span,incomplete:"INCOMPLETE. Enter the approved altitude and both start and end times." ,plan:"PLANNED FLIGHT INCOMPLETE. Enter a valid altitude, start time and duration. "+span}[a.state]||"NOT CONFIRMED.";
   return [REC_AUTH+a.num,REC_AUTH_ST+st];
 }
 
@@ -1197,4 +1219,4 @@ function uasfmCheck(doc,acc,old){
   if(old&&old.eff&&ne<old.eff)return {ok:false,reason:"the FAA's map is older than the one you already have"};
   return {ok:true,n,eff:ne};
 }
-if(typeof module!=="undefined")module.exports={CHART,chartAt,certLabel,recAuthLines,bestFlightWindows,tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
+if(typeof module!=="undefined")module.exports={faaFeet,faaGridFeet,furtherCoordinationLead,plannedLight,CHART,chartAt,certLabel,recAuthLines,bestFlightWindows,tfrWindow,requestLimit,uasfmEffTxt,uasfmEffDate,uasfmLatest,uasfmNew,uasfmAdd,uasfmFinish,uasfmCheck,altCeilState,GPS_WARN_M,gpsAccWarn,nearCellEdges,parseElev,elevView,mslTxt,nextQuarter,startCheck,tzLabel,altSyncDecision,cellCeil,areaCeil,areaCeilTxt,FA_VERSION,FA_TYPES,FA_WARN_ACRES,FA_WARN_MI,faDistM,faProj,faDest,faCirclePts,faRegular,faRectangle,faRotate,faMove,faRing,faCenter,faSelfIntersects,faValidate,faMetrics,faContains,faRingsOverlap,faCells,faFarthestM,faWarnings,faChecks,faGeoJSON,faShapeName,faCoordsText,faSummary,faParse,faNew,faAirhubText,XFER_VERSION,XFER_PREFIX,buildTransfer,checkTransfer,b64urlFromBytes,bytesFromB64url,maskTail,qrEncode,qrSVG,DRONES_VERSION,DRONE_KEYS,parseDroneStore,droneDetails,otherReg,FLIGHTS_VERSION,FLIGHT_STALE_MIN,flightId,flightLoc,parseFlightStore,newFlight,duplicateFlight,flightDay,flightStale,groupFlights,PRE_SECTIONS,airhubSummary,nearFromLabel,lightTxt,FTYPE_TXT,parseHash,tabHash,pilotIssues,TAB_HASH,explainStatus,validateRequest,authState,niceAptName,AIRPORTS,PRESETS,distMi,bearing,compass,around,approxAir,sunTimes,decodeMetar,decodeTaf,sampleWx,flightCat,splitMetars,splitTafs,stationOf,dms,aircraftWx,acWxSources,manualProfile,densityAltFt,acLimit,toKt,toMs,CHART,NM,RING,ringInfo,windInfo,windComponents,parseHeading,tafWindow,tafTime,compass16,obsNear,obsSummary,obsTypeName,OBS_LIGHT,tfrPlainTitle,shapeInfo,ringNames,durTxt};
